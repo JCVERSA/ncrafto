@@ -384,7 +384,7 @@ export function usePanelSimulation() {
       setRecoveryState({ phase: 'idle', attempts: 0, lastError: null });
       pushLog('BDS', `Simulated world "${worldOverride?.name ?? activeConfig.serverName}" is now online on port 19132.`, 'success');
       recordActivity('lifecycle', 'Simulated server started', `Started "${worldOverride?.name ?? activeConfig.serverName}" on BDS ${worldOverride?.version ?? activeConfig.version}.`);
-      notify('success', 'Server started (Simulated)', `${worldOverride?.name ?? activeConfig.serverName} is online.`);
+      notify('success', 'World is online', `${worldOverride?.name ?? activeConfig.serverName} is awake and ready for players.`);
     }, 900);
   }, [activeConfig.serverName, activeConfig.version, capabilities.canOperate, notify, pushLog, recordActivity, scheduleTimeout, serverStatus, updateUptimeBase]);
 
@@ -403,7 +403,7 @@ export function usePanelSimulation() {
       setNetworkMbps({ inMbps: 0, outMbps: 0 });
       pushLog('BDS', 'Simulated Bedrock process exited cleanly (code 0).', 'info');
       recordActivity('lifecycle', 'Simulated server stopped', `Gracefully stopped ${activeConfig.serverName}.`);
-      notify('info', 'Server stopped', 'World files remain preserved in simulated storage.');
+      notify('info', 'World resting safely', 'Chunks flushed and saved cleanly in simulated storage.');
     }, 750);
   }, [activeConfig.serverName, capabilities.canOperate, notify, pushLog, recordActivity, scheduleTimeout, serverStatus, updateUptimeBase]);
 
@@ -424,10 +424,70 @@ export function usePanelSimulation() {
         updateUptimeBase(1);
         pushLog('BDS', 'Simulated server restarted and listening on UDP 19132.', 'success');
         recordActivity('lifecycle', 'Simulated server restarted', `Restarted ${activeConfig.serverName}.`);
-        notify('success', 'Server restarted', 'All simulated services resumed.');
+        notify('success', 'Freshly restarted', `${activeConfig.serverName} is back online and listening.`);
       }, 850);
     }, 650);
   }, [activeConfig.serverName, activeConfig.version, capabilities.canOperate, notify, pushLog, recordActivity, scheduleTimeout, updateUptimeBase]);
+
+  const switchWorldInstance = useCallback((world: ManagedWorld) => {
+    if (!capabilities.canOperate) {
+      notify('error', 'Action restricted', 'Operator role or higher is required to switch instances.');
+      return;
+    }
+    if (pipelineBusy || serverStatus === 'starting' || serverStatus === 'stopping') return;
+    if (!world.version) {
+      notify('warning', 'Build required', `Assign a BDS version to "${world.name}" in Worlds before launching.`);
+      setActiveTabState('worlds');
+      return;
+    }
+    if (world.folder === activeConfig.levelName) return;
+
+    const targetVersion = world.version;
+    const nextConfig: DeployConfiguration = {
+      ...(world.configuration ?? activeConfig),
+      version: targetVersion,
+      levelName: world.folder,
+      serverName: world.name,
+    };
+
+    setWorldSelection({ mode: 'existing', id: world.id });
+    setActiveConfig(nextConfig);
+    setDraftConfig(nextConfig);
+
+    if (serverStatus === 'running') {
+      setServerStatus('stopping');
+      pushLog('BDS', `Switching active instance to "${world.name}" (${targetVersion})...`, 'warn');
+      scheduleTimeout(() => {
+        setServerStatus('starting');
+        setPipelineStep('starting');
+        pushLog('BDS', `Booting "${world.name}" on BDS ${targetVersion}...`, 'info');
+        scheduleTimeout(() => {
+          setServerStatus('running');
+          setPipelineStep('running');
+          updateUptimeBase(1);
+          setRecoveryState({ phase: 'idle', attempts: 0, lastError: null });
+          pushLog('BDS', `Instance "${world.name}" is now online on UDP 19132.`, 'success');
+          recordActivity('worlds', 'Switched active instance', `Loaded "${world.name}" on BDS ${targetVersion}.`);
+          notify('success', `Now hosting ${world.name}`, `Online on BDS ${targetVersion} and ready for players.`);
+        }, 780);
+      }, 480);
+      return;
+    }
+
+    pushLog('BDS', `Selected world instance "${world.name}" (${targetVersion}).`, 'info');
+    recordActivity('worlds', 'Selected active instance', `Prepared "${world.name}" on BDS ${targetVersion}.`);
+    notify('info', `${world.name} selected`, `Loaded with BDS ${targetVersion} — hit Start whenever you're ready.`);
+  }, [
+    activeConfig,
+    capabilities.canOperate,
+    notify,
+    pipelineBusy,
+    pushLog,
+    recordActivity,
+    scheduleTimeout,
+    serverStatus,
+    updateUptimeBase,
+  ]);
 
   const saveDraftSettingsOnly = useCallback(() => {
     if (!capabilities.canOperate) {
@@ -452,7 +512,7 @@ export function usePanelSimulation() {
       ),
     );
     recordActivity('deploy', 'Saved server configuration', `Updated gameplay & advanced settings for ${draftConfig.levelName}.`);
-    notify('success', 'Settings saved (Simulated)', 'server.properties & permissions preview updated.');
+    notify('success', 'World rules saved', 'Your server.properties and operator list are up to date.');
   }, [capabilities.canOperate, draftConfig, notify, recordActivity]);
 
   const simulateDeploy = useCallback(() => {
@@ -529,7 +589,7 @@ export function usePanelSimulation() {
             version: finalConfig.version,
             world: finalConfig.levelName,
           });
-          notify('success', 'Simulated deploy complete', `BDS ${finalConfig.version} is now running.`);
+          notify('success', 'Deploy complete & live', `${finalConfig.serverName} is running on BDS ${finalConfig.version}.`);
         }
       }, idx * 420);
     });
@@ -735,8 +795,10 @@ export function usePanelSimulation() {
             setActiveDiagnosticCheckId(null);
             notify(
               overallStatus === 'ok' ? 'success' : 'warning',
-              'Diagnostics refreshed',
-              `${report.passedCount} passed, ${report.warningCount} warnings, ${report.failedCount} failed.`,
+              overallStatus === 'ok' ? 'All checks clear' : 'Diagnostics refreshed',
+              overallStatus === 'ok'
+                ? `${report.passedCount} checks passed — your world looks steady.`
+                : `${report.passedCount} passed, ${report.warningCount} warning(s), ${report.failedCount} failed.`,
             );
           }, 140);
         }
@@ -1099,6 +1161,7 @@ export function usePanelSimulation() {
     startServer,
     stopServer,
     restartServer,
+    switchWorldInstance,
     saveDraftSettingsOnly,
     simulateDeploy,
 

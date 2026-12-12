@@ -26,38 +26,38 @@ export function DemoLoginView({ initialRole, onEnterDemo }: DemoLoginViewProps) 
   return (
     <div className="relative min-h-screen bg-[#0B0912] text-[#F3EEFC] grid place-items-center p-5">
       <div
-        className="pointer-events-none fixed inset-0 opacity-60"
+        className="pointer-events-none fixed inset-0 opacity-75"
         style={{
           background:
-            'radial-gradient(ellipse at 25% 15%, rgba(139, 92, 246, 0.14), transparent 45%), radial-gradient(ellipse at 82% 75%, rgba(255, 184, 117, 0.06), transparent 42%)',
+            'radial-gradient(ellipse at 22% 14%, rgba(139, 92, 246, 0.2), transparent 48%), radial-gradient(ellipse at 82% 76%, rgba(255, 184, 117, 0.11), transparent 46%), radial-gradient(ellipse at 50% 95%, rgba(105, 229, 234, 0.06), transparent 44%)',
         }}
         aria-hidden="true"
       />
 
       <motion.main
         {...getScaleEntrancePreset(reducedMotion)}
-        className="relative z-10 w-full max-w-[480px] rounded-2xl border border-white/[0.1] bg-[#15111F] p-6 sm:p-8 shadow-2xl"
+        className="nc-surface--secondary relative z-10 w-full max-w-[480px] rounded-2xl border border-white/[0.1] p-6 sm:p-8 shadow-2xl"
       >
         <div className="flex items-center gap-4">
-          <div className="grid h-13 w-13 shrink-0 place-items-center rounded-xl bg-[#1C1728] p-2">
+          <div className="grid h-13 w-13 shrink-0 place-items-center rounded-xl bg-[#1C1728] ring-1 ring-[#A78BFA]/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_8px_22px_-8px_rgba(139,92,246,0.45)] p-2">
             <NebulaBrandMark />
           </div>
           <div>
             <span className="font-mono text-xs font-medium text-[#69E5EA]">
-              Demo Mode · UI Prototype
+              Demo Mode · Interactive Preview
             </span>
             <h1 className="mt-0.5 nc-page-title" translate="no">
               Nebula Craft
             </h1>
-            <p className="nc-meta">Bedrock Control Deck Preview</p>
+            <p className="nc-meta">Your Bedrock world command desk</p>
           </div>
         </div>
 
         <div className="my-5 nc-divider" />
 
         <div className="text-xs leading-relaxed text-[#B8AED0]">
-          <strong className="block text-[#F3EEFC] mb-1">Simulated Login Preview</strong>
-          No real accounts, passwords, or backend sessions exist in this standalone UI workspace. Pick a preview role below to explore capability gating.
+          <strong className="block text-[#F3EEFC] mb-1">Welcome to the Nebula Craft Preview</strong>
+          Pick a role below to explore live server lifecycles, worlds, and diagnostics—everything runs right in your browser with no real credentials needed.
         </div>
 
         <form

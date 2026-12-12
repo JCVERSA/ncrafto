@@ -113,39 +113,7 @@ export const SidebarNav = memo(function SidebarNav({
           collapsed ? 'justify-center px-2' : 'justify-between gap-2 px-3.5'
         }`}
       >
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="grid h-8 w-8 shrink-0 place-items-center rounded-[9px] bg-[#1C1728] ring-1 ring-white/[0.07] p-1">
-            <NebulaBrandMark />
-          </div>
-          {!collapsed && (
-            <div className="min-w-0 whitespace-nowrap">
-              <div className="text-[14px] font-bold tracking-tight text-[#F3EEFC] truncate" translate="no">
-                Nebula Craft
-              </div>
-              <div className="text-[11px] leading-tight text-[#8D83A6] truncate">
-                Bedrock Control Deck
-              </div>
-            </div>
-          )}
-        </div>
-
-        {!collapsed && (
-          <button
-            type="button"
-            onClick={onToggleCollapse}
-            title="Collapse sidebar"
-            aria-label="Collapse sidebar"
-            aria-expanded="true"
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-[#8D83A6] hover:bg-[#1C1728] hover:text-[#F3EEFC] transition-colors"
-          >
-            <PanelLeftClose size={15} />
-          </button>
-        )}
-      </div>
-
-      {/* Dedicated Expand trigger in collapsed rail so 52px header stays balanced */}
-      {collapsed && (
-        <div className="shrink-0 flex justify-center pt-2.5 pb-0.5">
+        {collapsed ? (
           <CollapsedTooltip enabled={collapsed} label="Expand sidebar">
             {(tooltipProps) => (
               <button
@@ -154,14 +122,54 @@ export const SidebarNav = memo(function SidebarNav({
                 aria-label="Expand sidebar"
                 aria-expanded="false"
                 {...tooltipProps}
-                className="grid h-8 w-10 place-items-center rounded-lg text-[#8D83A6] hover:bg-[#1C1728] hover:text-[#F3EEFC] transition-colors"
+                className="group relative grid h-8 w-8 shrink-0 place-items-center rounded-[9px] bg-[#1C1728] ring-1 ring-white/[0.07] p-1 hover:bg-[#241A35] hover:ring-[#A78BFA]/35 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A78BFA]/70"
               >
-                <PanelLeftOpen size={15} />
+                <span className="grid h-full w-full place-items-center transition-opacity duration-150 group-hover:opacity-0 group-focus-visible:opacity-0">
+                  <NebulaBrandMark />
+                </span>
+                <PanelLeftOpen
+                  size={16}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute text-[#F3EEFC] opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+                />
               </button>
             )}
           </CollapsedTooltip>
-        </div>
-      )}
+        ) : (
+          <>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={onToggleCollapse}
+                title="Collapse sidebar"
+                aria-label="Toggle sidebar"
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-[9px] bg-[#1C1728] ring-1 ring-white/[0.07] p-1 hover:bg-[#241A35] hover:ring-[#A78BFA]/30 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A78BFA]/70"
+              >
+                <NebulaBrandMark />
+              </button>
+              <div className="min-w-0 whitespace-nowrap">
+                <div className="text-[14px] font-bold tracking-tight text-[#F3EEFC] truncate" translate="no">
+                  Nebula Craft
+                </div>
+                <div className="text-[11px] leading-tight text-[#8D83A6] truncate">
+                  Bedrock Control Deck
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              title="Collapse sidebar"
+              aria-label="Collapse sidebar"
+              aria-expanded="true"
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-[#8D83A6] hover:bg-[#1C1728] hover:text-[#F3EEFC] cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A78BFA]/70"
+            >
+              <PanelLeftClose size={15} />
+            </button>
+          </>
+        )}
+      </div>
 
       {/* Scrollable Grouped Navigation + Signature Active Instance Status */}
       <div

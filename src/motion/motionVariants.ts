@@ -68,6 +68,12 @@ export const sideDrawerVariants: Variants = {
   exit: { opacity: 0, x: -20, transition: MOTION_TRANSITION.exit },
 };
 
+export const bottomSheetVariants: Variants = {
+  initial: { opacity: 0, y: 28, scale: 0.985 },
+  animate: { opacity: 1, y: 0, scale: 1, transition: MOTION_TRANSITION.enter },
+  exit: { opacity: 0, y: 22, scale: 0.99, transition: MOTION_TRANSITION.exit },
+};
+
 export const viewPanelVariants: Variants = {
   initial: { opacity: 0, y: 5 },
   animate: { opacity: 1, y: 0, transition: MOTION_TRANSITION.view },
@@ -90,4 +96,32 @@ export const statusBadgeVariants: Variants = {
   initial: { opacity: 0, y: -2 },
   animate: { opacity: 1, y: 0, transition: MOTION_TRANSITION.fast },
   exit: { opacity: 0, y: 2, transition: MOTION_TRANSITION.instant },
+};
+
+export const notificationItemVariants: Variants = {
+  initial: { opacity: 0, y: -6, height: 0 },
+  animate: {
+    opacity: 1,
+    x: 0,
+    y: 0,
+    scale: 1,
+    height: 'auto',
+    transition: {
+      height: { duration: MOTION_DURATION.standard, ease: MOTION_EASING.enter },
+      opacity: { duration: MOTION_DURATION.fast, delay: 0.03, ease: MOTION_EASING.enter },
+      y: { duration: MOTION_DURATION.standard, ease: MOTION_EASING.enter },
+    },
+  },
+  exit: {
+    opacity: 0,
+    x: 24,
+    scale: 0.96,
+    height: 0,
+    transition: {
+      opacity: { duration: MOTION_DURATION.fast, ease: MOTION_EASING.exit },
+      x: { duration: MOTION_DURATION.standard, ease: MOTION_EASING.exit },
+      scale: { duration: MOTION_DURATION.standard, ease: MOTION_EASING.exit },
+      height: { duration: MOTION_DURATION.standard, delay: 0.05, ease: MOTION_EASING.standard },
+    },
+  },
 };

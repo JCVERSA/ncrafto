@@ -280,3 +280,183 @@ export function simulateBedrockCommandResponse(
       };
   }
 }
+
+export type ParseServerPropertiesResult =
+  | { ok: true; config: DeployConfiguration; updatedKeys: number }
+  | { ok: false; error: string };
+
+function parseStrictBoolean(value: string): boolean | null {
+  const lower = value.trim().toLowerCase();
+  if (lower === 'true') return true;
+  if (lower === 'false') return false;
+  return null;
+}
+
+function parseIntegerInRange(value: string, min: number, max: number): number | null {
+  const trimmed = value.trim();
+  if (!/^-?\d+$/.test(trimmed)) return null;
+  const parsed = Number.parseInt(trimmed, 10);
+  if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) return null;
+  return parsed;
+}
+
+export function parseServerPropertiesText(
+  text: string,
+  base: DeployConfiguration,
+  options: { allowSeedEdit?: boolean } = {},
+): ParseServerPropertiesResult {
+  const allowSeedEdit = options.allowSeedEdit ?? true;
+  const next: DeployConfiguration = {
+    ...base,
+    advanced: { ...base.advanced },
+  };
+  let updatedKeys = 0;
+
+  const lines = text.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i += 1) {
+    const rawLine = lines[i];
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+
+    const eqIndex = rawLine.indexOf('=');
+    if (eqIndex <= 0) {
+      return {
+        ok: false,
+        error: `Line ${i + 1}: expected "key=value" format.`,
+      };
+    }
+
+    const key = rawLine.slice(0, eqIndex).trim();
+    const rawValue = rawLine.slice(eqIndex + 1);
+    const val = rawValue.trim();
+
+    switch (key) {
+      case 'server-name': {
+        if (!val) return { ok: false, error: 'server-name cannot be empty.' };
+        if (next.serverName !== val) updatedKeys += 1;
+        next.serverName = val;
+        break;
+      }
+      case 'gamemode': {
+        const lower = val.toLowerCase();
+        if (lower !== 'survival' && lower !== 'creative' && lower !== 'adventure') {
+          return { ok: false, error: 'gamemode must be survival, creative, or adventure.' };
+        }
+        if (next.gamemode !== lower) updatedKeys += 1;
+        next.gamemode = lower;
+        break;
+      }
+      case 'difficulty': {
+        const lower = val.toLowerCase();
+        if (lower !== 'peaceful' && lower !== 'easy' && lower !== 'normal' && lower !== 'hard') {
+          return { ok: false, error: 'difficulty must be peaceful, easy, normal, or hard.' };
+        }
+        if (next.difficulty !== lower) updatedKeys += 1;
+        next.difficulty = lower;
+        break;
+      }
+      case 'allow-cheats': {
+        const parsed = parseStrictBoolean(val);
+        if (parsed === null) return { ok: false, error: 'allow-cheats must be true or false.' };
+        if (next.allowCheats !== parsed) updatedKeys += 1;
+        next.allowCheats = parsed;
+        break;
+      }
+      case 'max-players': {
+        const parsed = parseIntegerInRange(val, 1, 100);
+        if (parsed === null) return { ok: false, error: 'max-players must be an integer between 1 and 100.' };
+        if (next.maxPlayers !== parsed) updatedKeys += 1;
+        next.maxPlayers = parsed;
+        break;
+      }
+      case 'level-name': {
+        if (!/^[A-Za-z0-9_-]{2,32}$/.test(val)) {
+          return { ok: false, error: 'level-name must use 2–32 letters, numbers, "_" or "-".' };
+        }
+        if (next.levelName !== val) updatedKeys += 1;
+        next.levelName = val;
+        break;
+      }
+      case 'level-seed': {
+        if (allowSeedEdit && val !== '[REDACTED_FOR_VIEWER]') {
+          if (next.seed !== val) updatedKeys += 1;
+          next.seed = val;
+        }
+        break;
+      }
+      case 'level-type': {
+        const lower = val.toLowerCase();
+        const mapped =
+          lower === 'default' || lower === 'infinite'
+            ? 'infinite'
+            : lower === 'flat'
+              ? 'flat'
+              : lower === 'legacy'
+                ? 'legacy'
+                : null;
+        if (mapped === null) {
+          return { ok: false, error: 'level-type must be infinite, flat, or legacy.' };
+        }
+        if (next.advanced.levelType !== mapped) updatedKeys += 1;
+        next.advanced.levelType = mapped;
+        break;
+      }
+      case 'view-distance': {
+        const parsed = parseIntegerInRange(val, 4, 32);
+        if (parsed === null) return { ok: false, error: 'view-distance must be an integer between 4 and 32.' };
+        if (next.viewDistance !== parsed) updatedKeys += 1;
+        next.viewDistance = parsed;
+        break;
+      }
+      case 'tick-distance': {
+        const parsed = parseIntegerInRange(val, 4, 12);
+        if (parsed === null) return { ok: false, error: 'tick-distance must be an integer between 4 and 12.' };
+        if (next.advanced.tickDistance !== parsed) updatedKeys += 1;
+        next.advanced.tickDistance = parsed;
+        break;
+      }
+      case 'simulation-distance': {
+        const parsed = parseIntegerInRange(val, 4, 12);
+        if (parsed === null) return { ok: false, error: 'simulation-distance must be an integer between 4 and 12.' };
+        if (next.advanced.simulationDistance !== parsed) updatedKeys += 1;
+        next.advanced.simulationDistance = parsed;
+        break;
+      }
+      case 'player-idle-timeout': {
+        const parsed = parseIntegerInRange(val, 0, 1440);
+        if (parsed === null) return { ok: false, error: 'player-idle-timeout must be an integer between 0 and 1440.' };
+        if (next.advanced.playerIdleTimeoutMinutes !== parsed) updatedKeys += 1;
+        next.advanced.playerIdleTimeoutMinutes = parsed;
+        break;
+      }
+      case 'compression-threshold': {
+        const parsed = parseIntegerInRange(val, 0, 65535);
+        if (parsed === null) return { ok: false, error: 'compression-threshold must be an integer between 0 and 65535.' };
+        if (next.advanced.compressionThreshold !== parsed) updatedKeys += 1;
+        next.advanced.compressionThreshold = parsed;
+        break;
+      }
+      case 'texturepack-required': {
+        const parsed = parseStrictBoolean(val);
+        if (parsed === null) return { ok: false, error: 'texturepack-required must be true or false.' };
+        if (next.advanced.texturePackRequired !== parsed) updatedKeys += 1;
+        next.advanced.texturePackRequired = parsed;
+        break;
+      }
+      case 'allow-list': {
+        const parsed = parseStrictBoolean(val);
+        if (parsed === null) return { ok: false, error: 'allow-list must be true or false.' };
+        if (parsed) {
+          return { ok: false, error: 'allow-list is fixed to false in this frontend simulation preview.' };
+        }
+        next.advanced.allowListManaged = false;
+        break;
+      }
+      default:
+        // Preserve read-only simulated properties such as online-mode and server-port
+        break;
+    }
+  }
+
+  return { ok: true, config: next, updatedKeys };
+}

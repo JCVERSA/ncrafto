@@ -17,7 +17,13 @@ function visibleGlyphCount(): number {
   return Math.min(GLYPH_COUNT, columns * rows);
 }
 
-export const NetherAmbientBackground = memo(function NetherAmbientBackground() {
+export type AmbientMood = 'portal' | 'magma' | 'danger' | 'idle';
+
+export const NetherAmbientBackground = memo(function NetherAmbientBackground({
+  mood = 'portal',
+}: {
+  mood?: AmbientMood;
+}) {
   const reduceMotion = useReducedMotion();
   const [glyphCount, setGlyphCount] = useState(visibleGlyphCount);
 
@@ -40,18 +46,26 @@ export const NetherAmbientBackground = memo(function NetherAmbientBackground() {
   }, []);
 
   return (
-    <div className={`ncraft-rune-field${reduceMotion ? ' ncraft-rune-field--static' : ''}`} aria-hidden="true">
-      <div className="ncraft-rune-field__grid">
-        {GLYPHS.slice(0, glyphCount).map((glyph, index) => (
-          <span
-            key={index}
-            className={index % 29 === 4 ? 'ncraft-rune-field__glyph ncraft-rune-field__glyph--magma'
-              : index % 37 === 12 ? 'ncraft-rune-field__glyph ncraft-rune-field__glyph--moss'
-                : 'ncraft-rune-field__glyph'}
-          >
-            {glyph}
-          </span>
-        ))}
+    <div
+      data-mood={mood}
+      className={`ncraft-atmosphere${reduceMotion ? ' ncraft-atmosphere--static' : ''}`}
+      aria-hidden="true"
+    >
+      <div className="ncraft-atmosphere__pool ncraft-atmosphere__pool--primary" />
+      <div className="ncraft-atmosphere__pool ncraft-atmosphere__pool--warmth" />
+      <div className={`ncraft-rune-field${reduceMotion ? ' ncraft-rune-field--static' : ''}`}>
+        <div className="ncraft-rune-field__grid">
+          {GLYPHS.slice(0, glyphCount).map((glyph, index) => (
+            <span
+              key={index}
+              className={index % 29 === 4 ? 'ncraft-rune-field__glyph ncraft-rune-field__glyph--magma'
+                : index % 37 === 12 ? 'ncraft-rune-field__glyph ncraft-rune-field__glyph--moss'
+                  : 'ncraft-rune-field__glyph'}
+            >
+              {glyph}
+            </span>
+          ))}
+        </div>
       </div>
     </div>
   );

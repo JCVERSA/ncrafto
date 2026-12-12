@@ -149,6 +149,7 @@
   padding: 0 14px;
   background: var(--sr-row);
   color: var(--sr-text);
+  box-shadow: inset 0 1px 0 rgba(243, 238, 252, 0.055);
   touch-action: pan-y;
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;

@@ -34,6 +34,7 @@ import {
   formatDuration,
   isValidDeployConfiguration,
   panelTabFromHash,
+  parseServerPropertiesText,
   roleCapabilities,
   simulateBedrockCommandResponse,
 } from '../src/state/panelSimulationCore.ts';
@@ -44,6 +45,7 @@ import {
   getExpandCollapsePreset,
   getFadePreset,
   getInteractiveButtonProps,
+  getInteractiveCardProps,
   getPopoverPreset,
   getSideDrawerPreset,
   getStatusTransitionPreset,
@@ -130,6 +132,7 @@ function createMockSim(role: PanelRole = 'owner'): PanelSimulation {
     startServer: noop,
     stopServer: noop,
     restartServer: noop,
+    switchWorldInstance: noop,
     saveDraftSettingsOnly: noop,
     simulateDeploy: noop,
 
@@ -367,10 +370,14 @@ test('Nebula Motion system provides calibrated tokens and honors reduced-motion 
 
   assert.deepEqual(getInteractiveButtonProps(true, false, false), {});
   assert.deepEqual(getInteractiveButtonProps(false, true, false), {});
+  const desktopButtonProps = getInteractiveButtonProps(false, false, false);
+  assert.equal(desktopButtonProps.whileHover, undefined);
+  assert.deepEqual(desktopButtonProps.whileTap, { scale: 0.985 });
   const touchProps = getInteractiveButtonProps(false, false, true);
   assert.equal(touchProps.whileHover, undefined);
   assert.deepEqual(touchProps.whileTap, { scale: 0.985 });
   assert.equal(touchProps.transition, MOTION_TRANSITION.instant);
+  assert.equal(getInteractiveCardProps(false, false, false).whileHover, undefined);
 
   const viewPreset = getViewTransitionPreset(false);
   assert.equal(viewPreset.initial, 'initial');
@@ -607,14 +614,16 @@ test('Connected UI System renders seamless sidebar corners, joined expandables, 
     assert.match(html, /nc-sidebar-aside/);
     if (isCollapsed) {
       assert.match(html, /data-collapsed="true"/);
-      assert.match(html, /aria-label="Expand sidebar"/);
+      assert.equal((html.match(/aria-label="Expand sidebar"/g) ?? []).length, 1);
+      assert.match(html, /aria-label="Expand sidebar"[^>]*aria-expanded="false"/);
     } else {
       assert.match(html, /data-collapsed="false"/);
+      assert.match(html, /aria-label="Toggle sidebar"/);
       assert.match(html, /aria-label="Collapse sidebar"/);
     }
   }
 
-  // 2. MobileNavDrawerContent renders shared grouped navigation without desktop concave sidebar classes
+  // 2. MobileNavDrawerContent renders mobile-original Bento tiles, Connected Status Strip, Quick Switcher, and RBAC server controls
   const mobileDrawerHtml = renderToStaticMarkup(
     h(
       MotionProvider,
@@ -626,6 +635,14 @@ test('Connected UI System renders seamless sidebar corners, joined expandables, 
         serverStatus: 'running',
         bdsVersion: ownerSim.activeConfig.version,
         activeWorldName: 'Aetheria',
+        activeWorldId: ownerSim.worlds[0]?.id,
+        worlds: ownerSim.worlds,
+        canOperate: true,
+        pipelineBusy: false,
+        onSwitchWorld: () => undefined,
+        onStartServer: () => undefined,
+        onStopServer: () => undefined,
+        onRestartServer: () => undefined,
         role: 'owner',
         demoUser: 'owner.preview',
         onOpenSettings: () => undefined,
@@ -635,11 +652,41 @@ test('Connected UI System renders seamless sidebar corners, joined expandables, 
     ),
   );
   assert.doesNotMatch(mobileDrawerHtml, /nc-sidebar-link/);
+  assert.match(mobileDrawerHtml, /nc-bento-shell/);
+  assert.match(mobileDrawerHtml, /nc-bento-tile[^"]*is-active/);
+  assert.match(mobileDrawerHtml, /nc-bento-status-strip/);
+  assert.match(mobileDrawerHtml, /Quick Instance Switcher/);
+  assert.match(mobileDrawerHtml, /Stop Server/);
+  assert.match(mobileDrawerHtml, /Restart/);
   assert.match(mobileDrawerHtml, /aria-current="page"/);
   assert.match(mobileDrawerHtml, /Workspace/);
   assert.match(mobileDrawerHtml, /Runtime/);
   assert.match(mobileDrawerHtml, /Settings/);
   assert.match(mobileDrawerHtml, /About/);
+
+  const mobileViewerDrawerHtml = renderToStaticMarkup(
+    h(
+      MotionProvider,
+      null,
+      h(MobileNavDrawerContent, {
+        onClose: () => undefined,
+        activeTab: 'overview',
+        onSelectTab: () => undefined,
+        serverStatus: 'stopped',
+        bdsVersion: ownerSim.activeConfig.version,
+        activeWorldName: 'Aetheria',
+        worlds: ownerSim.worlds,
+        canOperate: false,
+        role: 'viewer',
+        demoUser: 'guest.view',
+        onOpenSettings: () => undefined,
+        onOpenAbout: () => undefined,
+        onLockDemo: () => undefined,
+      }),
+    ),
+  );
+  assert.match(mobileViewerDrawerHtml, /Controls locked/);
+  assert.doesNotMatch(mobileViewerDrawerHtml, /Stop Server/);
 
   // 3. ConnectedExpandable mounts joined surfaces and preserves child DOM when collapsed
   const collapsedExpandableHtml = renderToStaticMarkup(
@@ -703,6 +750,8 @@ test('Connected UI System renders seamless sidebar corners, joined expandables, 
   const worldsHtml = renderToStaticMarkup(h(DialogProvider, null, h(WorldsView, { sim: ownerSim })));
   assert.match(worldsHtml, /nc-world-row--selected/);
   assert.match(worldsHtml, /nc-connected-tabs__panel/);
+  assert.match(worldsHtml, /role="combobox"[^>]*aria-label="Filter by packs"/);
+  assert.match(worldsHtml, /role="combobox"[^>]*aria-label="Sort worlds"/);
 
   const diagHtml = renderToStaticMarkup(h(DialogProvider, null, h(DiagnosticsView, { sim: ownerSim })));
   assert.match(diagHtml, /Inspect .* probe/);
@@ -992,6 +1041,43 @@ test('All 12 Uiverse components render cleanly across views with real Nebula Cra
     assert.match(css, /MIT License/);
     assert.doesNotMatch(css, /https:\/\/(?!uiverse\.io\/)/);
   }
+});
+
+test('parseServerPropertiesText applies edited properties cleanly and rejects invalid values', () => {
+  const base = createInitialDeployConfig();
+  const parsed = parseServerPropertiesText(
+    [
+      '# comment ignored',
+      'server-name=Obsidian Realm',
+      'gamemode=creative',
+      'difficulty=hard',
+      'allow-cheats=true',
+      'max-players=24',
+      'level-name=Obsidian_Realm',
+      'level-seed=424242',
+      'level-type=FLAT',
+      'view-distance=16',
+      'simulation-distance=6',
+    ].join('\n'),
+    base,
+  );
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) {
+    assert.equal(parsed.config.serverName, 'Obsidian Realm');
+    assert.equal(parsed.config.gamemode, 'creative');
+    assert.equal(parsed.config.difficulty, 'hard');
+    assert.equal(parsed.config.allowCheats, true);
+    assert.equal(parsed.config.maxPlayers, 24);
+    assert.equal(parsed.config.levelName, 'Obsidian_Realm');
+    assert.equal(parsed.config.seed, '424242');
+    assert.equal(parsed.config.advanced.levelType, 'flat');
+    assert.equal(parsed.config.viewDistance, 16);
+    assert.equal(parsed.config.advanced.simulationDistance, 6);
+    assert.ok(parsed.updatedKeys >= 8);
+  }
+
+  const invalid = parseServerPropertiesText('max-players=999', base);
+  assert.equal(invalid.ok, false);
 });
 
 

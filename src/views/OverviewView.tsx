@@ -141,12 +141,12 @@ export const OverviewView = memo(function OverviewView({ sim }: { sim: PanelSimu
           />
         </div>
 
-        <section className="flex flex-col justify-between rounded-2xl bg-[#15111F] overflow-hidden">
+        <section className="nc-surface--secondary flex flex-col justify-between rounded-2xl overflow-hidden">
           <div className="p-5">
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.06]">
               <div>
                 <h2 className="nc-section-title">Server Information</h2>
-                <p className="mt-0.5 nc-meta">Active world &amp; runtime profile</p>
+                <p className="mt-0.5 nc-meta">Active world rules &amp; network profile</p>
               </div>
               <button
                 type="button"
@@ -206,10 +206,14 @@ export const OverviewView = memo(function OverviewView({ sim }: { sim: PanelSimu
           <button
             type="button"
             onClick={() => sim.setActiveTab('deploy')}
-            className="flex w-full items-center justify-between gap-2 border-t border-white/[0.045] bg-[#1C1728]/80 px-5 py-3.5 text-xs font-semibold text-[#F3EEFC] hover:bg-[#241A35] transition-colors"
+            className="group flex w-full items-center justify-between gap-2 border-t border-white/[0.055] bg-[#1C1728]/85 px-5 py-3.5 text-xs font-semibold text-[#F3EEFC] hover:bg-[#241A35] transition-colors"
           >
             <span>Edit Configuration in Deploy</span>
-            <HugeiconsIcon icon={ArrowRight01Icon} size={15} className="text-[#A78BFA]" />
+            <HugeiconsIcon
+              icon={ArrowRight01Icon}
+              size={15}
+              className="text-[#A78BFA] transition-transform duration-150 group-hover:translate-x-0.5"
+            />
           </button>
         </section>
       </div>
@@ -220,7 +224,7 @@ export const OverviewView = memo(function OverviewView({ sim }: { sim: PanelSimu
           <div className="flex items-center justify-between gap-3 pb-3">
             <div>
               <h2 className="nc-section-title">Recent Activity</h2>
-              <p className="mt-0.5 nc-meta">Five latest simulated events</p>
+              <p className="mt-0.5 nc-meta">Latest moments across your server</p>
             </div>
             <button
               type="button"
@@ -301,7 +305,7 @@ export const OverviewView = memo(function OverviewView({ sim }: { sim: PanelSimu
         <section>
           <div className="pb-3">
             <h2 className="nc-section-title">Quick Access</h2>
-            <p className="mt-0.5 nc-meta">Jump directly to any control workspace</p>
+            <p className="mt-0.5 nc-meta">Jump straight into any control workspace</p>
           </div>
 
           <div className="mt-1 grid gap-1">
@@ -347,9 +351,9 @@ export const OverviewView = memo(function OverviewView({ sim }: { sim: PanelSimu
                 type="button"
                 {...getInteractiveButtonProps(reducedMotion, false, isTouch)}
                 onClick={() => sim.setActiveTab(item.tab)}
-                className="group flex w-full items-center gap-3.5 rounded-xl px-2.5 py-2.5 text-left hover:bg-[#15111F] transition-colors"
+                className="group flex w-full items-center gap-3.5 rounded-xl px-2.5 py-2.5 text-left transition-[background-color,box-shadow] duration-150 hover:bg-[#1C1728]/90 hover:shadow-[inset_0_1px_0_rgba(243,238,252,0.07)]"
               >
-                <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#15111F] ring-1 ring-white/[0.05] ${item.accent}`}>
+                <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#15111F] ring-1 ring-white/[0.07] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-transform duration-150 group-hover:scale-[1.04] ${item.accent}`}>
                   <HugeiconsIcon icon={item.icon} size={17} />
                 </span>
                 <div className="min-w-0 flex-1">

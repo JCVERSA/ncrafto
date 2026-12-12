@@ -25,7 +25,7 @@ export const AnimatedHamburger = forwardRef<HTMLButtonElement, AnimatedHamburger
         aria-controls={ariaControls}
         data-open={open ? 'true' : 'false'}
         onClick={onToggle}
-        className={`uiv-hamburger ${className}`.trim()}
+        className={`uiv-hamburger inline-flex ${className}`.trim()}
       >
         <svg
           className="uiv-hamburger__svg"

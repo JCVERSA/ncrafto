@@ -144,6 +144,7 @@
   border-radius: 7px;
   background: rgba(167, 139, 250, 0.14);
   color: #c4b5fd;
+  pointer-events: none;
   transition:
     transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
     background-color 180ms ease;
@@ -176,6 +177,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: pre;
+  pointer-events: none;
 }
 
 .uiv-launch-btn__letter {

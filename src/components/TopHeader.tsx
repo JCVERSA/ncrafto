@@ -20,7 +20,11 @@ import type {
 } from '../types/panel.ts';
 import { PANEL_TABS, formatTimestamp } from '../state/panelSimulationCore.ts';
 import { useNebulaMotion } from '../motion/MotionProvider.tsx';
-import { getInteractiveButtonProps, getPopoverPreset } from '../motion/motionPresets.ts';
+import {
+  getInteractiveButtonProps,
+  getNotificationItemPreset,
+  getPopoverPreset,
+} from '../motion/motionPresets.ts';
 import { NebulaEmptyState } from './NebulaEmptyState.tsx';
 import { NebulaStatus, serverStatusPresentation } from './StatusPill.tsx';
 import { AnimatedHamburger } from './uiverse/AnimatedHamburger.tsx';
@@ -204,49 +208,80 @@ export function TopHeader({
                     )}
                   </div>
 
-                  <div className="mt-2 flex max-h-72 flex-col gap-1 overflow-y-auto">
-                    {notifications.length === 0 ? (
-                      <NebulaEmptyState
-                        compact
-                        motif="checks"
-                        title="All caught up"
-                        description="Simulated alerts and lifecycle notices will appear here."
-                      />
-                    ) : (
-                      notifications.map((item) => (
-                        <div
-                          key={item.id}
-                          className={`rounded-lg py-2 px-2 text-left transition-colors hover:bg-[#241A35]/70 ${
-                            item.read ? 'opacity-75' : ''
-                          }`}
+                  <div className="mt-2 flex max-h-72 flex-col overflow-y-auto overflow-x-hidden">
+                    <AnimatePresence initial={false}>
+                      {notifications.length === 0 ? (
+                        <motion.div
+                          key="notifications-empty"
+                          initial={reducedMotion ? { opacity: 0 } : { opacity: 0, height: 0, scale: 0.98 }}
+                          animate={{
+                            opacity: 1,
+                            height: 'auto',
+                            scale: 1,
+                            transition: reducedMotion
+                              ? { duration: 0.08 }
+                              : {
+                                  height: { duration: 0.2, delay: 0.12, ease: [0, 0, 0.2, 1] },
+                                  opacity: { duration: 0.18, delay: 0.16, ease: [0, 0, 0.2, 1] },
+                                  scale: { duration: 0.18, delay: 0.16, ease: [0, 0, 0.2, 1] },
+                                },
+                          }}
+                          exit={
+                            reducedMotion
+                              ? { opacity: 0, transition: { duration: 0.08 } }
+                              : { opacity: 0, height: 0, transition: { duration: 0.12, ease: [0.4, 0, 1, 1] } }
+                          }
+                          className="overflow-hidden"
                         >
-                          <div className="flex items-start justify-between gap-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (item.targetTab) onSelectTab(item.targetTab);
-                                setNotifOpen(false);
-                              }}
-                              className="min-w-0 flex-1 text-left"
+                          <NebulaEmptyState
+                            compact
+                            motif="checks"
+                            title="All caught up"
+                            description="Simulated alerts and lifecycle notices will appear here."
+                          />
+                        </motion.div>
+                      ) : (
+                        notifications.map((item) => (
+                          <motion.div
+                            key={item.id}
+                            {...getNotificationItemPreset(reducedMotion)}
+                            className="overflow-hidden pb-1 last:pb-0"
+                          >
+                            <div
+                              className={`rounded-lg py-2 px-2 text-left transition-colors hover:bg-[#241A35]/70 ${
+                                item.read ? 'opacity-75' : ''
+                              }`}
                             >
-                              <p className="text-xs font-semibold text-[#F3EEFC]">{item.title}</p>
-                              <p className="mt-0.5 text-[11px] leading-snug text-[#B8AED0]">{item.detail}</p>
-                              <span className="mt-1 block font-mono text-[10px] text-[#8D83A6] tabular-nums">
-                                {formatTimestamp(item.timestamp)}
-                              </span>
-                            </button>
-                            <button
-                              type="button"
-                              aria-label={`Dismiss ${item.title}`}
-                              onClick={() => onDismissNotification(item.id)}
-                              className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-[#8D83A6] hover:bg-[#2C2140] hover:text-[#F3EEFC]"
-                            >
-                              <X size={13} />
-                            </button>
-                          </div>
-                        </div>
-                      ))
-                    )}
+                              <div className="flex items-start justify-between gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (item.targetTab) onSelectTab(item.targetTab);
+                                    setNotifOpen(false);
+                                  }}
+                                  className="min-w-0 flex-1 text-left"
+                                >
+                                  <p className="text-xs font-semibold text-[#F3EEFC]">{item.title}</p>
+                                  <p className="mt-0.5 text-[11px] leading-snug text-[#B8AED0]">{item.detail}</p>
+                                  <span className="mt-1 block font-mono text-[10px] text-[#8D83A6] tabular-nums">
+                                    {formatTimestamp(item.timestamp)}
+                                  </span>
+                                </button>
+                                <motion.button
+                                  type="button"
+                                  aria-label={`Dismiss ${item.title}`}
+                                  {...getInteractiveButtonProps(reducedMotion, false, isTouch)}
+                                  onClick={() => onDismissNotification(item.id)}
+                                  className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-[#8D83A6] transition-colors hover:bg-[#2C2140] hover:text-[#F3EEFC]"
+                                >
+                                  <X size={13} />
+                                </motion.button>
+                              </div>
+                            </div>
+                          </motion.div>
+                        ))
+                      )}
+                    </AnimatePresence>
                   </div>
                 </motion.div>
               )}

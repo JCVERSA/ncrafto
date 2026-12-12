@@ -26,6 +26,7 @@ import {
   getInteractiveButtonProps,
   getStatusTransitionPreset,
 } from '../motion/motionPresets.ts';
+import { AnimatedFilterSelect } from '../components/AnimatedFilterSelect.tsx';
 import { BdsVersionBadge } from '../components/BdsVersionBadge.tsx';
 import { ConnectedExpandable } from '../components/ConnectedExpandable.tsx';
 import { CopyableEndpoint } from '../components/CopyableEndpoint.tsx';
@@ -586,18 +587,15 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
 
           <div className="flex flex-wrap items-center gap-2.5">
             {sim.snapshotCreating && <ThreeBallLoader label="Archiving…" />}
-            <select
-              aria-label="Target world for manual snapshot"
+            <AnimatedFilterSelect
+              ariaLabel="Target world for manual snapshot"
               value={snapshotWorldId}
-              onChange={(e) => setSnapshotWorldId(e.target.value)}
-              className="nether-input w-auto min-w-[160px]"
-            >
-              {sim.worlds.map((world) => (
-                <option key={world.id} value={world.id}>
-                  {world.name}
-                </option>
-              ))}
-            </select>
+              onChange={setSnapshotWorldId}
+              options={sim.worlds.map((world) => ({
+                value: world.id,
+                label: world.name,
+              }))}
+            />
             <motion.button
               type="button"
               disabled={!sim.capabilities.canOperate || !snapshotWorldId || sim.snapshotCreating}
@@ -1076,17 +1074,17 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
                 onChange={(e) => setNewAccountName(e.target.value)}
                 className="nether-input"
               />
-              <select
-                aria-label="Demo account role"
+              <AnimatedFilterSelect
+                ariaLabel="Demo account role"
                 disabled={!sim.capabilities.isOwner}
                 value={newAccountRole}
-                onChange={(e) => setNewAccountRole(e.target.value as Exclude<PanelRole, 'owner'>)}
-                className="nether-input"
-              >
-                <option value="admin">admin</option>
-                <option value="operator">operator</option>
-                <option value="viewer">viewer</option>
-              </select>
+                onChange={(next) => setNewAccountRole(next as Exclude<PanelRole, 'owner'>)}
+                options={[
+                  { value: 'admin', label: 'admin' },
+                  { value: 'operator', label: 'operator' },
+                  { value: 'viewer', label: 'viewer' },
+                ]}
+              />
               <button
                 type="button"
                 disabled={!sim.capabilities.isOwner || !newAccountName.trim()}
@@ -1222,20 +1220,22 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
               onChange={(e) => setActivitySearch(e.target.value)}
               className="nether-input w-48 sm:w-56"
             />
-            <select
-              aria-label="Filter activity category"
+            <AnimatedFilterSelect
+              ariaLabel="Filter activity category"
+              defaultValue="all"
+              menuAlign="right"
               value={activityCategory}
-              onChange={(e) => setActivityCategory(e.target.value as 'all' | ActivityCategory)}
-              className="nether-input w-auto"
-            >
-              <option value="all">All categories</option>
-              <option value="lifecycle">Lifecycle</option>
-              <option value="deploy">Deploy</option>
-              <option value="worlds">Worlds</option>
-              <option value="snapshots">Snapshots</option>
-              <option value="network">Network</option>
-              <option value="security">Security</option>
-            </select>
+              onChange={(next) => setActivityCategory(next as 'all' | ActivityCategory)}
+              options={[
+                { value: 'all', label: 'All categories' },
+                { value: 'lifecycle', label: 'Lifecycle' },
+                { value: 'deploy', label: 'Deploy' },
+                { value: 'worlds', label: 'Worlds' },
+                { value: 'snapshots', label: 'Snapshots' },
+                { value: 'network', label: 'Network' },
+                { value: 'security', label: 'Security' },
+              ]}
+            />
           </div>
         </div>
 

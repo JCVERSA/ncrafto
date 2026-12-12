@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Copy } from 'lucide-react';
 import { convertXuid, type XuidFormat } from '../utils/xuid.ts';
+import { AnimatedFilterSelect } from './AnimatedFilterSelect.tsx';
 import { ConnectedExpandable } from './ConnectedExpandable.tsx';
 
 interface XuidConverterProps {
@@ -16,6 +17,7 @@ export function XuidConverter({ onCopy }: XuidConverterProps) {
     <ConnectedExpandable
       tone="nested"
       preserveState
+      allowOverflowWhenOpen
       className="mt-1"
       header={
         <div className="flex items-center justify-between gap-2">
@@ -29,18 +31,20 @@ export function XuidConverter({ onCopy }: XuidConverterProps) {
           Runs locally in the browser. Format validation only — does not query Xbox Live or verify player ownership.
         </p>
         <div className="xuid-converter__input-grid">
-          <label className="nether-field" htmlFor="xuid-converter-format">
-            <span>Input format</span>
-            <select
-              id="xuid-converter-format"
-              className="nether-input"
+          <div className="nether-field">
+            <span id="xuid-converter-format-label">Input format</span>
+            <AnimatedFilterSelect
+              labelledBy="xuid-converter-format-label"
+              ariaLabel="Input format"
+              fullWidth
               value={format}
-              onChange={(event) => setFormat(event.target.value as XuidFormat)}
-            >
-              <option value="decimal">Decimal</option>
-              <option value="hexadecimal">Hexadecimal</option>
-            </select>
-          </label>
+              onChange={(next) => setFormat(next as XuidFormat)}
+              options={[
+                { value: 'decimal', label: 'Decimal' },
+                { value: 'hexadecimal', label: 'Hexadecimal' },
+              ]}
+            />
+          </div>
           <label className="nether-field" htmlFor="xuid-converter-input">
             <span>Value</span>
             <input

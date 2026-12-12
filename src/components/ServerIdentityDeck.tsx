@@ -45,6 +45,19 @@ export function ServerIdentityDeck({ sim }: { sim: PanelSimulation }) {
             ? 'Fault'
             : 'Stopped';
 
+  const postureGreeting =
+    sim.serverStatus === 'running'
+      ? onlinePlayers > 0
+        ? `${onlinePlayers} player${onlinePlayers === 1 ? '' : 's'} exploring right now`
+        : 'World awake · waiting for players'
+      : sim.serverStatus === 'starting'
+        ? 'Warming up chunks & RakNet listener…'
+        : sim.serverStatus === 'stopping'
+          ? 'Saving chunks cleanly before rest…'
+          : sim.serverStatus === 'failed'
+            ? 'Needs a quick check in Diagnostics'
+            : 'World resting safely · ready to launch';
+
   return (
     <section
       aria-label="Active Bedrock server identity"
@@ -77,8 +90,8 @@ export function ServerIdentityDeck({ sim }: { sim: PanelSimulation }) {
           <BdsVersionBadge version={sim.activeConfig.version} showProtocol />
 
           <span className="hidden sm:inline text-xs text-[#8D83A6]" aria-hidden="true">·</span>
-          <span className="hidden sm:inline text-xs text-[#8D83A6]">
-            Frontend simulation preview
+          <span className="hidden sm:inline text-xs text-[#B8AED0]">
+            {postureGreeting}
           </span>
         </div>
 
@@ -92,75 +105,73 @@ export function ServerIdentityDeck({ sim }: { sim: PanelSimulation }) {
             <div className="nc-identity-deck__divider flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
               {/* Left: Server Identity Block */}
               <div className="min-w-0 space-y-3">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <NebulaStatus
-                    label={statusInfo.label}
-                    tone={statusInfo.tone}
-                    pulse={sim.serverStatus === 'starting' || sim.serverStatus === 'stopping'}
-                    size="md"
-                    beaconVariant="chamfer"
-                  />
-                  <span className="text-xs text-[#8D83A6] font-mono tabular-nums">
-                    BDS {sim.activeConfig.version}
-                  </span>
-                </div>
-
-                <div className="flex items-start gap-4">
-                  <div className="relative grid h-13 w-13 shrink-0 place-items-center rounded-xl bg-[#1C1728] ring-1 ring-white/[0.08] p-2">
+                <div className="flex items-start gap-3.5 sm:gap-4">
+                  <div
+                    className={`relative grid h-12 w-12 sm:h-13 sm:w-13 shrink-0 place-items-center rounded-xl bg-[#120E1B] ring-1 p-2 transition-colors duration-200 ${
+                      sim.serverStatus === 'running'
+                        ? 'ring-[#9BE6B0]/20 shadow-[inset_0_1px_0_rgba(243,238,252,0.08)]'
+                        : sim.serverStatus === 'failed'
+                          ? 'ring-[#FF8F92]/25 shadow-[inset_0_1px_0_rgba(243,238,252,0.08)]'
+                          : sim.serverStatus === 'starting' || sim.serverStatus === 'stopping'
+                            ? 'ring-[#FFB875]/25 shadow-[inset_0_1px_0_rgba(243,238,252,0.08)]'
+                            : 'ring-white/[0.08] shadow-[inset_0_1px_0_rgba(243,238,252,0.06)]'
+                    }`}
+                  >
                     <img
                       src="/assets/minecraft/grass-block.webp"
                       alt=""
                       className="h-8 w-8 object-contain [image-rendering:pixelated]"
                     />
-                    <span
-                      className={`absolute -bottom-1 -right-1 h-3 w-3 rotate-45 rounded-[2px] ring-2 ring-[#15111F] ${
-                        sim.serverStatus === 'running'
-                          ? 'bg-[#9BE6B0]'
-                          : sim.serverStatus === 'failed'
-                            ? 'bg-[#FF8F92]'
-                            : sim.serverStatus === 'starting' || sim.serverStatus === 'stopping'
-                              ? 'bg-[#FFB875]'
-                              : 'bg-[#8D83A6]'
-                      }`}
-                      aria-hidden="true"
-                    />
                   </div>
 
-                  <div className="min-w-0">
-                    <h2 className="nc-page-title truncate">{sim.activeConfig.serverName}</h2>
-                    <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#B8AED0]">
-                      <span>
-                        World{' '}
-                        <strong className="font-semibold text-[#F3EEFC]">
-                          {sim.activeWorld?.name ?? sim.activeConfig.levelName}
-                        </strong>
-                      </span>
-                      <span aria-hidden="true" className="text-[#8D83A6]">·</span>
-                      <span className="font-mono tabular-nums">
-                        Uptime{' '}
-                        <LiveUptime
-                          uptimeSeconds={sim.uptimeSeconds}
-                          getUptimeSeconds={sim.getUptimeSeconds}
-                          subscribeUptime={sim.subscribeUptime}
-                          running={sim.serverStatus === 'running'}
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <h2 className="nc-page-title truncate">{sim.activeConfig.serverName}</h2>
+                        <NebulaStatus
+                          label={statusInfo.label}
+                          tone={statusInfo.tone}
+                          pulse={false}
+                          surface="badge"
+                          size="sm"
+                          beaconVariant="chamfer"
                         />
-                      </span>
-                      <span aria-hidden="true" className="text-[#8D83A6]">·</span>
-                      <span className="font-mono tabular-nums">
-                        {sim.serverStatus === 'running' ? onlinePlayers : 0}/{sim.activeConfig.maxPlayers} players
-                      </span>
-                    </p>
+                      </div>
+                      <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#B8AED0]">
+                        <span>
+                          World{' '}
+                          <strong className="font-semibold text-[#F3EEFC]">
+                            {sim.activeWorld?.name ?? sim.activeConfig.levelName}
+                          </strong>
+                        </span>
+                        <span aria-hidden="true" className="text-[#8D83A6]">·</span>
+                        <span className="font-mono tabular-nums">
+                          Uptime{' '}
+                          <LiveUptime
+                            uptimeSeconds={sim.uptimeSeconds}
+                            getUptimeSeconds={sim.getUptimeSeconds}
+                            subscribeUptime={sim.subscribeUptime}
+                            running={sim.serverStatus === 'running'}
+                          />
+                        </span>
+                        <span aria-hidden="true" className="text-[#8D83A6]">·</span>
+                        <span className="font-mono tabular-nums">
+                          {sim.serverStatus === 'running' ? onlinePlayers : 0}/{sim.activeConfig.maxPlayers} players
+                        </span>
+                      </p>
+                    </div>
+
+                    {sim.tunnel.address && (
+                      <CopyableEndpoint
+                        label={`Relay (${sim.tunnel.provider}):`}
+                        value={sim.tunnel.address}
+                        ariaLabel="Copy server relay address"
+                        onCopy={(val) => sim.copyText(val, 'Relay address')}
+                        className="rounded-[11px] bg-[#100C18]/90 py-1 pl-2.5 pr-1 ring-1 ring-white/[0.06]"
+                      />
+                    )}
                   </div>
                 </div>
-
-                {sim.tunnel.address && (
-                  <CopyableEndpoint
-                    label={`Relay (${sim.tunnel.provider}):`}
-                    value={sim.tunnel.address}
-                    ariaLabel="Copy server relay address"
-                    onCopy={(val) => sim.copyText(val, 'Relay address')}
-                  />
-                )}
               </div>
 
               {/* Right: Coherent Lifecycle Control Cluster */}
@@ -247,8 +258,8 @@ export function ServerIdentityDeck({ sim }: { sim: PanelSimulation }) {
 
         <span className="text-[#8D83A6]">
           {sim.capabilities.canOperate
-            ? 'Simulated lifecycle controls active'
-            : 'Viewer role · read-only preview'}
+            ? 'Interactive simulation · changes apply live'
+            : 'Viewer mode · read-only exploration'}
         </span>
       </div>
     </section>

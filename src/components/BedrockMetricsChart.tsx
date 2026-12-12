@@ -108,11 +108,11 @@ export const BedrockMetricsChart = memo(function BedrockMetricsChart({
     const fresh = Boolean(last && now - last.timestamp <= 25_000 && serverStatus === 'running');
     const helper = !last
       ? serverStatus === 'running'
-        ? 'Waiting for initial simulated metric sample…'
-        : 'Simulated resource samples appear when the server is running.'
+        ? 'Listening for the first simulated resource heartbeat…'
+        : 'Start the world to watch live simulated CPU and memory curves.'
       : serverStatus === 'running'
         ? `5-minute rolling window · updated ${formatAge(last.timestamp, now)} · 5s cadence`
-        : `Server ${serverStatus ?? 'stopped'} · last sample ${formatAge(last.timestamp, now)}`;
+        : `Server ${serverStatus ?? 'stopped'} · last reading ${formatAge(last.timestamp, now)}`;
     return {
       visibleSamples: visible,
       latest: last,
@@ -181,11 +181,13 @@ export const BedrockMetricsChart = memo(function BedrockMetricsChart({
             <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" className="resource-chart-svg" aria-hidden="true">
               <defs>
                 <linearGradient id="resourceCpuFill" x1="0" x2="0" y1="0" y2="1">
-                  <stop offset="0%" stopColor="#FFB875" stopOpacity="0.18" />
+                  <stop offset="0%" stopColor="#FFB875" stopOpacity="0.28" />
+                  <stop offset="55%" stopColor="#FFB875" stopOpacity="0.08" />
                   <stop offset="100%" stopColor="#FFB875" stopOpacity="0" />
                 </linearGradient>
                 <linearGradient id="resourceMemoryFill" x1="0" x2="0" y1="0" y2="1">
-                  <stop offset="0%" stopColor="#A78BFA" stopOpacity="0.18" />
+                  <stop offset="0%" stopColor="#A78BFA" stopOpacity="0.28" />
+                  <stop offset="55%" stopColor="#A78BFA" stopOpacity="0.08" />
                   <stop offset="100%" stopColor="#A78BFA" stopOpacity="0" />
                 </linearGradient>
                 <clipPath id="resourceChartClip">
@@ -247,17 +249,35 @@ export const BedrockMetricsChart = memo(function BedrockMetricsChart({
                 {cpuPath && <path d={cpuPath} className="resource-chart-line resource-chart-line--cpu" />}
               </g>
               {latest?.cpuPercent !== null && latest?.cpuPercent !== undefined && (
-                <circle cx={toPlotX(latest.timestamp, now)} cy={toPlotY(latest.cpuPercent, 100)} r="3.8" className="resource-chart-point resource-chart-point--cpu" />
+                <g>
+                  <circle
+                    cx={toPlotX(latest.timestamp, now)}
+                    cy={toPlotY(latest.cpuPercent, 100)}
+                    r="8"
+                    fill="#FFB875"
+                    fillOpacity={measurementIsFresh ? 0.2 : 0.1}
+                  />
+                  <circle cx={toPlotX(latest.timestamp, now)} cy={toPlotY(latest.cpuPercent, 100)} r="3.8" className="resource-chart-point resource-chart-point--cpu" />
+                </g>
               )}
               {latest?.memoryBytes !== null && latest?.memoryBytes !== undefined && (
-                <rect
-                  x={toPlotX(latest.timestamp, now) - 3.5}
-                  y={toPlotY(latest.memoryBytes, memoryScaleBytes) - 3.5}
-                  width="7"
-                  height="7"
-                  transform={`rotate(45 ${toPlotX(latest.timestamp, now)} ${toPlotY(latest.memoryBytes, memoryScaleBytes)})`}
-                  className="resource-chart-point resource-chart-point--memory"
-                />
+                <g>
+                  <circle
+                    cx={toPlotX(latest.timestamp, now)}
+                    cy={toPlotY(latest.memoryBytes, memoryScaleBytes)}
+                    r="8"
+                    fill="#A78BFA"
+                    fillOpacity={measurementIsFresh ? 0.22 : 0.1}
+                  />
+                  <rect
+                    x={toPlotX(latest.timestamp, now) - 3.5}
+                    y={toPlotY(latest.memoryBytes, memoryScaleBytes) - 3.5}
+                    width="7"
+                    height="7"
+                    transform={`rotate(45 ${toPlotX(latest.timestamp, now)} ${toPlotY(latest.memoryBytes, memoryScaleBytes)})`}
+                    className="resource-chart-point resource-chart-point--memory"
+                  />
+                </g>
               )}
             </svg>
           )}

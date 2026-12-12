@@ -1,12 +1,14 @@
 import type { MotionProps } from 'motion/react';
 import { MOTION_TRANSITION } from './motionTokens.ts';
 import {
+  bottomSheetVariants,
   drawerPanelVariants,
   expandCollapseVariants,
   fadeInVariants,
   listItemVariants,
   modalBackdropVariants,
   modalPanelVariants,
+  notificationItemVariants,
   popoverVariants,
   sideDrawerVariants,
   statusBadgeVariants,
@@ -116,6 +118,16 @@ export function getSideDrawerPreset(reduced: boolean): Pick<MotionProps, 'initia
   };
 }
 
+export function getBottomSheetPreset(reduced: boolean): Pick<MotionProps, 'initial' | 'animate' | 'exit' | 'variants'> {
+  if (reduced) return getFadePreset(true);
+  return {
+    variants: bottomSheetVariants,
+    initial: 'initial',
+    animate: 'animate',
+    exit: 'exit',
+  };
+}
+
 export function getViewTransitionPreset(reduced: boolean): Pick<MotionProps, 'initial' | 'animate' | 'exit' | 'variants'> {
   if (reduced) return getFadePreset(true);
   return {
@@ -156,19 +168,27 @@ export function getStatusTransitionPreset(reduced: boolean): Pick<MotionProps, '
   };
 }
 
-export function getInteractiveButtonProps(reduced: boolean, disabled = false, isTouch = false): MotionProps {
+export function getNotificationItemPreset(reduced: boolean): Pick<MotionProps, 'initial' | 'animate' | 'exit' | 'variants'> {
+  if (reduced) return getFadePreset(true);
+  return {
+    variants: notificationItemVariants,
+    initial: 'initial',
+    animate: 'animate',
+    exit: 'exit',
+  };
+}
+
+export function getInteractiveButtonProps(reduced: boolean, disabled = false, _isTouch = false): MotionProps {
   if (reduced || disabled) return {};
   return {
-    whileHover: isTouch ? undefined : { y: -0.5 },
     whileTap: { scale: 0.985 },
     transition: MOTION_TRANSITION.instant,
   };
 }
 
-export function getInteractiveCardProps(reduced: boolean, disabled = false, isTouch = false): MotionProps {
+export function getInteractiveCardProps(reduced: boolean, disabled = false, _isTouch = false): MotionProps {
   if (reduced || disabled) return {};
   return {
-    whileHover: isTouch ? undefined : { y: -1 },
     whileTap: { scale: 0.992 },
     transition: MOTION_TRANSITION.fast,
   };

@@ -1,14 +1,16 @@
 import { memo, useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, FileCode2, Plus, Save, ShieldAlert, Trash2 } from 'lucide-react';
+import { AlertTriangle, Check, CheckCircle2, FileCode2, Pencil, Plus, Save, ShieldAlert, Trash2, X } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { PanelSimulation } from '../state/usePanelSimulation.ts';
 import {
   isValidDeployConfiguration,
+  parseServerPropertiesText,
   validateDeployFields,
 } from '../state/panelSimulationCore.ts';
 import type { DeployConfiguration } from '../types/panel.ts';
 import { useNebulaMotion } from '../motion/MotionProvider.tsx';
 import { getInteractiveButtonProps } from '../motion/motionPresets.ts';
+import { AnimatedFilterSelect } from '../components/AnimatedFilterSelect.tsx';
 import { BdsVersionBadge } from '../components/BdsVersionBadge.tsx';
 import { ConnectedExpandable } from '../components/ConnectedExpandable.tsx';
 import { DeployStageTrack } from '../components/DeployStageTrack.tsx';
@@ -45,6 +47,9 @@ type DeploySectionKey = 'version' | 'world' | 'gameplay' | 'admins' | 'advanced'
 export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulation }) {
   const { reducedMotion, isTouch } = useNebulaMotion();
   const [previewModalOpen, setPreviewModalOpen] = useState(false);
+  const [editingProperties, setEditingProperties] = useState(false);
+  const [propertiesEditorText, setPropertiesEditorText] = useState('');
+  const [propertiesEditorError, setPropertiesEditorError] = useState<string | null>(null);
   const [openSections, setOpenSections] = useState<Record<DeploySectionKey, boolean>>({
     version: true,
     world: true,
@@ -515,6 +520,7 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
             tone="canvas"
             expanded={openSections.admins}
             onToggle={(next) => setSectionOpen('admins', next)}
+            allowOverflowWhenOpen
             preserveState
             header={
               <div>
@@ -588,6 +594,7 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
             tone="canvas"
             expanded={openSections.advanced}
             onToggle={(next) => setSectionOpen('advanced', next)}
+            allowOverflowWhenOpen
             preserveState
             header={
               <div>
@@ -633,20 +640,22 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
                   />
                 </label>
 
-                <label className="nether-field" htmlFor="adv-level-type">
-                  <span>Level Type</span>
-                  <select
-                    id="adv-level-type"
+                <div className="nether-field">
+                  <span id="adv-level-type-label">Level Type</span>
+                  <AnimatedFilterSelect
+                    labelledBy="adv-level-type-label"
+                    ariaLabel="Level Type"
+                    fullWidth
                     disabled={locked}
-                    className="nether-input"
                     value={config.advanced.levelType}
-                    onChange={(e) => updateAdvanced('levelType', e.target.value as 'infinite' | 'flat' | 'legacy')}
-                  >
-                    <option value="infinite">Infinite (Default)</option>
-                    <option value="flat">Flat</option>
-                    <option value="legacy">Legacy</option>
-                  </select>
-                </label>
+                    onChange={(next) => updateAdvanced('levelType', next as 'infinite' | 'flat' | 'legacy')}
+                    options={[
+                      { value: 'infinite', label: 'Infinite (Default)' },
+                      { value: 'flat', label: 'Flat' },
+                      { value: 'legacy', label: 'Legacy' },
+                    ]}
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -865,7 +874,11 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
           icon={FileCode2}
           tone="neutral"
           size="wide"
-          onClose={() => setPreviewModalOpen(false)}
+          onClose={() => {
+            setPreviewModalOpen(false);
+            setEditingProperties(false);
+            setPropertiesEditorError(null);
+          }}
         >
           <div className="grid gap-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -889,13 +902,110 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
               </div>
             </div>
 
-            <pre className="max-h-72 overflow-auto rounded-xl bg-[#08060E] p-4 font-mono text-xs leading-relaxed text-[#CEC6E2] ring-1 ring-white/[0.06]">
-              {previewPropertiesText}
-            </pre>
+            <div className="overflow-hidden rounded-xl bg-[#08060E] ring-1 ring-white/[0.06]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] bg-[#120E1B] px-3.5 py-2">
+                <div className="flex items-center gap-2 text-[11px]">
+                  <span className="font-mono font-semibold text-[#F3EEFC]">server.properties</span>
+                  <span className="text-[#8D83A6]">·</span>
+                  <span className="text-[#8D83A6]">
+                    {editingProperties ? 'Text editor mode' : 'Preview'}
+                  </span>
+                </div>
+
+                {!editingProperties ? (
+                  <button
+                    type="button"
+                    disabled={locked}
+                    title={
+                      !sim.capabilities.canOperate
+                        ? 'Viewer role cannot edit properties'
+                        : sim.pipelineBusy
+                          ? 'Deployment in progress'
+                          : 'Edit server.properties directly'
+                    }
+                    onClick={() => {
+                      setPropertiesEditorText(previewPropertiesText);
+                      setPropertiesEditorError(null);
+                      setEditingProperties(true);
+                    }}
+                    className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[#A78BFA]/25 bg-[#1C1728] px-2.5 text-[11px] font-semibold text-[#F3EEFC] hover:border-[#A78BFA]/45 hover:bg-[#241A35] disabled:cursor-not-allowed disabled:opacity-45 transition-colors"
+                  >
+                    <Pencil size={12} className="text-[#A78BFA]" aria-hidden="true" />
+                    Edit
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingProperties(false);
+                        setPropertiesEditorError(null);
+                      }}
+                      className="inline-flex h-7 items-center gap-1 rounded-md border border-white/[0.08] bg-[#1C1728] px-2 text-[11px] font-medium text-[#B8AED0] hover:bg-[#241A35] hover:text-[#F3EEFC] transition-colors"
+                    >
+                      <X size={12} aria-hidden="true" />
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={locked}
+                      onClick={() => {
+                        const result = parseServerPropertiesText(propertiesEditorText, config, {
+                          allowSeedEdit: !sim.capabilities.isViewer,
+                        });
+                        if (!result.ok) {
+                          setPropertiesEditorError(result.error);
+                          return;
+                        }
+                        setConfig(result.config);
+                        setEditingProperties(false);
+                        setPropertiesEditorError(null);
+                        sim.notify(
+                          'success',
+                          'server.properties applied',
+                          result.updatedKeys > 0
+                            ? `Updated ${result.updatedKeys} draft property setting(s).`
+                            : 'Draft properties confirmed with no changes.',
+                        );
+                      }}
+                      className="inline-flex h-7 items-center gap-1 rounded-md border border-[#A78BFA]/45 bg-[#8B5CF6] px-2.5 text-[11px] font-semibold text-white hover:bg-[#9B72FF] disabled:opacity-45 transition-colors"
+                    >
+                      <Check size={12} aria-hidden="true" />
+                      Apply
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {editingProperties ? (
+                <div className="grid">
+                  <textarea
+                    aria-label="Edit server.properties text"
+                    spellCheck={false}
+                    value={propertiesEditorText}
+                    onChange={(event) => {
+                      setPropertiesEditorText(event.target.value);
+                      if (propertiesEditorError) setPropertiesEditorError(null);
+                    }}
+                    rows={14}
+                    className="max-h-72 min-h-[260px] w-full resize-y bg-[#08060E] p-4 font-mono text-xs leading-relaxed text-[#F3EEFC] outline-none selection:bg-[#A78BFA]/30"
+                  />
+                  {propertiesEditorError && (
+                    <p role="alert" className="border-t border-[#FF8F92]/25 bg-[#2B151A]/80 px-3.5 py-2 text-[11.5px] font-medium text-[#FF8F92]">
+                      {propertiesEditorError}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <pre className="max-h-72 overflow-auto bg-[#08060E] p-4 font-mono text-xs leading-relaxed text-[#CEC6E2]">
+                  {previewPropertiesText}
+                </pre>
+              )}
+            </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <AnimatedCopyButton
-                value={previewPropertiesText}
+                value={editingProperties ? propertiesEditorText : previewPropertiesText}
                 label="Copy server.properties"
                 copiedLabel="Copied!"
                 failedLabel="Failed"
@@ -906,7 +1016,11 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setPreviewModalOpen(false)}
+                  onClick={() => {
+                    setPreviewModalOpen(false);
+                    setEditingProperties(false);
+                    setPropertiesEditorError(null);
+                  }}
                   className="nether-btn nether-btn--quiet nether-btn--tiny"
                 >
                   Close
@@ -915,6 +1029,18 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
                   type="button"
                   disabled={locked || !formValid}
                   onClick={() => {
+                    if (editingProperties) {
+                      const result = parseServerPropertiesText(propertiesEditorText, config, {
+                        allowSeedEdit: !sim.capabilities.isViewer,
+                      });
+                      if (!result.ok) {
+                        setPropertiesEditorError(result.error);
+                        return;
+                      }
+                      setConfig(result.config);
+                      setEditingProperties(false);
+                      setPropertiesEditorError(null);
+                    }
                     setPreviewModalOpen(false);
                     sim.simulateDeploy();
                   }}

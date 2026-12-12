@@ -17,6 +17,7 @@ export function InteractiveThreeCards({ sim }: { sim: PanelSimulation }) {
     {
       id: 'runtime',
       toneClass: 'uiv-cards__card--portal',
+      accentClass: 'text-[#A78BFA]',
       icon: <Server size={15} className="text-[#A78BFA]" aria-hidden="true" />,
       kicker: 'Bedrock Engine',
       title: `BDS ${sim.activeConfig.version}`,
@@ -27,6 +28,7 @@ export function InteractiveThreeCards({ sim }: { sim: PanelSimulation }) {
     {
       id: 'world',
       toneClass: 'uiv-cards__card--moss',
+      accentClass: 'text-[#9BE6B0]',
       icon: <Globe size={15} className="text-[#9BE6B0]" aria-hidden="true" />,
       kicker: 'World & Add-ons',
       title: activeWorld?.name ?? sim.activeConfig.levelName,
@@ -37,6 +39,7 @@ export function InteractiveThreeCards({ sim }: { sim: PanelSimulation }) {
     {
       id: 'health',
       toneClass: 'uiv-cards__card--soul',
+      accentClass: 'text-[#69E5EA]',
       icon: <Stethoscope size={15} className="text-[#69E5EA]" aria-hidden="true" />,
       kicker: 'Relay & Health',
       title: `${sim.tunnel.provider} (${sim.lastProbe?.latencyMs ? `${sim.lastProbe.latencyMs} ms` : sim.tunnel.status})`,
@@ -63,7 +66,7 @@ export function InteractiveThreeCards({ sim }: { sim: PanelSimulation }) {
               {card.icon}
               {card.kicker}
             </span>
-            <ArrowRight size={13} className="text-[#8D83A6]" aria-hidden="true" />
+            <ArrowRight size={13} className={`uiv-cards__arrow ${card.accentClass}`} aria-hidden="true" />
           </div>
           <div>
             <div className="text-base font-bold tracking-tight text-[#F3EEFC] truncate">
@@ -73,7 +76,7 @@ export function InteractiveThreeCards({ sim }: { sim: PanelSimulation }) {
               {card.detail}
             </div>
           </div>
-          <div className="text-[11px] font-semibold text-[#A78BFA]">{card.actionText}</div>
+          <div className={`text-[11px] font-semibold ${card.accentClass}`}>{card.actionText}</div>
         </button>
       ))}
     </section>

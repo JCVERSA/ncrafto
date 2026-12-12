@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { useNebulaMotion } from '../motion/MotionProvider.tsx';
-import { getFadePreset, getInteractiveButtonProps } from '../motion/motionPresets.ts';
+import { getInteractiveButtonProps, getVerticalEntrancePreset } from '../motion/motionPresets.ts';
 
 interface NebulaEmptyStateProps {
   title: string;
@@ -66,12 +66,23 @@ export function NebulaEmptyState({
 
   return (
     <motion.div
-      {...getFadePreset(reducedMotion)}
+      {...getVerticalEntrancePreset(reducedMotion)}
       className={`flex flex-col items-center justify-center text-center ${
         compact ? 'py-7 px-4 gap-2.5' : 'py-10 px-6 gap-3'
       }`}
     >
-      <EmptyMotif motif={motif} />
+      <div className="relative grid place-items-center">
+        <div
+          className="pointer-events-none absolute -inset-3 rounded-full opacity-70"
+          style={{
+            background: 'radial-gradient(circle, rgba(167, 139, 250, 0.14) 0%, transparent 70%)',
+          }}
+          aria-hidden="true"
+        />
+        <div className="relative">
+          <EmptyMotif motif={motif} />
+        </div>
+      </div>
       <div className="space-y-1 max-w-sm">
         <p className="text-sm font-semibold text-[#F3EEFC]">{title}</p>
         <p className="text-xs leading-relaxed text-[#8D83A6]">{description}</p>

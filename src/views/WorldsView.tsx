@@ -25,6 +25,7 @@ import {
   getInteractiveButtonProps,
 } from '../motion/motionPresets.ts';
 import { NEBULA_LAYOUT_IDS } from '../motion/motionTokens.ts';
+import { AnimatedFilterSelect } from '../components/AnimatedFilterSelect.tsx';
 import { BdsVersionBadge } from '../components/BdsVersionBadge.tsx';
 import { ConnectedTabs } from '../components/ConnectedTabs.tsx';
 import { CopyableEndpoint } from '../components/CopyableEndpoint.tsx';
@@ -645,56 +646,60 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
           onChange={setActivityFilter}
         />
 
-        <select
-          aria-label="Filter by gamemode"
+        <AnimatedFilterSelect
+          ariaLabel="Filter by gamemode"
+          defaultValue="all"
           value={gamemodeFilter}
-          onChange={(e) => setGamemodeFilter(e.target.value as 'all' | GameMode)}
-          className="nether-input w-auto min-w-[128px]"
-        >
-          <option value="all">All modes</option>
-          <option value="survival">Survival</option>
-          <option value="creative">Creative</option>
-          <option value="adventure">Adventure</option>
-        </select>
+          onChange={setGamemodeFilter}
+          options={[
+            { value: 'all', label: 'All modes' },
+            { value: 'survival', label: 'Survival' },
+            { value: 'creative', label: 'Creative' },
+            { value: 'adventure', label: 'Adventure' },
+          ]}
+        />
 
-        <select
-          aria-label="Filter by difficulty"
+        <AnimatedFilterSelect
+          ariaLabel="Filter by difficulty"
+          defaultValue="all"
           value={difficultyFilter}
-          onChange={(e) => setDifficultyFilter(e.target.value as 'all' | Difficulty)}
-          className="nether-input w-auto min-w-[136px]"
-        >
-          <option value="all">All difficulties</option>
-          <option value="peaceful">Peaceful</option>
-          <option value="easy">Easy</option>
-          <option value="normal">Normal</option>
-          <option value="hard">Hard</option>
-        </select>
+          onChange={setDifficultyFilter}
+          options={[
+            { value: 'all', label: 'All difficulties' },
+            { value: 'peaceful', label: 'Peaceful' },
+            { value: 'easy', label: 'Easy' },
+            { value: 'normal', label: 'Normal' },
+            { value: 'hard', label: 'Hard' },
+          ]}
+        />
 
-        <select
-          aria-label="Filter by packs"
+        <AnimatedFilterSelect
+          ariaLabel="Filter by packs"
+          icon={<Package size={14} />}
+          defaultValue="all"
           value={packFilter}
-          onChange={(e) => setPackFilter(e.target.value as PackFilter)}
-          className="nether-input w-auto min-w-[136px]"
-        >
-          <option value="all">Any packs</option>
-          <option value="resource">Resource packs</option>
-          <option value="behavior">Behavior packs</option>
-        </select>
+          onChange={setPackFilter}
+          options={[
+            { value: 'all', label: 'Any packs' },
+            { value: 'resource', label: 'Resource packs' },
+            { value: 'behavior', label: 'Behavior packs' },
+          ]}
+        />
 
-        <label className="inline-flex items-center gap-2 rounded-[10px] border border-white/[0.10] bg-[#120E1B] px-3 min-h-[40px] text-xs text-[#B8AED0]">
-          <ArrowUpDown size={14} className="text-[#A78BFA]" />
-          <select
-            aria-label="Sort worlds"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as WorldSort)}
-            className="bg-transparent text-[#F3EEFC] outline-none"
-          >
-            <option value="lastModified" className="bg-[#1C1728]">Last Modified</option>
-            <option value="name" className="bg-[#1C1728]">Name</option>
-            <option value="size" className="bg-[#1C1728]">Size</option>
-            <option value="recentlyAdded" className="bg-[#1C1728]">Recently Added</option>
-          </select>
-        </label>
+        <AnimatedFilterSelect
+          ariaLabel="Sort worlds"
+          icon={<ArrowUpDown size={14} />}
+          prefix="Sort"
+          menuAlign="right"
+          value={sortBy}
+          onChange={setSortBy}
+          options={[
+            { value: 'lastModified', label: 'Last Modified' },
+            { value: 'name', label: 'Name' },
+            { value: 'size', label: 'Size' },
+            { value: 'recentlyAdded', label: 'Recently Added' },
+          ]}
+        />
       </section>
 
       <section
@@ -702,6 +707,7 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
         inert={!importWorldOpen ? true : undefined}
         data-expanded={importWorldOpen ? 'true' : 'false'}
         data-reduced={reducedMotion ? 'true' : 'false'}
+        data-allow-overflow={importWorldOpen ? 'true' : 'false'}
         className={`nc-grid-collapse${!importWorldOpen ? ' pointer-events-none -mt-3' : ''}`}
       >
         <div className="nc-grid-collapse__inner">
@@ -723,16 +729,16 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
                 value={importWorldName}
                 onChange={(e) => setImportWorldName(e.target.value)}
               />
-              <select
-                aria-label="Imported world BDS version"
-                className="nether-input"
+              <AnimatedFilterSelect
+                ariaLabel="Imported world BDS version"
+                fullWidth
                 value={importWorldVersion}
-                onChange={(e) => setImportWorldVersion(e.target.value)}
-              >
-                {sim.versions.slice(0, 8).map((v) => (
-                  <option key={v.version} value={v.version}>BDS {v.version}</option>
-                ))}
-              </select>
+                onChange={setImportWorldVersion}
+                options={sim.versions.slice(0, 8).map((v) => ({
+                  value: v.version,
+                  label: `BDS ${v.version}`,
+                }))}
+              />
               <button
                 type="button"
                 onClick={() => {

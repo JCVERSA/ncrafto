@@ -159,30 +159,38 @@
   color: var(--nether-dim);
 }
 
-/* Single-elevation borderless tonal surfaces & structural dividers */
+/* Single-elevation obsidian bevel surfaces & structural dividers */
 .nc-surface {
-  background-color: var(--surface-primary);
+  background: linear-gradient(180deg, rgba(36, 26, 53, 0.24) 0%, transparent 48%), var(--surface-primary);
   border-radius: var(--radius-surface);
+  box-shadow:
+    inset 0 1px 0 rgba(243, 238, 252, 0.06),
+    0 10px 26px -14px rgba(5, 3, 12, 0.65);
 }
 
 .nc-surface--secondary {
-  background-color: var(--bg-secondary);
+  background: linear-gradient(180deg, rgba(28, 23, 40, 0.35) 0%, transparent 52%), var(--bg-secondary);
   border-radius: var(--radius-surface);
+  box-shadow: inset 0 1px 0 rgba(243, 238, 252, 0.045);
 }
 
 .nc-surface--elevated {
-  background-color: var(--surface-elevated);
+  background: linear-gradient(180deg, rgba(167, 139, 250, 0.06) 0%, transparent 55%), var(--surface-elevated);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-surface);
+  box-shadow:
+    inset 0 1px 0 rgba(243, 238, 252, 0.08),
+    0 14px 32px -14px rgba(4, 2, 10, 0.72);
 }
 
 .nc-interactive {
   touch-action: manipulation;
-  transition: transform var(--duration-instant) var(--ease-settle), border-color var(--duration-fast) var(--ease-settle), background-color var(--duration-fast) var(--ease-settle);
+  transition: transform var(--duration-instant) var(--ease-settle), border-color var(--duration-fast) var(--ease-settle), background-color var(--duration-fast) var(--ease-settle), box-shadow var(--duration-fast) var(--ease-settle);
 }
 @media (hover: hover) and (pointer: fine) {
   .nc-interactive:hover {
     background-color: var(--surface-elevated);
+    box-shadow: inset 0 1px 0 rgba(167, 139, 250, 0.12);
   }
 }
 .nc-interactive:active {
@@ -339,6 +347,65 @@
   border-bottom-right-radius: 0;
 }
 
+/* Mobile Connected UI — Floating Bento Bottom Sheet + Joined Status Strip */
+.nc-mobile-sheet {
+  background-color: var(--bg-secondary);
+  border: 1px solid rgba(243, 238, 252, 0.085);
+  box-shadow: 0 24px 56px rgba(4, 2, 10, 0.76);
+}
+
+.nc-bento-shell {
+  border-radius: 16px;
+  overflow: hidden;
+  background-color: var(--surface-primary);
+  border: 1px solid rgba(243, 238, 252, 0.075);
+}
+
+.nc-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  background-color: rgba(243, 238, 252, 0.055);
+}
+
+.nc-bento-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 64px;
+  padding: 10px 8px;
+  background-color: var(--surface-primary);
+  color: var(--nether-muted);
+  text-align: center;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color var(--duration-fast) var(--ease-settle),
+    color var(--duration-fast) var(--ease-settle);
+}
+
+.nc-bento-tile:active {
+  background-color: var(--surface-elevated);
+}
+
+.nc-bento-tile.is-active {
+  background-color: var(--bg-void);
+  color: var(--nether-text);
+  font-weight: 600;
+  box-shadow: inset 0 2px 0 var(--portal-purple);
+}
+
+.nc-bento-status-strip {
+  background-color: var(--surface-inset);
+  border-top: 1px solid rgba(167, 139, 250, 0.24);
+}
+
 /* Pattern 2 — Joined Surfaces with Two Subtle Tonal Levels */
 .nc-joined {
   border-radius: var(--radius-surface);
@@ -406,11 +473,13 @@
 
 .nc-joined--canvas .nc-joined__header {
   background-color: var(--bg-secondary);
+  box-shadow: inset 0 1px 0 rgba(243, 238, 252, 0.045);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .nc-joined--canvas .nc-joined__header:hover {
     background-color: var(--surface-primary);
+    box-shadow: inset 0 1px 0 rgba(167, 139, 250, 0.12);
   }
 }
 
@@ -568,25 +637,70 @@
   background: rgba(167, 139, 250, 0.42);
 }
 
-/* Subtle ambient rune grid */
-.ncraft-rune-field {
+/* State-aware Nether atmosphere + ambient rune grid */
+.ncraft-atmosphere {
+  --nc-atmo-primary: rgba(139, 92, 246, 0.16);
+  --nc-atmo-secondary: rgba(155, 230, 176, 0.06);
+  --nc-atmo-warmth: rgba(255, 184, 117, 0.085);
   position: fixed;
   inset: 0;
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
-  opacity: 0.16;
-  mask-image: radial-gradient(ellipse at 72% 14%, rgba(0, 0, 0, 0.78), transparent 76%);
+}
+
+.ncraft-atmosphere[data-mood='magma'] {
+  --nc-atmo-primary: rgba(255, 184, 117, 0.17);
+  --nc-atmo-secondary: rgba(167, 139, 250, 0.09);
+  --nc-atmo-warmth: rgba(255, 143, 146, 0.06);
+}
+
+.ncraft-atmosphere[data-mood='danger'] {
+  --nc-atmo-primary: rgba(255, 143, 146, 0.16);
+  --nc-atmo-secondary: rgba(167, 139, 250, 0.06);
+  --nc-atmo-warmth: rgba(255, 184, 117, 0.07);
+}
+
+.ncraft-atmosphere[data-mood='idle'] {
+  --nc-atmo-primary: rgba(167, 139, 250, 0.08);
+  --nc-atmo-secondary: rgba(105, 229, 234, 0.04);
+  --nc-atmo-warmth: rgba(184, 174, 208, 0.035);
+}
+
+.ncraft-atmosphere__pool {
+  position: absolute;
+  inset: 0;
+  transition: opacity 420ms var(--ease-settle);
+}
+
+.ncraft-atmosphere__pool--primary {
+  background:
+    radial-gradient(46% 42% at 64% 10%, var(--nc-atmo-primary), transparent 68%),
+    radial-gradient(40% 38% at 90% 24%, var(--nc-atmo-secondary), transparent 70%);
+}
+
+.ncraft-atmosphere__pool--warmth {
+  background:
+    radial-gradient(46% 42% at 74% 88%, var(--nc-atmo-warmth), transparent 72%);
+}
+
+.ncraft-rune-field {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0.21;
+  mask-image: radial-gradient(ellipse 58% 65% at 72% 24%, rgba(0, 0, 0, 0.85), transparent 76%);
 }
 .ncraft-rune-field--static {
-  opacity: 0.12;
+  opacity: 0.14;
 }
 .ncraft-rune-field__grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
   gap: 8px;
   padding: 12px;
-  color: rgba(167, 139, 250, 0.10);
+  color: rgba(167, 139, 250, 0.12);
   font: 11px var(--font-mono);
   user-select: none;
 }
@@ -596,10 +710,12 @@
   height: 36px;
 }
 .ncraft-rune-field__glyph--magma {
-  color: rgba(255, 184, 117, 0.22);
+  color: rgba(255, 184, 117, 0.30);
+  text-shadow: 0 0 8px rgba(255, 184, 117, 0.25);
 }
 .ncraft-rune-field__glyph--moss {
-  color: rgba(155, 230, 176, 0.18);
+  color: rgba(155, 230, 176, 0.24);
+  text-shadow: 0 0 8px rgba(155, 230, 176, 0.2);
 }
 
 /* Brand mark */
@@ -664,6 +780,8 @@
   }
 
   .nether-btn {
+    position: relative;
+    overflow: hidden;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -679,7 +797,21 @@
     white-space: nowrap;
     flex-shrink: 0;
     touch-action: manipulation;
-    transition: transform var(--duration-instant) var(--ease-settle), background-color var(--duration-fast) var(--ease-settle), border-color var(--duration-fast) var(--ease-settle), opacity var(--duration-fast) var(--ease-settle);
+    transition:
+      transform var(--duration-instant) var(--ease-settle),
+      background-color var(--duration-fast) var(--ease-settle),
+      border-color var(--duration-fast) var(--ease-settle),
+      box-shadow var(--duration-fast) var(--ease-settle),
+      opacity var(--duration-fast) var(--ease-settle);
+  }
+  .nether-btn::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 22%, rgba(255, 255, 255, 0.18) 48%, transparent 74%);
+    transform: translateX(-115%);
+    transition: transform 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    pointer-events: none;
   }
   .nether-btn:disabled {
     cursor: not-allowed;
@@ -690,24 +822,31 @@
   }
   .nether-btn--primary {
     color: #FFFFFF;
-    border-color: rgba(167, 139, 250, 0.42);
-    background: var(--primary-purple);
-    box-shadow: 0 8px 18px -8px rgba(139, 92, 246, 0.6);
+    border-color: rgba(196, 181, 253, 0.42);
+    background: linear-gradient(180deg, #986BFF 0%, #8B5CF6 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.24),
+      0 8px 20px -8px rgba(139, 92, 246, 0.65);
   }
   .nether-btn--moss {
     color: #081F12;
-    border-color: rgba(155, 230, 176, 0.4);
-    background: var(--nether-moss);
+    border-color: rgba(188, 244, 204, 0.5);
+    background: linear-gradient(180deg, #ABEEBD 0%, #90DFAA 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.42),
+      0 8px 20px -9px rgba(155, 230, 176, 0.55);
   }
   .nether-btn--danger {
     color: #FFE5E6;
-    border-color: rgba(255, 143, 146, 0.30);
-    background: rgba(190, 58, 65, 0.24);
+    border-color: rgba(255, 143, 146, 0.34);
+    background: linear-gradient(180deg, rgba(210, 68, 76, 0.28) 0%, rgba(176, 48, 56, 0.24) 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 210, 212, 0.14);
   }
   .nether-btn--quiet {
     color: var(--nether-text);
-    border-color: rgba(167, 139, 250, 0.18);
-    background: var(--surface-primary);
+    border-color: rgba(167, 139, 250, 0.20);
+    background: linear-gradient(180deg, rgba(36, 26, 53, 0.52) 0%, transparent 100%), var(--surface-primary);
+    box-shadow: inset 0 1px 0 rgba(243, 238, 252, 0.08);
   }
   .nether-btn--tiny {
     min-height: 34px;
@@ -727,10 +866,11 @@
     border-radius: 9px;
     color: var(--nether-muted);
     background: rgba(21, 17, 31, 0.85);
+    box-shadow: inset 0 1px 0 rgba(243, 238, 252, 0.05);
     cursor: pointer;
     flex-shrink: 0;
     touch-action: manipulation;
-    transition: transform var(--duration-instant) var(--ease-settle), color var(--duration-fast) var(--ease-settle), background-color var(--duration-fast) var(--ease-settle), border-color var(--duration-fast) var(--ease-settle);
+    transition: transform var(--duration-instant) var(--ease-settle), color var(--duration-fast) var(--ease-settle), background-color var(--duration-fast) var(--ease-settle), border-color var(--duration-fast) var(--ease-settle), box-shadow var(--duration-fast) var(--ease-settle);
   }
   .icon-button:active:not(:disabled) {
     transform: scale(0.97);
@@ -741,28 +881,44 @@
   }
 
   @media (hover: hover) and (pointer: fine) {
+    .nether-btn:hover:not(:disabled)::after {
+      transform: translateX(115%);
+    }
     .nether-btn--primary:hover:not(:disabled) {
-      background: #9B72FF;
-      border-color: rgba(196, 181, 253, 0.55);
+      background: linear-gradient(180deg, #A37BFF 0%, #8E5FF8 100%);
+      border-color: rgba(212, 200, 255, 0.62);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.3),
+        0 12px 26px -8px rgba(139, 92, 246, 0.78);
     }
     .nether-btn--moss:hover:not(:disabled) {
-      background: #B0F0C2;
+      background: linear-gradient(180deg, #BAF4CA 0%, #9DE8B4 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.5),
+        0 12px 24px -8px rgba(155, 230, 176, 0.65);
     }
     .nether-btn--danger:hover:not(:disabled) {
-      border-color: rgba(255, 143, 146, 0.48);
-      background: rgba(190, 58, 65, 0.36);
+      border-color: rgba(255, 143, 146, 0.52);
+      background: linear-gradient(180deg, rgba(220, 74, 82, 0.4) 0%, rgba(186, 52, 60, 0.34) 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 210, 212, 0.18),
+        0 10px 22px -10px rgba(255, 143, 146, 0.45);
     }
     .nether-btn--quiet:hover:not(:disabled) {
       border-color: var(--border-strong);
-      background: var(--surface-elevated);
+      background: linear-gradient(180deg, rgba(167, 139, 250, 0.11) 0%, transparent 100%), var(--surface-elevated);
+      box-shadow: inset 0 1px 0 rgba(243, 238, 252, 0.12);
     }
     .icon-button:hover:not(:disabled) {
       color: var(--nether-text);
       background: var(--surface-elevated);
+      border-color: rgba(167, 139, 250, 0.18);
+      box-shadow: inset 0 1px 0 rgba(243, 238, 252, 0.1);
     }
     .icon-button--danger:hover:not(:disabled) {
       color: var(--nether-danger);
       background: rgba(190, 58, 65, 0.18);
+      border-color: rgba(255, 143, 146, 0.3);
     }
   }
 
@@ -938,7 +1094,11 @@
   min-height: 236px;
   overflow: hidden;
   border-radius: 11px;
-  background: var(--surface-inset);
+  background:
+    radial-gradient(60% 60% at 85% 10%, rgba(167, 139, 250, 0.08), transparent 70%),
+    radial-gradient(50% 50% at 15% 85%, rgba(255, 184, 117, 0.05), transparent 70%),
+    var(--surface-inset);
+  box-shadow: inset 0 1px 0 rgba(243, 238, 252, 0.045);
 }
 .resource-chart-svg {
   display: block;

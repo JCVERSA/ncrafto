@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
+import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react';
 import { motion } from 'motion/react';
 import { CommandPalette } from './components/CommandPalette.tsx';
 import { DialogProvider } from './components/DialogProvider.tsx';
@@ -23,10 +24,36 @@ import { OverviewView } from './views/OverviewView.tsx';
 import { WorldsView } from './views/WorldsView.tsx';
 
 function toastColors(tone: 'success' | 'warning' | 'error' | 'info') {
-  if (tone === 'success') return { bg: '#15251D', fg: '#9BE6B0', fuse: '#9BE6B0' };
-  if (tone === 'warning') return { bg: '#261D14', fg: '#FFB875', fuse: '#FFB875' };
-  if (tone === 'error') return { bg: '#2B151A', fg: '#FF8F92', fuse: '#FF8F92' };
-  return { bg: '#1C1728', fg: '#F3EEFC', fuse: '#69E5EA' };
+  if (tone === 'success') {
+    return {
+      bg: '#15251D',
+      fg: '#9BE6B0',
+      fuse: '#9BE6B0',
+      icon: <CheckCircle2 size={17} className="text-[#9BE6B0]" />,
+    };
+  }
+  if (tone === 'warning') {
+    return {
+      bg: '#261D14',
+      fg: '#FFB875',
+      fuse: '#FFB875',
+      icon: <AlertTriangle size={17} className="text-[#FFB875]" />,
+    };
+  }
+  if (tone === 'error') {
+    return {
+      bg: '#2B151A',
+      fg: '#FF8F92',
+      fuse: '#FF8F92',
+      icon: <XCircle size={17} className="text-[#FF8F92]" />,
+    };
+  }
+  return {
+    bg: '#1C1728',
+    fg: '#F3EEFC',
+    fuse: '#69E5EA',
+    icon: <Info size={17} className="text-[#69E5EA]" />,
+  };
 }
 
 const TabPanelContainer = memo(
@@ -138,6 +165,15 @@ function DashboardShell() {
 
   const activeWorldName = sim.activeWorld?.name ?? sim.activeConfig.levelName;
 
+  const ambientMood =
+    sim.serverStatus === 'failed'
+      ? 'danger'
+      : sim.serverStatus === 'starting' || sim.serverStatus === 'stopping' || sim.pipelineBusy
+        ? 'magma'
+        : sim.serverStatus === 'stopped'
+          ? 'idle'
+          : 'portal';
+
   return (
     <motion.div
       initial={reducedMotion ? false : { opacity: 0 }}
@@ -146,7 +182,7 @@ function DashboardShell() {
       data-density={sim.preferences.compactDensity ? 'compact' : 'comfortable'}
       className="relative min-h-screen bg-[#0B0912] text-[#F3EEFC]"
     >
-      {sim.preferences.ambientGlow && <NetherAmbientBackground />}
+      {sim.preferences.ambientGlow && <NetherAmbientBackground mood={ambientMood} />}
 
       <div className="relative z-10 flex min-h-screen w-full min-w-0">
         <SidebarNav
@@ -214,6 +250,14 @@ function DashboardShell() {
         serverStatus={sim.serverStatus}
         bdsVersion={sim.activeConfig.version}
         activeWorldName={activeWorldName}
+        activeWorldId={sim.activeWorld?.id}
+        worlds={sim.worlds}
+        canOperate={sim.capabilities.canOperate}
+        pipelineBusy={sim.pipelineBusy}
+        onSwitchWorld={sim.switchWorldInstance}
+        onStartServer={() => sim.startServer()}
+        onStopServer={sim.stopServer}
+        onRestartServer={sim.restartServer}
         role={sim.role}
         demoUser={sim.demoUser}
         onOpenSettings={() => setSettingsOpen(true)}
@@ -251,6 +295,7 @@ function DashboardShell() {
               <SwipeToast
                 open
                 inline
+                icon={colors.icon}
                 title={toast.title}
                 description={toast.description}
                 background={colors.bg}

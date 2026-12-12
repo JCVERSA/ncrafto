@@ -60,6 +60,7 @@
   background-color: rgba(21, 17, 31, 0.16);
   color: var(--uiv-demo-ink);
   flex-shrink: 0;
+  pointer-events: none;
   transition:
     transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
     background-color 180ms cubic-bezier(0.2, 0, 0, 1);
@@ -72,6 +73,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  pointer-events: none;
 }
 
 .uiv-demo-btn__badge {
@@ -90,6 +92,7 @@
   font-size: 10.5px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  pointer-events: none;
   box-shadow: 0 2px 6px rgba(11, 9, 18, 0.38);
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -119,20 +122,15 @@
 
 @media (hover: hover) and (pointer: fine) {
   .uiv-demo-btn:hover:not(:disabled) {
-    transform: translateY(-1px);
     box-shadow:
-      0 3px 0 #92400e,
-      0 12px 24px rgba(255, 184, 117, 0.3);
-    filter: brightness(1.04);
+      0 2px 0 #92400e,
+      0 12px 24px rgba(255, 184, 117, 0.32);
+    filter: brightness(1.05);
   }
 
   .uiv-demo-btn:hover:not(:disabled) .uiv-demo-btn__icon-wrap {
-    transform: translateX(1px) rotate(-12deg) scale(1.06);
+    transform: rotate(-10deg) scale(1.05);
     background-color: rgba(21, 17, 31, 0.24);
-  }
-
-  .uiv-demo-btn:hover:not(:disabled) .uiv-demo-btn__badge {
-    transform: translateY(-1px) scale(1.05);
   }
 }
 
