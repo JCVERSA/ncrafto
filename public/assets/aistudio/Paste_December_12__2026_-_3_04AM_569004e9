@@ -1,0 +1,715 @@
+# Nebula Craft — Complete Uiverse UI Integration
+
+## Mission
+
+Integrate all **12 Uiverse.io components** listed below into the existing Nebula Craft frontend.
+
+This is a complete UI integration task, not a copy-paste task.
+
+Every component must become a meaningful, functional part of the application. Do not simply insert the original HTML/CSS into a page and consider the task complete.
+
+You must:
+- Inspect the existing application before making changes.
+- Understand the purpose, state, data and interactions of each existing view.
+- Adapt every component to the existing React/TypeScript architecture and design system.
+- Connect each component to relevant existing state and simulated application behavior.
+- Preserve the original component's recognizable appearance, animations and interaction patterns.
+- Replace demonstration content with meaningful Nebula Craft content.
+- Ensure that all components work together as one coherent interface.
+
+---
+
+## 1. Important project constraints
+
+Nebula Craft is currently a frontend-only prototype.
+
+**Do not reintroduce a backend. Do not add real server execution, shell execution, process management, deployment infrastructure, tunnels or real server operations.**
+
+All server information, deployment operations, console output, diagnostics and related data remain simulated through the existing frontend architecture.
+
+The Console remains a simulated Bedrock server console, not a Linux terminal.
+
+Pixel Studio has been completely removed from the project. Do not restore it, recreate it or add references to it.
+
+Preserve all existing features, navigation, views, interactions, data structures and functionality unless a specific change is necessary for the integration.
+
+Do not remove existing features to make room for these components.
+
+## 2. Existing architecture
+
+Inspect and reuse the existing architecture, including the relevant files:
+
+- `src/types/panel.ts`
+- `src/data/bdsVersions.ts`
+- `src/data/mockPanelData.ts`
+- `src/state/panelSimulationCore.ts`
+- `src/state/usePanelSimulation.ts`
+- `src/views/DemoLoginView.tsx`
+- `OverviewView.tsx`
+- `DeployView.tsx`
+- `WorldsView.tsx`
+- `DiagnosticsView.tsx`
+- `OperationsView.tsx`
+- `ConsoleView.tsx`
+
+These files describe the current project structure and should be verified before implementation.
+
+Do not create a parallel architecture or duplicate existing state-management logic.
+
+Reuse existing components, hooks, utilities, state and mock data wherever appropriate.
+
+## 3. Design system
+
+Every component must visually belong to Nebula Craft.
+
+### Colors
+
+- Main background: `#0B0912`
+- Secondary background: `#15111F`
+- Surface: `#1C1728`
+- Elevated surface: `#241A35`
+- Strong surface: `#2C2140`
+- Portal Purple: `#A78BFA`
+- Primary Purple: `#8B5CF6`
+- Magma: `#FFB875`
+- Soul Cyan: `#69E5EA`
+- Moss Green: `#9BE6B0`
+
+### Typography
+
+- Space Grotesk for interface typography.
+- JetBrains Mono for technical information, identifiers and terminal-like content.
+
+### Visual direction
+
+Maintain the existing Midnight Purple identity:
+- Premium dark interface.
+- Clean, modern surfaces.
+- Restrained gradients and glows.
+- Subtle, purposeful animations.
+- Consistent spacing and typography.
+- Clear visual hierarchy.
+- Responsive layouts.
+- No unnecessary decorative elements.
+
+Follow the existing Anti-Border design direction:
+- Avoid excessive outlines.
+- Avoid unnecessary nested cards.
+- Prefer spacing, connected surfaces and selective dividers.
+- Do not make every component look like a separate floating card.
+
+The Uiverse components should retain their distinctive identities while being visually adapted to the Nebula Craft environment.
+
+---
+
+# 4. Component integration requirements
+
+There are 12 components. Integrate all of them, using the placements below as the primary design direction.
+
+## Component 1 — Animated Copy Button
+
+**Source:** https://uiverse.io/dexter-st/silent-earwig-80
+
+**Type:** Button
+
+**Credit:**
+`From Uiverse.io by dexter-st - https://uiverse.io/dexter-st/silent-earwig-80`
+`MIT License, Copyright (c) dexter-st, dexter-st`
+
+### Placement
+Deploy view — server connection information.
+
+### Integration
+Use this button as the actual copy control for the relevant server connection information.
+
+Requirements:
+- Copy the real value from the existing simulated Deploy data.
+- Do not retain the original demonstration text `Hello10`.
+- Preserve the animated corner effects and sliding drawer panels.
+- Replace the demonstration labels with meaningful connection-related text.
+- Display the success state only after the clipboard operation succeeds.
+- Handle clipboard errors gracefully.
+- Provide accessible feedback.
+- Do not create a decorative button that does not copy anything.
+
+The component must work with the existing Deploy state and data.
+
+## Component 2 — Animated Demo Button
+
+**Source:** https://uiverse.io/morgan_9597/slimy-grasshopper-33
+
+**Type:** Button
+
+**Credit:**
+`From Uiverse.io by morgan_9597 - https://uiverse.io/morgan_9597/slimy-grasshopper-33`
+`MIT License, Copyright (c) morgan_9597 (Typovrak)`
+
+### Placement
+Deploy view — demo or preview action, close to the relevant deployment configuration.
+
+### Integration
+Adapt the button to represent a meaningful preview/demo action.
+
+Requirements:
+- Preserve the yellow button, animated icon panel, hover rotation, shadow and notification indicators.
+- Replace `Play demo` only if a more appropriate label fits the existing application.
+- Connect it to an actual frontend interaction, such as opening an existing configuration preview or deployment summary.
+- Do not invent a real server preview or external service.
+- If no suitable preview interaction exists, implement a coherent simulated preview using existing project data.
+
+The button must trigger a useful action rather than merely animate.
+
+## Component 3 — Animated Launch Button
+
+**Source:** https://uiverse.io/JoplayXYZ/calm-robin-10
+
+**Type:** Button
+
+**Credit:**
+`From Uiverse.io by JoplayXYZ - https://uiverse.io/JoplayXYZ/calm-robin-10`
+`MIT License, Copyright (c) mahiatlinux (Maheswar Kumar), JoplayXYZ (JoplayXYZ)`
+
+### Placement
+Deploy view — primary launch/start action.
+
+### Integration
+Use this as the main simulated launch action where appropriate.
+
+Requirements:
+- Preserve the rocket icon, layered outline, animated conic border, letter animations and takeoff effect.
+- Preserve the visual distinction between the initial `Launch` and successful `Launched` states.
+- Connect the button to the existing simulated deployment/start state.
+- Use the existing simulation logic rather than implementing a second state system.
+- Show an appropriate loading or transition state while the simulated operation runs.
+- Show success only when the simulated operation reports success.
+- Handle simulated failures without falsely displaying success.
+- Respect disabled and loading states.
+
+**Important:** This is a frontend simulation. Never execute a real server launch command.
+
+## Component 4 — Expandable Navigation / Utility Menu
+
+**Source:** https://uiverse.io/icochran10/shaggy-quail-31
+
+**Type:** Navigation Menu
+
+**Credit:**
+`From Uiverse.io by icochran10 - https://uiverse.io/icochran10/shaggy-quail-31`
+`MIT License, Copyright (c) icochran10`
+
+### Placement
+Overview view — contextual utility menu, without replacing the existing main sidebar.
+
+### Integration
+Adapt the three expandable groups into a compact Nebula Craft utility menu:
+
+1. **Notifications**
+   - Show relevant simulated notifications.
+   - Use existing activity or status data when available.
+   - Make notification entries meaningful and interactive.
+
+2. **Settings**
+   - Show appropriate quick preferences.
+   - Reuse existing settings or state if available.
+   - Do not create duplicate controls for settings already managed elsewhere.
+
+3. **Messages / Activity**
+   - Adapt the sample chat section into a lightweight contextual activity or help panel.
+   - If a message input is retained, make its behavior explicit and frontend-only.
+   - Do not imply that it connects to a real messaging service.
+
+Requirements:
+- Preserve the narrow-to-expanded animation.
+- Preserve the expandable accordion behavior.
+- Adapt icons, labels, content and spacing to Nebula Craft.
+- Make keyboard navigation and focus behavior work.
+- Ensure the utility menu does not interfere with the existing sidebar.
+- On mobile, provide a suitable compact layout rather than forcing the desktop hover interaction.
+
+Do not replace or redesign the existing application navigation with this component.
+
+## Component 5 — Interactive Three-Card Group
+
+**Source:** https://uiverse.io/kamehame-ha/chilly-snake-91
+
+**Type:** Cards
+
+**Credit:**
+`From Uiverse.io by kamehame-ha - https://uiverse.io/kamehame-ha/chilly-snake-91`
+`MIT License, Copyright (c) kamehame-ha (kameHame HA)`
+
+### Placement
+Overview view — a group of three related server overview indicators.
+
+### Integration
+Adapt the three cards into meaningful overview information, using available simulated data.
+
+Choose three useful indicators that do not duplicate existing dashboard information unnecessarily. For example:
+- Server status.
+- Player activity.
+- World or resource information.
+
+Use the actual fields available in the project rather than inventing unsupported metrics.
+
+Requirements:
+- Preserve the three-card layout and hover interaction.
+- Preserve the focused-card scale effect and surrounding-card blur/scale effect.
+- Replace `Hover Me` and `Lorem Ipsum` with meaningful content.
+- Make the cards responsive.
+- Ensure the cards remain readable and usable on touch devices, where hover is unavailable.
+- Do not use arbitrary colors that conflict with the established palette.
+
+## Component 6 — Animated Search Input
+
+**Source:** https://uiverse.io/Lakshay-art/curvy-earwig-22
+
+**Type:** Input
+
+**Credit:**
+`From Uiverse.io by Lakshay-art - https://uiverse.io/Lakshay-art/curvy-earwig-22`
+`MIT License, Copyright (c) Lakshay-art (Lakshay Gupta)`
+
+### Placement
+Application header — global search, if compatible with the existing navigation structure.
+
+### Integration
+Use the component as the application's search entry point.
+
+Requirements:
+- Preserve the distinctive glowing conic border, dark input, search icon and filter icon.
+- Preserve the focus and hover animations.
+- Replace decorative placeholder content with an appropriate Nebula Craft search hint.
+- Make the input controlled by React state.
+- Connect it to meaningful existing searchable content.
+- Search should cover relevant existing application items, such as views, worlds, configuration entries or other available data.
+- Display useful results or navigate to the relevant existing destination.
+- Do not create fake search results.
+- The filter icon must perform a real supported filtering action. If no relevant filter functionality exists, do not leave a misleading nonfunctional control.
+
+Make the search accessible and responsive.
+
+## Component 7 — Animated Word Loader
+
+**Source:** https://uiverse.io/kennyotsu/fresh-lizard-20
+
+**Type:** Loader
+
+**Credit:**
+`From Uiverse.io by kennyotsu - https://uiverse.io/kennyotsu/fresh-lizard-20`
+`MIT License, Copyright (c) kennyotsu (kotsu)`
+
+### Placement
+Use for larger simulated loading operations, particularly in Deploy and other views where an operation genuinely takes time.
+
+### Integration
+Preserve:
+- The dark container.
+- The `loading` label.
+- The vertically cycling words.
+- The original animation timing and visual character.
+
+Replace the demonstration words with relevant Nebula Craft operations.
+
+Requirements:
+- Connect visibility to a real simulated loading state.
+- Do not display it permanently.
+- Do not show it when no operation is running.
+- Do not introduce artificial long delays just to display the animation.
+- Respect reduced-motion preferences.
+- Keep the loader compact enough not to dominate the interface.
+
+## Component 8 — Animated Hamburger Toggle
+
+**Source:** https://uiverse.io/JulanDeAlb/tall-swan-6
+
+**Type:** Checkbox / Menu Toggle
+
+**Credit:**
+`From Uiverse.io by JulanDeAlb - https://uiverse.io/JulanDeAlb/tall-swan-6`
+`MIT License, Copyright (c) JulanDeAlb (JulanDeAlb)`
+
+### Placement
+Mobile navigation — menu open/close control.
+
+### Integration
+Use this component for the mobile navigation toggle where appropriate.
+
+Requirements:
+- Preserve the SVG hamburger-to-X morph animation.
+- Connect the checked state to the actual mobile navigation open/closed state.
+- Keep the existing navigation destinations.
+- Synchronize the icon state with the menu state.
+- Ensure clicking outside the menu, selecting a destination or pressing Escape closes it when appropriate.
+- Provide accessible labeling and keyboard operation.
+- Avoid introducing a second independent navigation state.
+- Do not alter the desktop sidebar unnecessarily.
+
+This must be a real navigation control, not an isolated animated checkbox.
+
+## Component 9 — Three-Ball Bouncing Loader
+
+**Source:** https://uiverse.io/mobinkakei/grumpy-turtle-41
+
+**Type:** Loader
+
+**Credit:**
+`From Uiverse.io by mobinkakei - https://uiverse.io/mobinkakei/grumpy-turtle-41`
+`MIT License, Copyright (c) mobinkakei (Mobeen)`
+
+### Placement
+Use as a compact inline loader for smaller operations, such as refreshes or short simulated updates.
+
+### Integration
+Preserve:
+- Three bouncing balls.
+- The original staggered animation.
+- The shadow effect.
+- The compact visual footprint.
+
+Requirements:
+- Connect it to an actual short-lived simulated loading state.
+- Use it in places where the larger animated word loader would be excessive.
+- Avoid displaying both loaders for the same operation.
+- Provide an accessible loading description for screen readers.
+- Respect reduced-motion preferences.
+
+The two loader components must have distinct purposes.
+
+## Component 10 — Pixel-Art Image Switch
+
+**Source:** https://uiverse.io/csozidev/weak-cheetah-44
+
+**Type:** Switch
+
+**Credit:**
+`From Uiverse.io by csozidev - https://uiverse.io/csozidev/weak-cheetah-44`
+`MIT License, Copyright (c) csozidev (Csőke Zalán)`
+
+### Placement
+Operations view — an appropriate visual preference or simulated operational setting.
+
+### Integration
+Preserve the pixel-art visual identity, original off/on imagery, track and sliding behavior.
+
+Requirements:
+- Use the supplied image assets rather than external image URLs.
+- Choose a meaningful setting that fits the existing Operations view.
+- Connect the switch to a real frontend state change.
+- Clearly communicate what the setting controls.
+- Use an accessible label.
+- Support keyboard interaction.
+- Keep the switch state synchronized with the underlying React state.
+
+Do not use this switch as a decorative element.
+
+## Component 11 — Minimal Toggle Switch
+
+**Source:** https://uiverse.io/iSweat-exe/unlucky-wasp-16
+
+**Type:** Switch
+
+**Credit:**
+`From Uiverse.io by iSweat-exe - https://uiverse.io/iSweat-exe/unlucky-wasp-16`
+`MIT License, Copyright (c) iSweat-exe (iSweat)`
+
+### Placement
+Operations view — a second, distinct setting.
+
+### Integration
+Preserve:
+- The rectangular track.
+- White square thumb.
+- Grey off state.
+- Green on state.
+- Original sliding animation.
+
+Requirements:
+- Give it a different meaningful purpose from Component 10.
+- Do not create two controls for the same setting.
+- Reuse existing settings/state when possible.
+- Ensure changes produce a visible and coherent frontend effect.
+- Use accessible labels and keyboard support.
+
+If the existing application has no suitable second setting, identify a small, coherent frontend preference rather than inventing a real server capability.
+
+## Component 12 — Interactive Calendar Card
+
+**Source:** https://uiverse.io/dexter-st/shy-ladybug-52
+
+**Type:** Calendar Card
+
+**Credit:**
+`From Uiverse.io by dexter-st - https://uiverse.io/dexter-st/shy-ladybug-52`
+`MIT License, Copyright (c) dexter-st`
+
+### Placement
+Overview view — activity and scheduled-events area.
+
+### Integration
+Preserve:
+- The recognizable calendar card layout.
+- The top status/notch detail.
+- Expandable behavior.
+- Date grid.
+- Current-day highlight.
+- Event highlights.
+- Event tooltip and footer event entries.
+
+Requirements:
+- Replace hardcoded demonstration dates with dynamically calculated dates.
+- Use the actual current date.
+- Use relevant simulated activity or event data from the project.
+- Make date selection functional.
+- Make event selection display meaningful details.
+- Keep calendar data consistent with the rest of the interface.
+- Adapt the original light card to Nebula Craft's Midnight Purple design system while preserving its distinctive layout and interaction.
+- Ensure the calendar is usable on mobile.
+
+Do not invent real scheduled server events or imply that the frontend prototype is connected to an external calendar.
+
+---
+
+# 5. Integration quality requirements
+
+These requirements apply to all 12 components.
+
+## A. Real integration, not copied markup
+
+For every component:
+
+1. Identify its purpose.
+2. Identify the correct location in the application.
+3. Understand its original HTML, CSS and behavior.
+4. Adapt it to the existing React/TypeScript architecture.
+5. Connect it to real existing state or a coherent simulated interaction.
+6. Replace placeholder content with appropriate application content.
+7. Verify that all controls work.
+8. Verify that the component behaves correctly on desktop and mobile.
+
+A component is not considered integrated merely because it appears on the screen.
+
+## B. Preserve the original design
+
+Retain each component's recognizable:
+- Shape.
+- Animation.
+- Hover behavior.
+- Focus behavior.
+- Transition timing.
+- Iconography.
+- Visual interaction.
+
+Do not unnecessarily simplify, flatten or remove the original design.
+
+When adaptation is required, preserve the visual identity while making the component consistent with Nebula Craft.
+
+## C. React and TypeScript
+
+- Use the framework and conventions already present.
+- Convert HTML into valid React JSX.
+- Use appropriate React state and event handling.
+- Avoid direct DOM manipulation unless the existing architecture genuinely requires it.
+- Avoid unnecessary dependencies.
+- Use TypeScript types correctly.
+- Do not introduce `any` unnecessarily.
+- Keep components maintainable and reusable.
+- Avoid duplicating state or business logic.
+
+## D. CSS isolation
+
+Some Uiverse components use generic class names.
+
+Scope or rename all relevant classes to prevent collisions with existing styles.
+
+For example, use component-specific prefixes rather than generic names such as:
+- `.button`
+- `.card`
+- `.container`
+- `.switch`
+- `.loader`
+
+Preserve the original CSS behavior while preventing global styling conflicts.
+
+Do not introduce global CSS rules that unexpectedly affect unrelated views.
+
+## E. Tailwind compatibility
+
+Some supplied components use Tailwind utility classes.
+
+Inspect the existing project configuration first.
+
+If Tailwind is already configured, follow the existing conventions.
+
+If it is not configured, do not install or introduce Tailwind solely for these components. Reimplement their styles using the existing styling approach while preserving the intended appearance and behavior.
+
+## F. Accessibility
+
+All interactive components must support:
+- Keyboard navigation.
+- Visible focus states.
+- Appropriate semantic elements.
+- Accessible names and labels.
+- Correct checked, expanded, disabled and loading states.
+- Screen-reader-friendly status feedback.
+
+Respect `prefers-reduced-motion` without breaking the interface.
+
+## G. Responsive behavior
+
+Verify that every component works on:
+- Desktop.
+- Tablet.
+- Mobile.
+
+Do not assume that hover interactions work on touchscreens.
+
+Adapt hover-dependent behaviors to appropriate touch interactions while retaining the desktop experience.
+
+Avoid horizontal overflow, clipped controls and inaccessible menus.
+
+## H. Performance
+
+Nebula Craft should remain lightweight.
+
+- Avoid unnecessary dependencies.
+- Avoid unnecessary rerenders.
+- Avoid excessive animation layers.
+- Avoid expensive continuous effects.
+- Clean up event listeners and effects.
+- Use stable React keys.
+- Keep the existing application responsive.
+
+---
+
+# 6. Attribution and source preservation
+
+Every component must retain its exact Uiverse.io attribution and license information.
+
+Include the corresponding source and credit in an appropriate source-code comment near the component implementation.
+
+Do not remove, rewrite or misattribute the original author credits.
+
+Keep component-specific styling and implementation reasonably separated so future maintenance is straightforward.
+
+---
+
+# 7. Implementation process
+
+Work in the following order.
+
+## Phase 1 — Audit
+
+Before editing:
+
+1. Inspect the repository structure.
+2. Inspect all six existing application views.
+3. Inspect the current shared components and design system.
+4. Identify existing state and simulation functions.
+5. Identify existing navigation behavior.
+6. Determine which components can reuse existing logic.
+7. Identify potential conflicts between the supplied CSS and the project.
+8. Check the current test and build commands.
+
+Do not begin by blindly inserting components.
+
+## Phase 2 — Integration plan
+
+Create a short internal implementation plan mapping all 12 components to their target locations.
+
+Check that:
+- No component duplicates an existing feature unnecessarily.
+- No two controls represent the same setting.
+- Both loaders have distinct purposes.
+- The mobile hamburger uses the existing navigation state.
+- The global search has meaningful searchable content.
+- All deployment actions remain simulated.
+- The utility menu does not replace the main sidebar.
+
+If a proposed placement conflicts with the actual application structure, choose the closest coherent existing location without removing functionality.
+
+## Phase 3 — Implementation
+
+Implement all 12 components.
+
+Work in logical groups:
+1. Deploy components.
+2. Overview components.
+3. Navigation and search components.
+4. Operations switches.
+5. Loading indicators.
+
+Integrate each component fully before considering it complete.
+
+Do not leave placeholder content, disconnected controls or unfinished interactions.
+
+## Phase 4 — Validation
+
+Run the checks supported by the repository:
+
+- TypeScript validation (`tsc --noEmit` or the project's equivalent).
+- Production build.
+- Existing automated tests.
+- Linting, if configured.
+
+Fix regressions caused by the integration.
+
+Check for:
+- CSS collisions.
+- Broken imports.
+- Invalid JSX.
+- Missing keys.
+- Incorrect state synchronization.
+- Nonfunctional buttons.
+- Nonfunctional switches.
+- Search behavior errors.
+- Incorrect loading states.
+- Navigation regressions.
+- Mobile layout problems.
+
+Do not claim browser-based visual validation if no browser testing environment is available.
+
+Clearly distinguish automated checks from visual checks that require manual verification.
+
+---
+
+# 8. Final acceptance checklist
+
+The task is complete only when all of these are satisfied:
+
+- [ ] Component 1: Copy button integrated into Deploy and actually copies the appropriate connection value.
+- [ ] Component 2: Demo button integrated into Deploy and performs a meaningful preview interaction.
+- [ ] Component 3: Launch button integrated into Deploy and controls the existing simulated launch behavior.
+- [ ] Component 4: Expandable utility menu integrated into Overview without replacing the main sidebar.
+- [ ] Component 5: Three interactive cards integrated into Overview using meaningful project data.
+- [ ] Component 6: Global search integrated and functional.
+- [ ] Component 7: Animated word loader integrated with larger simulated loading operations.
+- [ ] Component 8: Animated hamburger integrated with the existing mobile navigation state.
+- [ ] Component 9: Three-ball loader integrated with smaller simulated loading operations.
+- [ ] Component 10: Pixel-art switch integrated with a meaningful setting.
+- [ ] Component 11: Minimal switch integrated with a different meaningful setting.
+- [ ] Component 12: Interactive calendar integrated into Overview using dynamic dates and simulated events.
+- [ ] All 12 original Uiverse attributions and license notices preserved.
+- [ ] No component is merely pasted into the interface without functional integration.
+- [ ] No existing application feature has been removed.
+- [ ] No backend or real server execution has been introduced.
+- [ ] Responsive behavior has been checked to the extent possible.
+- [ ] TypeScript and production build pass.
+- [ ] Existing tests pass, or any unrelated pre-existing failures are documented.
+
+---
+
+# 9. Final report
+
+When finished, provide a concise but complete report containing:
+
+1. The 12 components and their actual integration locations.
+2. What functionality was connected to each component.
+3. Which existing state, hooks or data structures were reused.
+4. Any necessary adaptations made to the original designs.
+5. Files created or modified.
+6. TypeScript, build, lint and test results.
+7. Any remaining limitations or manual checks required.
+
+Be honest about what was actually verified.
+
+**Final instruction:** Prioritize coherent integration, functionality, visual quality and preservation of the existing Nebula Craft application. The objective is not to display 12 Uiverse components independently; it is to make them feel like native, useful parts of one polished application.

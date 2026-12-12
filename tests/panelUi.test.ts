@@ -1,0 +1,998 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { register } from 'node:module';
+import path from 'node:path';
+import { createElement as h } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import test from 'node:test';
+import { BDS_VERSION_CATALOG } from '../src/data/bdsVersions.ts';
+import {
+  createInitialActivityEvents,
+  createInitialConsoleLogs,
+  createInitialDemoAccounts,
+  createInitialDeployConfig,
+  createInitialDiagnosticReports,
+  createInitialDiagnostics,
+  createInitialMetricHistory,
+  createInitialNotifications,
+  createInitialPacks,
+  createInitialPlayers,
+  createInitialSnapshots,
+  createInitialWorlds,
+  DEFAULT_MONITORING_SETTINGS,
+  DEFAULT_RECOVERY_SETTINGS,
+  DEFAULT_RESTART_SETTINGS,
+  DEFAULT_SNAPSHOT_SETTINGS,
+  DEFAULT_TUNNEL,
+} from '../src/data/mockPanelData.ts';
+import {
+  PANEL_TABS,
+  canToggleBedrockPack,
+  computeOverallDiagnosticStatus,
+  evaluateMonitoringAlerts,
+  formatBytes,
+  formatDuration,
+  isValidDeployConfiguration,
+  panelTabFromHash,
+  roleCapabilities,
+  simulateBedrockCommandResponse,
+} from '../src/state/panelSimulationCore.ts';
+import type { PanelSimulation } from '../src/state/usePanelSimulation.ts';
+import type { PanelRole } from '../src/types/panel.ts';
+import { MOTION_DURATION, MOTION_TRANSITION, NEBULA_LAYOUT_IDS } from '../src/motion/motionTokens.ts';
+import {
+  getExpandCollapsePreset,
+  getFadePreset,
+  getInteractiveButtonProps,
+  getPopoverPreset,
+  getSideDrawerPreset,
+  getStatusTransitionPreset,
+  getViewTransitionPreset,
+} from '../src/motion/motionPresets.ts';
+
+const viteUrl = import.meta.resolve('vite');
+const loaderSource = `
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { transformWithOxc } from ${JSON.stringify(viteUrl)};
+
+export async function load(url, context, nextLoad) {
+  if (url.endsWith('.css')) {
+    return { format: 'module', shortCircuit: true, source: 'export default {};' };
+  }
+  if (url.endsWith('.tsx') || url.endsWith('.jsx')) {
+    const filePath = fileURLToPath(url);
+    const sourceText = await readFile(filePath, 'utf8');
+    const result = await transformWithOxc(sourceText, filePath, {
+      jsx: { runtime: 'automatic' },
+    });
+    return { format: 'module', shortCircuit: true, source: result.code };
+  }
+  return nextLoad(url, context);
+}
+`;
+
+register(
+  `data:text/javascript,${encodeURIComponent(loaderSource)}`,
+  import.meta.url,
+);
+
+const { DialogProvider } = await import('../src/components/DialogProvider.tsx');
+const { MotionProvider } = await import('../src/motion/MotionProvider.tsx');
+const { TopHeader } = await import('../src/components/TopHeader.tsx');
+const { DemoLoginView } = await import('../src/views/DemoLoginView.tsx');
+const { OverviewView } = await import('../src/views/OverviewView.tsx');
+const { DeployView } = await import('../src/views/DeployView.tsx');
+const { WorldsView } = await import('../src/views/WorldsView.tsx');
+const { DiagnosticsView } = await import('../src/views/DiagnosticsView.tsx');
+const { OperationsView } = await import('../src/views/OperationsView.tsx');
+const { ConsoleView } = await import('../src/views/ConsoleView.tsx');
+const { LiveUptime } = await import('../src/components/LiveUptime.tsx');
+const { NebulaSlider } = await import('../src/components/NebulaSlider.tsx');
+const { TelemetryMetricCell } = await import('../src/components/TelemetryMetricCell.tsx');
+const { DeployStageTrack } = await import('../src/components/DeployStageTrack.tsx');
+
+function createMockSim(role: PanelRole = 'owner'): PanelSimulation {
+  const worlds = createInitialWorlds();
+  const config = createInitialDeployConfig();
+  const diagnostics = createInitialDiagnostics();
+  const noop = () => undefined;
+
+  return {
+    activeTab: 'overview',
+    setActiveTab: noop,
+    demoLocked: false,
+    setDemoLocked: noop,
+    unlockDemo: noop,
+    role,
+    demoUser: `${role}.preview`,
+    switchDemoRole: noop,
+    capabilities: roleCapabilities(role),
+
+    versions: BDS_VERSION_CATALOG,
+    serverStatus: 'running',
+    uptimeSeconds: 3661,
+    getUptimeSeconds: () => 3661,
+    subscribeUptime: () => noop,
+    networkMbps: { inMbps: 1.8, outMbps: 5.4 },
+    diskFreeGiB: 24.5,
+    setDiskFreeGiB: noop,
+    pipelineStep: 'running',
+    pipelineBusy: false,
+    activeConfig: config,
+    draftConfig: config,
+    setDraftConfig: noop,
+    worldSelection: { mode: 'existing', id: worlds[0].id },
+    setWorldSelection: noop,
+    worlds,
+    activeWorld: worlds[0],
+    packs: createInitialPacks(),
+    startServer: noop,
+    stopServer: noop,
+    restartServer: noop,
+    saveDraftSettingsOnly: noop,
+    simulateDeploy: noop,
+
+    renameWorld: noop,
+    assignWorldVersion: noop,
+    deleteWorld: noop,
+    importSimulatedWorld: () => worlds[0],
+    togglePack: noop,
+    importSimulatedPack: noop,
+
+    metricHistory: createInitialMetricHistory(),
+    currentCpuPercent: 22.4,
+    currentMemoryBytes: Math.round(1.5 * 1024 ** 3),
+    consoleLogs: createInitialConsoleLogs(),
+    consoleConnected: 'connected',
+    consolePaused: false,
+    pausedBufferCount: 0,
+    sendConsoleCommand: noop,
+    togglePauseConsole: noop,
+    clearConsoleView: noop,
+    reconnectConsole: noop,
+
+    diagnostics,
+    diagnosticReports: createInitialDiagnosticReports(),
+    diagnosticsRunning: false,
+    diagnosticsProgress: 0,
+    activeDiagnosticCheckId: null,
+    chatbotSnapshot: {
+      status: 'online',
+      message: 'Simulated Bedrock assistant is active.',
+      serverOnline: true,
+      build: config.version,
+      clientVersion: '1.21.130',
+      protocolVersion: 898,
+      protocolSupported: true,
+      protocolNote: 'Protocol 898 compatible.',
+      accountLinked: true,
+      geminiConfigured: true,
+      nvidiaConfigured: true,
+      dailyLimit: 100,
+      dailyUsed: 14,
+      deviceCode: null,
+      occupiesPlayerSlot: true,
+    },
+    rerunDiagnostics: noop,
+    runSingleDiagnosticCheck: noop,
+    toggleSimulatedFault: noop,
+    startChatbotLink: noop,
+    approveChatbotLink: noop,
+    unlinkChatbot: noop,
+    testChatbotPrompt: noop,
+
+    tunnel: DEFAULT_TUNNEL,
+    lastProbe: {
+      status: 'reachable',
+      source: 'tunnel',
+      target: 'play.nebula-demo.net:19132',
+      latencyMs: 18,
+      serverName: config.serverName,
+      checkedAt: '2026-02-22T18:10:00.000Z',
+      message: 'Simulated pong OK',
+    },
+    networkProbeRunning: false,
+    runNetworkProbe: noop,
+    switchTunnelProvider: noop,
+    snapshots: createInitialSnapshots(),
+    snapshotCreating: false,
+    snapshotSettings: DEFAULT_SNAPSHOT_SETTINGS,
+    setSnapshotSettings: noop,
+    createSnapshot: noop,
+    restoreSnapshot: noop,
+    deleteSnapshot: noop,
+    restartSettings: DEFAULT_RESTART_SETTINGS,
+    setRestartSettings: noop,
+    recoverySettings: DEFAULT_RECOVERY_SETTINGS,
+    setRecoverySettings: noop,
+    recoveryState: { phase: 'idle', attempts: 0, lastError: null },
+    simulateCrashRecovery: noop,
+    monitoringSettings: DEFAULT_MONITORING_SETTINGS,
+    setMonitoringSettings: noop,
+    monitoringAlerts: [],
+    players: createInitialPlayers(),
+    togglePlayerOp: noop,
+    togglePlayerPresence: noop,
+    demoAccounts: createInitialDemoAccounts(),
+    addDemoAccount: noop,
+    revokeDemoAccount: noop,
+    activityEvents: createInitialActivityEvents(),
+
+    notifications: createInitialNotifications(),
+    unreadNotificationCount: 1,
+    markAllNotificationsRead: noop,
+    dismissNotification: noop,
+    preferences: {
+      autoScrollConsole: true,
+      compactDensity: false,
+      showMetricSeconds: true,
+      ambientGlow: true,
+      sidebarCollapsed: false,
+    },
+    setPreferences: noop,
+    toasts: [],
+    notify: noop,
+    dismissToast: noop,
+    copyText: async () => undefined,
+  };
+}
+
+test('panelSimulationCore enforces 6 tabs, validation, diagnostic aggregation, pack dependencies, and simulated Bedrock commands', () => {
+  assert.deepEqual(
+    PANEL_TABS.map((t) => t.id),
+    ['overview', 'deploy', 'worlds', 'diagnostics', 'operations', 'console'],
+  );
+  assert.equal(panelTabFromHash('#overview'), 'overview');
+  assert.equal(panelTabFromHash('#console'), 'console');
+  assert.equal(panelTabFromHash('#pixel-studio'), null);
+
+  assert.equal(formatBytes(null), 'unknown');
+  assert.equal(formatBytes(42 * 1024 * 1024), '42 MiB');
+  assert.equal(formatDuration(3661), '01:01:01');
+  assert.equal(formatDuration(90061), '1d 01:01:01');
+
+  const valid = createInitialDeployConfig();
+  assert.equal(isValidDeployConfiguration(valid), true);
+  assert.equal(isValidDeployConfiguration({ ...valid, eulaAccepted: false }), false);
+  assert.equal(isValidDeployConfiguration({ ...valid, adminXuids: ['abc'] }), false);
+
+  const checks = createInitialDiagnostics();
+  assert.equal(computeOverallDiagnosticStatus(checks), 'warning');
+  assert.equal(
+    computeOverallDiagnosticStatus(checks.map((c) => ({ ...c, status: 'ok' }))),
+    'ok',
+  );
+  assert.equal(
+    computeOverallDiagnosticStatus([...checks, { ...checks[0], id: 'err', status: 'failed' }]),
+    'failed',
+  );
+
+  const alerts = evaluateMonitoringAlerts({
+    cpuPercent: 90,
+    memoryBytes: 7 * 1024 ** 3,
+    diskFreeGiB: 3,
+    settings: DEFAULT_MONITORING_SETTINGS,
+    nowIso: '2026-02-22T18:00:00.000Z',
+  });
+  assert.equal(alerts.length, 3);
+
+  const packs = createInitialPacks().filter((p) => p.worldId === 'world-aetheria');
+  const behaviorPack = packs.find((p) => p.kind === 'behavior')!;
+  const resourcePack = packs.find((p) => p.kind === 'resource')!;
+  assert.equal(canToggleBedrockPack(resourcePack, packs).allowed, false);
+  assert.equal(canToggleBedrockPack(behaviorPack, packs).allowed, true);
+
+  const reply = simulateBedrockCommandResponse('list', {
+    serverStatus: 'running',
+    serverName: 'Nebula Craft',
+    version: '1.21.130.4',
+    worldName: 'Aetheria',
+    players: createInitialPlayers(),
+  });
+  assert.match(reply.lines[0], /players online \(simulated\)/);
+});
+
+test('DemoLoginView clearly marks Demo Mode without real credentials', () => {
+  const html = renderToStaticMarkup(
+    h(DemoLoginView, {
+      initialRole: 'operator',
+      onEnterDemo: () => undefined,
+    }),
+  );
+  assert.match(html, /Demo Mode/i);
+  assert.match(html, /Enter Demo Dashboard/);
+  assert.doesNotMatch(html, /type="password"/);
+});
+
+test('All six dashboard views render cleanly and enforce role-based gating and redactions', () => {
+  const ownerSim = createMockSim('owner');
+  const viewerSim = createMockSim('viewer');
+
+  const overviewHtml = renderToStaticMarkup(h(DialogProvider, null, h(OverviewView, { sim: viewerSim })));
+  assert.match(overviewHtml, /Redacted \(viewer\)/);
+
+  const deployViewerHtml = renderToStaticMarkup(h(DialogProvider, null, h(DeployView, { sim: viewerSim })));
+  assert.match(deployViewerHtml, /Only Admin or Owner accounts can edit operator XUIDs/);
+  assert.match(deployViewerHtml, /rubber-segment/);
+
+  const worldsViewerHtml = renderToStaticMarkup(h(DialogProvider, null, h(WorldsView, { sim: viewerSim })));
+  assert.match(worldsViewerHtml, /worlds\/Aetheria/);
+  assert.match(worldsViewerHtml, /Packs \(4\)/);
+  assert.match(worldsViewerHtml, /Restore Snapshot/);
+  assert.match(worldsViewerHtml, /rubber-segment/);
+
+  const diagHtml = renderToStaticMarkup(h(DialogProvider, null, h(DiagnosticsView, { sim: ownerSim })));
+  assert.match(diagHtml, /Degraded/);
+  assert.match(diagHtml, /420 ms/);
+  assert.doesNotMatch(diagHtml, />Healthy</);
+  assert.match(diagHtml, /rubber-segment/);
+
+  const opsViewerHtml = renderToStaticMarkup(h(DialogProvider, null, h(OperationsView, { sim: viewerSim })));
+  assert.match(opsViewerHtml, /Redacted · viewer/);
+  assert.doesNotMatch(opsViewerHtml, /Archive Preview/);
+  assert.match(opsViewerHtml, /rubber-segment/);
+
+  const opsOwnerHtml = renderToStaticMarkup(h(DialogProvider, null, h(OperationsView, { sim: ownerSim })));
+  assert.match(opsOwnerHtml, /Archive Preview/);
+  assert.match(opsOwnerHtml, /Demo Panel Accounts/);
+  assert.match(opsOwnerHtml, /Activity Log/);
+
+  const consoleHtml = renderToStaticMarkup(h(DialogProvider, null, h(ConsoleView, { sim: ownerSim })));
+  assert.match(consoleHtml, /Simulated Bedrock console stream/);
+  assert.match(consoleHtml, /Send Command/);
+  assert.match(consoleHtml, /rubber-segment/);
+});
+
+test('Frontend sources remain standalone, self-hosted, and free of Pixel Studio or backend remnants', async () => {
+  const [indexHtml, appTsx, pkgJson] = await Promise.all([
+    readFile(path.resolve('index.html'), 'utf8'),
+    readFile(path.resolve('src/App.tsx'), 'utf8'),
+    readFile(path.resolve('package.json'), 'utf8'),
+  ]);
+  assert.doesNotMatch(indexHtml, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
+  assert.doesNotMatch(appTsx, /PixelStudio/);
+  assert.doesNotMatch(pkgJson, /express|gifenc|@google\/genai/);
+});
+
+test('Nebula Motion system provides calibrated tokens and honors reduced-motion presets', () => {
+  assert.ok(MOTION_DURATION.fast > 0 && MOTION_DURATION.fast <= 0.16);
+  assert.ok(MOTION_DURATION.standard >= MOTION_DURATION.fast);
+  assert.ok(MOTION_DURATION.view >= 0.16 && MOTION_DURATION.view <= 0.24);
+  assert.ok(MOTION_DURATION.expand >= 0.18 && MOTION_DURATION.expand <= 0.26);
+  assert.ok(MOTION_DURATION.context >= 0.22 && MOTION_DURATION.context <= 0.30);
+  assert.equal(MOTION_TRANSITION.reduced.duration, 0.08);
+  assert.ok(NEBULA_LAYOUT_IDS.sidebarActiveSurface.length > 0);
+  assert.ok(NEBULA_LAYOUT_IDS.commandPaletteHighlight.length > 0);
+
+  assert.deepEqual(getInteractiveButtonProps(true, false, false), {});
+  assert.deepEqual(getInteractiveButtonProps(false, true, false), {});
+  const touchProps = getInteractiveButtonProps(false, false, true);
+  assert.equal(touchProps.whileHover, undefined);
+  assert.deepEqual(touchProps.whileTap, { scale: 0.985 });
+  assert.equal(touchProps.transition, MOTION_TRANSITION.instant);
+
+  const viewPreset = getViewTransitionPreset(false);
+  assert.equal(viewPreset.initial, 'initial');
+  assert.equal(viewPreset.animate, 'animate');
+  assert.equal(viewPreset.exit, 'exit');
+  assert.equal(getViewTransitionPreset(true).initial, false);
+
+  const popoverPreset = getPopoverPreset(false, 'top right');
+  assert.deepEqual(popoverPreset.style, { transformOrigin: 'top right' });
+  assert.equal(getPopoverPreset(true, 'top right').initial, false);
+
+  const sideDrawerPreset = getSideDrawerPreset(false);
+  assert.equal(sideDrawerPreset.initial, 'initial');
+  assert.equal(sideDrawerPreset.animate, 'animate');
+  assert.equal(getSideDrawerPreset(true).initial, false);
+
+  const reducedExpand = getExpandCollapsePreset(true);
+  assert.equal(reducedExpand.initial, false);
+  assert.deepEqual(reducedExpand.animate, {
+    opacity: 1,
+    height: 'auto',
+    transition: MOTION_TRANSITION.reduced,
+  });
+
+  const reducedStatus = getStatusTransitionPreset(true);
+  assert.equal(reducedStatus.initial, false);
+
+  const reducedFade = getFadePreset(true);
+  assert.equal(reducedFade.initial, false);
+  assert.equal(reducedFade.transition, MOTION_TRANSITION.reduced);
+});
+
+test('TopHeader, MotionProvider, Diagnostics sweep, and Operations snapshot creating states render cleanly', () => {
+  const ownerSim = createMockSim('owner');
+  const firstCheckId = ownerSim.diagnostics[0]?.id ?? 'chk-bds-bin';
+
+  const headerHtml = renderToStaticMarkup(
+    h(
+      MotionProvider,
+      null,
+      h(TopHeader, {
+        activeTab: 'overview',
+        serverStatus: 'running',
+        role: 'owner',
+        demoUser: 'owner.preview',
+        canOperate: true,
+        pipelineBusy: false,
+        notifications: ownerSim.notifications,
+        unreadCount: 1,
+        mobileNavOpen: false,
+        onOpenMobileNav: () => undefined,
+        onSwitchRole: () => undefined,
+        onSelectTab: () => undefined,
+        onStartServer: () => undefined,
+        onStopServer: () => undefined,
+        onMarkAllRead: () => undefined,
+        onDismissNotification: () => undefined,
+        onOpenSettings: () => undefined,
+        onOpenAbout: () => undefined,
+        onOpenCommandPalette: () => undefined,
+        onLockDemo: () => undefined,
+      }),
+    ),
+  );
+  assert.match(headerHtml, /Find a control\.\.\./);
+  assert.match(headerHtml, /⌘K/);
+  assert.match(headerHtml, /Open navigation menu/);
+  assert.match(headerHtml, /Notifications/);
+  assert.match(headerHtml, /Account menu/);
+
+  const diagRunningHtml = renderToStaticMarkup(
+    h(
+      MotionProvider,
+      null,
+      h(
+        DialogProvider,
+        null,
+        h(DiagnosticsView, {
+          sim: {
+            ...ownerSim,
+            diagnosticsRunning: true,
+            diagnosticsProgress: 45,
+            activeDiagnosticCheckId: firstCheckId,
+          },
+        }),
+      ),
+    ),
+  );
+  assert.match(diagRunningHtml, /Running Sweep \(45%\)/);
+  assert.match(diagRunningHtml, /Checking…/);
+  assert.match(diagRunningHtml, /uiv-wordload/);
+  assert.match(diagRunningHtml, /loading/);
+
+  const opsCreatingHtml = renderToStaticMarkup(
+    h(
+      MotionProvider,
+      null,
+      h(
+        DialogProvider,
+        null,
+        h(OperationsView, {
+          sim: {
+            ...ownerSim,
+            snapshotCreating: true,
+          },
+        }),
+      ),
+    ),
+  );
+  assert.match(opsCreatingHtml, /Capturing…/);
+});
+
+test('Signature Nebula Craft components render cohesive identity and telemetry markup', async () => {
+  const ownerSim = createMockSim('owner');
+  const { SidebarNav } = await import('../src/components/SidebarNav.tsx');
+  const { ServerIdentityDeck } = await import('../src/components/ServerIdentityDeck.tsx');
+  const { BdsVersionBadge } = await import('../src/components/BdsVersionBadge.tsx');
+  const { TelemetryMetricCell } = await import('../src/components/TelemetryMetricCell.tsx');
+  const { NebulaEmptyState } = await import('../src/components/NebulaEmptyState.tsx');
+  const { DeployStageTrack } = await import('../src/components/DeployStageTrack.tsx');
+
+  const sidebarHtml = renderToStaticMarkup(
+    h(
+      MotionProvider,
+      null,
+      h(SidebarNav, {
+        activeTab: 'overview',
+        onSelectTab: () => undefined,
+        serverStatus: 'running',
+        bdsVersion: ownerSim.activeConfig.version,
+        activeWorldName: 'Aetheria',
+        role: 'owner',
+        demoUser: 'owner.preview',
+        collapsed: false,
+        onToggleCollapse: () => undefined,
+        onOpenSettings: () => undefined,
+        onOpenAbout: () => undefined,
+        onLockDemo: () => undefined,
+      }),
+    ),
+  );
+  assert.match(sidebarHtml, /Workspace/);
+  assert.match(sidebarHtml, /Runtime/);
+  assert.match(sidebarHtml, /Aetheria/);
+  assert.match(sidebarHtml, /1\.21\.130\.4/);
+
+  const deckHtml = renderToStaticMarkup(
+    h(MotionProvider, null, h(ServerIdentityDeck, { sim: ownerSim })),
+  );
+  assert.match(deckHtml, /Online \(Simulated\)/);
+  assert.match(deckHtml, /P898/);
+  assert.match(deckHtml, /play\.nebula-demo\.net:19132/);
+
+  const badgeHtml = renderToStaticMarkup(h(BdsVersionBadge, { version: null }));
+  assert.match(badgeHtml, /Unassigned/);
+
+  const metricHtml = renderToStaticMarkup(
+    h(TelemetryMetricCell, {
+      label: 'CPU Utilization',
+      targetLabel: '< 85%',
+      value: '42.0',
+      unit: '%',
+      meterPercent: 42,
+      thresholdPercent: 85,
+    }),
+  );
+  assert.match(metricHtml, /role="progressbar"/);
+  assert.match(metricHtml, /CPU Utilization/);
+
+  const emptyHtml = renderToStaticMarkup(
+    h(
+      MotionProvider,
+      null,
+      h(NebulaEmptyState, {
+        title: 'No matching worlds',
+        description: 'Reset your search.',
+        actionLabel: 'Reset',
+        onAction: () => undefined,
+        motif: 'world',
+      }),
+    ),
+  );
+  assert.match(emptyHtml, /No matching worlds/);
+  assert.match(emptyHtml, /Reset/);
+
+  const trackHtml = renderToStaticMarkup(
+    h(
+      MotionProvider,
+      null,
+      h(DeployStageTrack, {
+        pipelineStep: 'extracting',
+        pipelineBusy: true,
+        variant: 'grid',
+      }),
+    ),
+  );
+  assert.match(trackHtml, /Active/);
+});
+
+test('Connected UI System renders seamless sidebar corners, joined expandables, connected tabs, and selection bridges', async () => {
+  const ownerSim = createMockSim('owner');
+  const { SidebarNav } = await import('../src/components/SidebarNav.tsx');
+  const { MobileNavDrawerContent } = await import('../src/components/MobileNavDrawer.tsx');
+  const { ConnectedExpandable } = await import('../src/components/ConnectedExpandable.tsx');
+  const { ConnectedTabs } = await import('../src/components/ConnectedTabs.tsx');
+
+  // 1. SidebarNav connected state across all 6 tabs (expanded + collapsed)
+  for (const tab of PANEL_TABS) {
+    const isCollapsed = tab.id === 'console';
+    const html = renderToStaticMarkup(
+      h(
+        MotionProvider,
+        null,
+        h(SidebarNav, {
+          activeTab: tab.id,
+          onSelectTab: () => undefined,
+          serverStatus: 'running',
+          bdsVersion: ownerSim.activeConfig.version,
+          activeWorldName: 'Aetheria',
+          role: 'owner',
+          demoUser: 'owner.preview',
+          collapsed: isCollapsed,
+          onToggleCollapse: () => undefined,
+          onOpenSettings: () => undefined,
+          onOpenAbout: () => undefined,
+          onLockDemo: () => undefined,
+        }),
+      ),
+    );
+    const activeLinks = html.match(/class="[^"]*\bnc-sidebar-link\b[^"]*\bis-active\b[^"]*"/g) ?? [];
+    const currentPages = html.match(/aria-current="page"/g) ?? [];
+    assert.equal(activeLinks.length, 1, `expected single active link for tab ${tab.id}`);
+    assert.equal(currentPages.length, 1, `expected single aria-current="page" for tab ${tab.id}`);
+    assert.match(html, /nc-sidebar-aside/);
+    if (isCollapsed) {
+      assert.match(html, /data-collapsed="true"/);
+      assert.match(html, /aria-label="Expand sidebar"/);
+    } else {
+      assert.match(html, /data-collapsed="false"/);
+      assert.match(html, /aria-label="Collapse sidebar"/);
+    }
+  }
+
+  // 2. MobileNavDrawerContent renders shared grouped navigation without desktop concave sidebar classes
+  const mobileDrawerHtml = renderToStaticMarkup(
+    h(
+      MotionProvider,
+      null,
+      h(MobileNavDrawerContent, {
+        onClose: () => undefined,
+        activeTab: 'deploy',
+        onSelectTab: () => undefined,
+        serverStatus: 'running',
+        bdsVersion: ownerSim.activeConfig.version,
+        activeWorldName: 'Aetheria',
+        role: 'owner',
+        demoUser: 'owner.preview',
+        onOpenSettings: () => undefined,
+        onOpenAbout: () => undefined,
+        onLockDemo: () => undefined,
+      }),
+    ),
+  );
+  assert.doesNotMatch(mobileDrawerHtml, /nc-sidebar-link/);
+  assert.match(mobileDrawerHtml, /aria-current="page"/);
+  assert.match(mobileDrawerHtml, /Workspace/);
+  assert.match(mobileDrawerHtml, /Runtime/);
+  assert.match(mobileDrawerHtml, /Settings/);
+  assert.match(mobileDrawerHtml, /About/);
+
+  // 3. ConnectedExpandable mounts joined surfaces and preserves child DOM when collapsed
+  const collapsedExpandableHtml = renderToStaticMarkup(
+    h(
+      MotionProvider,
+      null,
+      h(ConnectedExpandable, {
+        tone: 'canvas',
+        defaultExpanded: false,
+        preserveState: true,
+        header: 'Server Section',
+        children: h('input', { type: 'text', defaultValue: 'preserved-world' }),
+      }),
+    ),
+  );
+  assert.match(collapsedExpandableHtml, /nc-joined nc-joined--canvas/);
+  assert.match(collapsedExpandableHtml, /aria-expanded="false"/);
+  assert.match(collapsedExpandableHtml, /role="region"/);
+  assert.match(collapsedExpandableHtml, /value="preserved-world"/);
+
+  const nestedExpandedHtml = renderToStaticMarkup(
+    h(
+      MotionProvider,
+      null,
+      h(ConnectedExpandable, {
+        tone: 'nested',
+        defaultExpanded: true,
+        header: 'Telemetry Data',
+        children: h('div', null, 'Sample points'),
+      }),
+    ),
+  );
+  assert.match(nestedExpandedHtml, /nc-joined nc-joined--nested is-expanded/);
+  assert.match(nestedExpandedHtml, /aria-expanded="true"/);
+
+  // 4. ConnectedTabs wires WAI-ARIA tablist/tab/tabpanel and renders active bridge
+  const tabsHtml = renderToStaticMarkup(
+    h(
+      MotionProvider,
+      null,
+      h(ConnectedTabs, {
+        ariaLabel: 'Inspector tabs',
+        layoutId: 'test-connected-tab',
+        value: 'packs',
+        onChange: () => undefined,
+        tabs: [
+          { value: 'overview', label: 'Overview' },
+          { value: 'packs', label: 'Packs', badge: 4 },
+        ],
+        children: h('div', null, 'Pack list content'),
+      }),
+    ),
+  );
+  assert.match(tabsHtml, /role="tablist"/);
+  assert.match(tabsHtml, /role="tab"/);
+  assert.match(tabsHtml, /aria-selected="true"/);
+  assert.match(tabsHtml, /nc-connected-tabs__bridge/);
+  assert.match(tabsHtml, /role="tabpanel"/);
+
+  // 5. Worlds, Diagnostics, Operations Connected UI markup verification
+  const worldsHtml = renderToStaticMarkup(h(DialogProvider, null, h(WorldsView, { sim: ownerSim })));
+  assert.match(worldsHtml, /nc-world-row--selected/);
+  assert.match(worldsHtml, /nc-connected-tabs__panel/);
+
+  const diagHtml = renderToStaticMarkup(h(DialogProvider, null, h(DiagnosticsView, { sim: ownerSim })));
+  assert.match(diagHtml, /Inspect .* probe/);
+  assert.match(diagHtml, /aria-pressed="true"/);
+
+  const opsHtml = renderToStaticMarkup(h(DialogProvider, null, h(OperationsView, { sim: ownerSim })));
+  assert.match(opsHtml, /nc-joined nc-joined--nested/);
+  assert.match(opsHtml, /nc-joined nc-joined--canvas/);
+  assert.match(opsHtml, /nc-slider__fill/);
+  assert.match(opsHtml, /aria-label="Operations sections"/);
+  assert.match(opsHtml, /aria-current="location"/);
+  assert.match(opsHtml, /nc-sliding-indicator/);
+});
+
+test('LiveUptime, NebulaSlider, and GPU scaleX meters render isolated performant markup', () => {
+  const clockHtml = renderToStaticMarkup(
+    h(LiveUptime, { uptimeSeconds: 3661, running: true, format: 'clock' }),
+  );
+  assert.equal(clockHtml, '01:01:01');
+
+  const shortHtml = renderToStaticMarkup(
+    h(LiveUptime, { uptimeSeconds: 125, running: true, format: 'short' }),
+  );
+  assert.equal(shortHtml, '2m 5s');
+
+  const stoppedHtml = renderToStaticMarkup(
+    h(LiveUptime, { uptimeSeconds: 3661, running: false, format: 'short' }),
+  );
+  assert.equal(stoppedHtml, 'Stopped');
+
+  const sliderHtml = renderToStaticMarkup(
+    h(NebulaSlider, {
+      min: 0,
+      max: 100,
+      value: 45,
+      onChange: () => undefined,
+      ariaLabel: 'CPU threshold',
+      formatReadout: (v) => `${v}%`,
+    }),
+  );
+  assert.match(sliderHtml, /type="range"/);
+  assert.match(sliderHtml, /--slider-ratio:0\.4500/);
+  assert.match(sliderHtml, /nc-slider__fill/);
+  assert.match(sliderHtml, /45%/);
+
+  const metricHtml = renderToStaticMarkup(
+    h(TelemetryMetricCell, {
+      label: 'CPU Load',
+      value: '50%',
+      meterPercent: 50,
+    }),
+  );
+  assert.match(metricHtml, /origin-left/);
+  assert.match(metricHtml, /scaleX\(0\.5000\)/);
+  assert.doesNotMatch(metricHtml, /transition-\[width\]/);
+
+  const stageHtml = renderToStaticMarkup(
+    h(MotionProvider, null, h(DeployStageTrack, { pipelineStep: 'running', pipelineBusy: false })),
+  );
+  assert.match(stageHtml, /origin-left/);
+  assert.match(stageHtml, /scaleX\(1\.0000\)/);
+  assert.doesNotMatch(stageHtml, /transition-\[width\]/);
+});
+
+test('All 12 Uiverse components render cleanly across views with real Nebula Craft bindings and MIT attributions', async () => {
+  const ownerSim = createMockSim('owner');
+
+  const { AnimatedCopyButton } = await import('../src/components/uiverse/AnimatedCopyButton.tsx');
+  const { AnimatedDemoButton } = await import('../src/components/uiverse/AnimatedDemoButton.tsx');
+  const { AnimatedLaunchButton } = await import('../src/components/uiverse/AnimatedLaunchButton.tsx');
+  const { ExpandableUtilityMenu } = await import('../src/components/uiverse/ExpandableUtilityMenu.tsx');
+  const { InteractiveThreeCards } = await import('../src/components/uiverse/InteractiveThreeCards.tsx');
+  const { AnimatedSearchInput } = await import('../src/components/uiverse/AnimatedSearchInput.tsx');
+  const { AnimatedWordLoader } = await import('../src/components/uiverse/AnimatedWordLoader.tsx');
+  const { AnimatedHamburger } = await import('../src/components/uiverse/AnimatedHamburger.tsx');
+  const { ThreeBallLoader } = await import('../src/components/uiverse/ThreeBallLoader.tsx');
+  const { PixelArtSwitch } = await import('../src/components/uiverse/PixelArtSwitch.tsx');
+  const { MinimalToggleSwitch } = await import('../src/components/uiverse/MinimalToggleSwitch.tsx');
+  const { InteractiveCalendarCard } = await import('../src/components/uiverse/InteractiveCalendarCard.tsx');
+
+  // 1-3 + 7 in DeployView
+  const deployIdleHtml = renderToStaticMarkup(
+    h(MotionProvider, null, h(DialogProvider, null, h(DeployView, { sim: ownerSim }))),
+  );
+  assert.match(deployIdleHtml, /uiv-copy-btn/);
+  assert.match(deployIdleHtml, /uiv-copy-btn__drawer--top/);
+  assert.match(deployIdleHtml, /play\.nebula-demo\.net:19132/);
+  assert.match(deployIdleHtml, /uiv-demo-btn/);
+  assert.match(deployIdleHtml, /uiv-demo-btn__ping/);
+  assert.match(deployIdleHtml, /Preview server\.properties/);
+  assert.match(deployIdleHtml, /uiv-launch-btn/);
+  assert.doesNotMatch(deployIdleHtml, /uiv-wordload/);
+
+  const deployBusyHtml = renderToStaticMarkup(
+    h(
+      MotionProvider,
+      null,
+      h(
+        DialogProvider,
+        null,
+        h(DeployView, {
+          sim: { ...ownerSim, pipelineBusy: true, pipelineStep: 'extracting' },
+        }),
+      ),
+    ),
+  );
+  assert.match(deployBusyHtml, /uiv-wordload/);
+  assert.match(deployBusyHtml, /loading/);
+
+  // 4, 5, 12 in OverviewView
+  const overviewHtml = renderToStaticMarkup(
+    h(MotionProvider, null, h(DialogProvider, null, h(OverviewView, { sim: ownerSim }))),
+  );
+  assert.match(overviewHtml, /uiv-util-dock/);
+  assert.match(overviewHtml, /uiv-util-shell/);
+  assert.match(overviewHtml, /uiv-util-rail/);
+  assert.match(overviewHtml, /uiv-cards__card/);
+  assert.match(overviewHtml, /uiv-cal__grid/);
+  assert.match(overviewHtml, /uiv-cal__day--has-events/);
+
+  // 6, 8 in TopHeader
+  const headerClosedHtml = renderToStaticMarkup(
+    h(
+      MotionProvider,
+      null,
+      h(TopHeader, {
+        activeTab: 'overview',
+        serverStatus: 'running',
+        role: 'owner',
+        demoUser: 'owner.preview',
+        canOperate: true,
+        pipelineBusy: false,
+        notifications: ownerSim.notifications,
+        unreadCount: 1,
+        worlds: ownerSim.worlds,
+        diagnostics: ownerSim.diagnostics,
+        mobileNavOpen: false,
+        onOpenMobileNav: () => undefined,
+        onSwitchRole: () => undefined,
+        onSelectTab: () => undefined,
+        onStartServer: () => undefined,
+        onStopServer: () => undefined,
+        onMarkAllRead: () => undefined,
+        onDismissNotification: () => undefined,
+        onOpenSettings: () => undefined,
+        onOpenAbout: () => undefined,
+        onOpenCommandPalette: () => undefined,
+        onLockDemo: () => undefined,
+      }),
+    ),
+  );
+  assert.match(headerClosedHtml, /uiv-hamburger/);
+  assert.match(headerClosedHtml, /data-open="false"/);
+  assert.match(headerClosedHtml, /uiv-search__halo/);
+  assert.match(headerClosedHtml, /uiv-search__filter-frame/);
+  assert.match(headerClosedHtml, /uiv-search__input/);
+  assert.match(headerClosedHtml, /Filter search scope/);
+
+  // 9, 10, 11 in OperationsView & ConsoleView
+  const opsProbeHtml = renderToStaticMarkup(
+    h(
+      MotionProvider,
+      null,
+      h(
+        DialogProvider,
+        null,
+        h(OperationsView, {
+          sim: { ...ownerSim, networkProbeRunning: true, snapshotCreating: true },
+        }),
+      ),
+    ),
+  );
+  assert.match(opsProbeHtml, /uiv-pixel-sw/);
+  assert.match(opsProbeHtml, /\/assets\/minecraft\/netherrack\.png/);
+  assert.match(opsProbeHtml, /uiv-min-sw/);
+  assert.match(opsProbeHtml, /uiv-balls__stage/);
+  assert.match(opsProbeHtml, /Pinging UDP relay…/);
+
+  const consoleReconnectHtml = renderToStaticMarkup(
+    h(
+      MotionProvider,
+      null,
+      h(
+        DialogProvider,
+        null,
+        h(ConsoleView, {
+          sim: { ...ownerSim, consoleConnected: 'reconnecting' },
+        }),
+      ),
+    ),
+  );
+  assert.match(consoleReconnectHtml, /Syncing stream…/);
+
+  // Direct standalone checks for interactive props
+  assert.match(
+    renderToStaticMarkup(h(AnimatedCopyButton, { value: '127.0.0.1:19132' })),
+    /uiv-copy-btn/,
+  );
+  assert.match(
+    renderToStaticMarkup(h(AnimatedDemoButton, { label: 'Preview', badge: 5, onClick: () => undefined })),
+    /uiv-demo-btn__badge/,
+  );
+  assert.match(
+    renderToStaticMarkup(h(AnimatedLaunchButton, { state: 'launched', onClick: () => undefined })),
+    /data-state="launched"/,
+  );
+  assert.match(
+    renderToStaticMarkup(h(MotionProvider, null, h(ExpandableUtilityMenu, { sim: ownerSim }))),
+    /Workspace Utility Deck/,
+  );
+  assert.match(
+    renderToStaticMarkup(h(InteractiveThreeCards, { sim: ownerSim })),
+    /Bedrock Engine/,
+  );
+  assert.match(
+    renderToStaticMarkup(
+      h(AnimatedSearchInput, {
+        tabs: PANEL_TABS,
+        worlds: ownerSim.worlds,
+        diagnostics: ownerSim.diagnostics,
+        onSelectTab: () => undefined,
+        onRunProbe: () => undefined,
+        onRerunDiagnostics: () => undefined,
+        onOpenSettings: () => undefined,
+        onOpenCommandPalette: () => undefined,
+      }),
+    ),
+    /Find a control\.\.\./,
+  );
+  assert.match(
+    renderToStaticMarkup(h(MotionProvider, null, h(AnimatedWordLoader, {}))),
+    /uiv-wordload/,
+  );
+  assert.match(
+    renderToStaticMarkup(h(AnimatedHamburger, { open: true, onToggle: () => undefined })),
+    /data-open="true"/,
+  );
+  assert.match(
+    renderToStaticMarkup(h(ThreeBallLoader, { label: 'Probing…' })),
+    /uiv-balls__circle/,
+  );
+  assert.match(
+    renderToStaticMarkup(
+      h(PixelArtSwitch, { checked: false, ariaLabel: 'Ambient toggle', onChange: () => undefined }),
+    ),
+    /\/assets\/minecraft\/grass-block\.webp/,
+  );
+  assert.match(
+    renderToStaticMarkup(
+      h(MinimalToggleSwitch, { checked: true, ariaLabel: 'Compact density', onChange: () => undefined }),
+    ),
+    /aria-checked="true"/,
+  );
+  assert.match(
+    renderToStaticMarkup(h(MotionProvider, null, h(InteractiveCalendarCard, { sim: ownerSim }))),
+    /uiv-cal__notch/,
+  );
+
+  // Verify attribution headers, zero placeholder copy, and zero external URLs across uiverse modules
+  const componentFiles = [
+    'AnimatedCopyButton.tsx',
+    'AnimatedDemoButton.tsx',
+    'AnimatedLaunchButton.tsx',
+    'ExpandableUtilityMenu.tsx',
+    'InteractiveThreeCards.tsx',
+    'AnimatedSearchInput.tsx',
+    'AnimatedWordLoader.tsx',
+    'AnimatedHamburger.tsx',
+    'ThreeBallLoader.tsx',
+    'PixelArtSwitch.tsx',
+    'MinimalToggleSwitch.tsx',
+    'InteractiveCalendarCard.tsx',
+  ];
+  for (const file of componentFiles) {
+    const cssFile = file.replace(/\.tsx$/, '.css');
+    const [src, css] = await Promise.all([
+      readFile(path.resolve('src/components/uiverse', file), 'utf8'),
+      readFile(path.resolve('src/components/uiverse', cssFile), 'utf8'),
+    ]);
+    assert.match(src, /From Uiverse\.io by/);
+    assert.match(src, /https:\/\/uiverse\.io\//);
+    assert.match(src, /MIT License/);
+    assert.doesNotMatch(src, /Hello10|Lorem Ipsum|Hover Me/i);
+    assert.doesNotMatch(src, /https:\/\/(?!uiverse\.io\/)/);
+    assert.match(css, /From Uiverse\.io by/);
+    assert.match(css, /https:\/\/uiverse\.io\//);
+    assert.match(css, /MIT License/);
+    assert.doesNotMatch(css, /https:\/\/(?!uiverse\.io\/)/);
+  }
+});
+
+
+
