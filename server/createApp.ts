@@ -172,6 +172,7 @@ export async function createNebulaServer(options: NebulaServerOptions = {}): Pro
       maxEntities: settings.maxEntities,
       inGameGuiEnabled: settings.inGameGuiEnabled,
       guiTriggerItem: settings.guiTriggerItem,
+      guiGiveTriggerItemOnJoin: settings.guiGiveTriggerItemOnJoin,
     });
   });
 

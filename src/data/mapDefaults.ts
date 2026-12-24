@@ -25,6 +25,7 @@ export const DEFAULT_LIVE_MAP_SETTINGS: LiveMapSettings = {
   autoInstallOnNewWorlds: true,
   inGameGuiEnabled: true,
   guiTriggerItem: 'compass',
+  guiGiveTriggerItemOnJoin: false,
 };
 
 const VALID_GUI_TRIGGERS = new Set<LiveMapGuiTriggerItem>(['compass', 'recovery_compass', 'clock', 'none']);
@@ -146,6 +147,9 @@ export function hydrateLiveMap(raw: unknown): LiveMapSnapshot {
       guiTriggerItem: typeof settingsRaw.guiTriggerItem === 'string' && VALID_GUI_TRIGGERS.has(settingsRaw.guiTriggerItem)
         ? settingsRaw.guiTriggerItem
         : base.settings.guiTriggerItem,
+      guiGiveTriggerItemOnJoin: typeof settingsRaw.guiGiveTriggerItemOnJoin === 'boolean'
+        ? settingsRaw.guiGiveTriggerItemOnJoin
+        : base.settings.guiGiveTriggerItemOnJoin,
     },
   };
 }

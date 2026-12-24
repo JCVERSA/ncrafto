@@ -3909,6 +3909,7 @@ export function usePanelSimulation() {
         autoInstallOnNewWorlds: typeof patch.autoInstallOnNewWorlds === 'boolean' ? patch.autoInstallOnNewWorlds : prev.settings.autoInstallOnNewWorlds,
         inGameGuiEnabled: typeof patch.inGameGuiEnabled === 'boolean' ? patch.inGameGuiEnabled : prev.settings.inGameGuiEnabled,
         guiTriggerItem: patch.guiTriggerItem ?? prev.settings.guiTriggerItem,
+        guiGiveTriggerItemOnJoin: typeof patch.guiGiveTriggerItemOnJoin === 'boolean' ? patch.guiGiveTriggerItemOnJoin : prev.settings.guiGiveTriggerItemOnJoin,
       },
     }));
     notify('success', 'Map settings saved', 'Demo map preferences updated.');

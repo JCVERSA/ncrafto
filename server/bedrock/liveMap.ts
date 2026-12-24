@@ -50,6 +50,7 @@ export const DEFAULT_LIVE_MAP_SETTINGS: LiveMapSettings = {
   autoInstallOnNewWorlds: true,
   inGameGuiEnabled: true,
   guiTriggerItem: 'compass',
+  guiGiveTriggerItemOnJoin: false,
 };
 
 const VALID_GUI_TRIGGERS = new Set<LiveMapGuiTriggerItem>(['compass', 'recovery_compass', 'clock', 'none']);
@@ -518,6 +519,9 @@ export class LiveMapManager extends EventEmitter {
       guiTriggerItem: typeof input.guiTriggerItem === 'string' && VALID_GUI_TRIGGERS.has(input.guiTriggerItem)
         ? input.guiTriggerItem
         : this.settings.guiTriggerItem,
+      guiGiveTriggerItemOnJoin: typeof input.guiGiveTriggerItemOnJoin === 'boolean'
+        ? input.guiGiveTriggerItemOnJoin
+        : this.settings.guiGiveTriggerItemOnJoin,
     };
   }
 
@@ -903,6 +907,7 @@ export interface CompanionPackBuildOptions {
   maxEntities?: number;
   inGameGuiEnabled?: boolean;
   guiTriggerItem?: LiveMapGuiTriggerItem;
+  guiGiveTriggerItemOnJoin?: boolean;
 }
 
 export function buildCompanionPackFiles(options?: CompanionPackBuildOptions): {
@@ -913,6 +918,7 @@ export function buildCompanionPackFiles(options?: CompanionPackBuildOptions): {
   const radius = Math.max(24, Math.min(160, Math.round(options?.sampleRadius ?? 80)));
   const maxEntities = Math.max(20, Math.min(200, Math.round(options?.maxEntities ?? 120)));
   const guiEnabled = options?.inGameGuiEnabled !== false;
+  const giveOnJoin = options?.guiGiveTriggerItemOnJoin === true;
   const triggerItem: LiveMapGuiTriggerItem = options?.guiTriggerItem && VALID_GUI_TRIGGERS.has(options.guiTriggerItem)
     ? options.guiTriggerItem
     : 'compass';
@@ -958,7 +964,7 @@ export function buildCompanionPackFiles(options?: CompanionPackBuildOptions): {
 
   const scriptSource = `// Nebula Craft Live Map Bridge v${COMPANION_PACK_VERSION}
 // Stable console-bridge + native Bedrock GUI using @minecraft/server & @minecraft/server-ui (no experimental toggles required).
-import { world, system } from "@minecraft/server";
+import { world, system, ItemStack } from "@minecraft/server";
 import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 
 const PREFIX = "NC_MAP:";
@@ -967,6 +973,7 @@ const SAMPLE_RADIUS = ${radius};
 const MAX_ENTITIES = ${maxEntities};
 const GUI_ENABLED = ${guiEnabled ? 'true' : 'false'};
 const GUI_TRIGGER_ITEM = ${JSON.stringify(triggerItemId)};
+const GUI_GIVE_ON_JOIN = ${giveOnJoin ? 'true' : 'false'};
 const PIN_TYPES = new Set([
   "village", "stronghold", "fortress", "bastion", "monument",
   "temple", "mansion", "end_city", "trial_chamber", "ancient_city",
@@ -1527,6 +1534,34 @@ if (GUI_ENABLED && GUI_TRIGGER_ITEM && world.afterEvents && world.afterEvents.it
       system.runTimeout(() => {
         void openMainGui(player);
       }, 2);
+    } catch {}
+  });
+}
+
+if (GUI_ENABLED && GUI_TRIGGER_ITEM && GUI_GIVE_ON_JOIN && world.afterEvents && world.afterEvents.playerSpawn) {
+  world.afterEvents.playerSpawn.subscribe((ev) => {
+    try {
+      if (!ev.initialSpawn || !ev.player) return;
+      const player = ev.player;
+      system.runTimeout(() => {
+        try {
+          const inv = player.getComponent("minecraft:inventory");
+          const container = inv && inv.container;
+          if (!container) return;
+          let hasItem = false;
+          for (let i = 0; i < container.size; i += 1) {
+            const slot = container.getItem(i);
+            if (slot && slot.typeId === GUI_TRIGGER_ITEM) {
+              hasItem = true;
+              break;
+            }
+          }
+          if (!hasItem) {
+            container.addItem(new ItemStack(GUI_TRIGGER_ITEM, 1));
+            notifyPlayerSafe(player, "§b[Nebula Map]§r Objet menu ajoute (Sneak + Utiliser ou §f!map§r).");
+          }
+        } catch {}
+      }, 10);
     } catch {}
   });
 }

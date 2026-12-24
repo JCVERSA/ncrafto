@@ -747,6 +747,7 @@ export interface LiveMapSettings {
   autoInstallOnNewWorlds: boolean;
   inGameGuiEnabled: boolean;
   guiTriggerItem: LiveMapGuiTriggerItem;
+  guiGiveTriggerItemOnJoin: boolean;
 }
 
 export interface LiveMapPackStatus {

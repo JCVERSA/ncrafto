@@ -1646,13 +1646,18 @@ test('Live Map v2.0 renders cleanly and validates 4x4 terrain, chat pins, 1.21 b
     assert.match(defaultPack.scriptSource, /itemUse/);
     assert.match(defaultPack.scriptSource, /const GUI_ENABLED = true;/);
     assert.match(defaultPack.scriptSource, /const GUI_TRIGGER_ITEM = "minecraft:compass";/);
+    assert.match(defaultPack.scriptSource, /const GUI_GIVE_ON_JOIN = false;/);
+    assert.match(defaultPack.scriptSource, /playerSpawn/);
+    assert.match(defaultPack.scriptSource, /ItemStack/);
 
     const customPack = buildCompanionPackFiles({
       inGameGuiEnabled: false,
       guiTriggerItem: 'clock',
+      guiGiveTriggerItemOnJoin: true,
     });
     assert.match(customPack.scriptSource, /const GUI_ENABLED = false;/);
     assert.match(customPack.scriptSource, /const GUI_TRIGGER_ITEM = "minecraft:clock";/);
+    assert.match(customPack.scriptSource, /const GUI_GIVE_ON_JOIN = true;/);
 
     const installedList = JSON.parse(
       await readFile(path.join(tempWorldDir, 'world_behavior_packs.json'), 'utf8'),

@@ -1782,6 +1782,24 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
                   <option value="none">Chat only (!map / !gui)</option>
                 </select>
               </div>
+              <label
+                className={`inline-flex items-center gap-2 text-xs ${
+                  !liveMap.settings.inGameGuiEnabled || liveMap.settings.guiTriggerItem === 'none'
+                    ? 'cursor-not-allowed text-[#A297BC]/60'
+                    : 'cursor-pointer text-[#F3EEFC]'
+                }`}
+                title="Automatically give the trigger item once on join if missing from inventory"
+              >
+                <input
+                  type="checkbox"
+                  aria-label="Give trigger item on join"
+                  checked={liveMap.settings.guiGiveTriggerItemOnJoin}
+                  disabled={!liveMap.settings.inGameGuiEnabled || liveMap.settings.guiTriggerItem === 'none'}
+                  onChange={(e) => void sim.updateLiveMapSettings({ guiGiveTriggerItemOnJoin: e.target.checked })}
+                  className="h-4 w-4 rounded accent-[#A78BFA] disabled:opacity-50"
+                />
+                <span>Give item on join</span>
+              </label>
               <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[#F3EEFC]">
                 <input
                   type="checkbox"
@@ -1804,7 +1822,7 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
             )}
           </div>
           <p className="text-[11px] text-[#A297BC]">
-            Companion pack v2.1.0 includes native Bedrock forms (<span className="font-mono text-[#F3EEFC]">@minecraft/server-ui</span>) via <span className="font-mono text-[#F3EEFC]">!map</span> / <span className="font-mono text-[#F3EEFC]">!gui</span> or Sneak + Trigger Item, plus 4x4 terrain relief and death markers. Click <span className="text-[#F3EEFC]">Update Pack</span> after changing pack settings.
+            Companion pack v2.1.0 includes native Bedrock forms (<span className="font-mono text-[#F3EEFC]">@minecraft/server-ui</span>) via <span className="font-mono text-[#F3EEFC]">!map</span> / <span className="font-mono text-[#F3EEFC]">!gui</span> or optional Sneak + Trigger Item (enable <span className="text-[#F3EEFC]">Give item on join</span> to auto-grant on spawn if missing), plus 4x4 terrain relief and death markers. Click <span className="text-[#F3EEFC]">Update Pack</span> after changing pack settings.
           </p>
         </section>
       )}

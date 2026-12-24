@@ -2982,6 +2982,7 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
         autoInstallOnNewWorlds: typeof body.autoInstallOnNewWorlds === 'boolean' ? body.autoInstallOnNewWorlds : undefined,
         inGameGuiEnabled: typeof body.inGameGuiEnabled === 'boolean' ? body.inGameGuiEnabled : undefined,
         guiTriggerItem,
+        guiGiveTriggerItemOnJoin: typeof body.guiGiveTriggerItemOnJoin === 'boolean' ? body.guiGiveTriggerItemOnJoin : undefined,
       });
       await audit(request, 'live-map-settings-updated', `Updated live map settings (enabled=${settings.enabled}, radius=${settings.sampleRadius}, cap=${settings.maxEntities}).`);
       response.json({
@@ -3081,6 +3082,7 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
         maxEntities: settings?.maxEntities ?? 120,
         inGameGuiEnabled: settings?.inGameGuiEnabled ?? true,
         guiTriggerItem: settings?.guiTriggerItem ?? 'compass',
+        guiGiveTriggerItemOnJoin: settings?.guiGiveTriggerItemOnJoin ?? false,
       });
       stream.on('error', () => {
         if (!response.headersSent) response.status(500).json({ error: 'Failed to generate companion pack.' });
@@ -3129,6 +3131,7 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
         maxEntities: settings?.maxEntities ?? 120,
         inGameGuiEnabled: settings?.inGameGuiEnabled ?? true,
         guiTriggerItem: settings?.guiTriggerItem ?? 'compass',
+        guiGiveTriggerItemOnJoin: settings?.guiGiveTriggerItemOnJoin ?? false,
       });
       await audit(request, 'live-map-pack-installed', `Installed and enabled Live Map Bridge in world "${status.worldFolder}".`);
       response.json({
