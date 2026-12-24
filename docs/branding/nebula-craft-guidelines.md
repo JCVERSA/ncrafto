@@ -1,26 +1,34 @@
 # Nebula Craft — guide de marque
 
-**Édition 1.0 · 2 octobre 2026**
+**Édition 2.0 · 24 décembre 2026** — remplace l’édition 1.0 (« Monde ouvert »).
 
-**Direction retenue : B — « Monde ouvert »**
+**Direction retenue : « Core & Ring »**
 
 ## Idée
 
-Une arche volontairement ouverte et trois blocs en chemin forment un seuil accueillant vers un monde construit ensemble. La géométrie évoque la construction par blocs sans reprendre un portail, un personnage ou un logo de jeu existant. Le nom **Nebula Craft** est conservé à l’identique.
+Un bloc dur tenu immobile au centre d’une orbite ouverte : le monde que vous hébergez, au calme au milieu du bruit. L’anneau est ouvert d’exactement 45° par deux coupes radiales, et le coin supérieur droit du bloc pointe vers cette ouverture. Le dessin reprend l’idée de seuil de l’édition précédente sans sa lettre ambiguë, et il reste lisible à 16 px. Le nom **Nebula Craft** est conservé à l’identique.
+
+## Construction
+
+Canevas 256 × 256, système de 8 unités. Anneau de rayon extérieur 104 et intérieur 72 (32 unités d’épaisseur), centré en 128/128. Ouverture : secteur de 45° retiré, centré à −45°, extrémités coupées radialement. Noyau : carré de 72 × 72, rayon d’angle 16, aligné sur les axes. **Découpe petit format** (≤ 32 px) : anneau 108/64, ouverture 60°, noyau 84 de rayon 20 — c’est un dessin distinct, pas une mise à l’échelle, car l’anneau de 32 unités et l’écart d’angle de 21 unités se bouchent à 16 px.
 
 ## Système de logo
 
 | Variante | Fichier maître | Usage |
 | --- | --- | --- |
 | Symbole couleur | `public/assets/nebula-craft-mark.svg` | Emblème seul sur une surface sombre. |
-| Lockup horizontal couleur | `public/assets/nebula-craft-lockup-horizontal.svg` | En-tête, interface, site et documentation sur fond sombre. |
-| Lockup empilé couleur | `public/assets/nebula-craft-lockup-stacked.svg` | Composition carrée ou espace vertical, sur fond sombre. |
-| Versions monochromes | Fichiers `*-black.svg` / `*-white.svg` | Noir sur fond clair; ivoire sur fond sombre. À préférer au logo couleur sur fond clair. |
+| Lockup horizontal couleur | `public/assets/nebula-craft-lockup-horizontal.svg` | En-tête, interface, site et documentation sur fond sombre (mot-symbole ivoire). |
+| Lockup horizontal noir | `public/assets/nebula-craft-lockup-horizontal-black.svg` | Fond clair, impression une couleur, README en thème clair. |
+| Lockup horizontal ivoire | `public/assets/nebula-craft-lockup-horizontal-white.svg` | Fond sombre sans couleur, README en thème sombre. |
+| Lockup empilé | `nebula-craft-lockup-stacked*.svg` (couleur, noir, ivoire) | Composition carrée ou espace vertical étroit. |
+| Versions monochromes | `nebula-craft-mark-{black,white}.svg` | Noir sur fond clair; ivoire sur fond sombre. À préférer au logo couleur sur fond clair. |
 | Accents unis | `nebula-craft-mark-mono-moss.svg`, `nebula-craft-mark-mono-magma.svg` | Variantes colorées unies pour un fond sombre; jamais sur blanc. |
 | Symbole carré sans tuile | `public/assets/nebula-craft-mark-square.svg` | Avatar sur fond sombre; sur fond clair, employer la variante monochrome noire. |
-| Icône d’application | `public/assets/nebula-craft-app-icon.svg` | Tuile charbon carrée, sans coins pré-arrondis; laisser l’appareil appliquer son masque. |
+| Icône d’application | `public/assets/nebula-craft-app-icon.svg` | Tuile charbon à coins de 56 unités; l’icône maskable existe en 512 px dans `public/`. |
 | Icône Apple touch | `public/apple-touch-icon.png` | PNG 180 × 180 à fond carré, adapté au masque iOS. |
-| Favicons | `public/favicon.svg`, `public/favicon.ico`, PNG 16/32/48 px | Onglet et favoris; les maîtres nommés sont aussi dans `public/assets/`. |
+| Favicons | `public/favicon.svg`, `public/favicon.ico`, PNG 16/32/48 px | Onglet et favoris; la découpe petit format est utilisée pour ces tailles. |
+
+Les maîtres vectoriels de travail (construction, découpes, planches) sont dans `design/logo/kit/`; `public/assets/` contient les fichiers que le produit et la documentation chargent réellement.
 
 Les SVG sont les maîtres vectoriels. Les exports PNG du symbole sont disponibles en 512 et 1024 px; les lockups horizontaux en 1560 px de large; les lockups empilés en 1024 px de large; l’icône d’application en 180, 192 et 512 px. Les exports PNG des lockups existent en couleur, noir et ivoire.
 
@@ -32,6 +40,9 @@ Les SVG sont les maîtres vectoriels. Les exports PNG du symbole sont disponible
 | Magma | `#FFB875` | 255, 184, 117 | 0, 28, 54, 0 |
 | Charbon | `#141216` | 20, 18, 22 | 9, 17, 0, 91 |
 | Ivoire | `#F0EAF2` | 240, 234, 242 | 1, 3, 0, 5 |
+| Mousse profonde | `#2F7A57` | 47, 122, 87 | 62, 0, 29, 52 |
+
+La **Mousse profonde** est la seule valeur ajoutée au kit : le vert Mousse ne donne que 1,5:1 sur blanc, donc pour une impression une couleur sur fond clair, employer Mousse profonde (**5,2:1** sur blanc) ou le noir. L’ivoire est la teinte inversée officielle (mot-symbole et symbole) ; le blanc pur `#FFFFFF` peut le remplacer en impression CMJN.
 
 Les deux accents reprennent la palette de l’interface Nebula Craft. Sur le charbon, le contraste mesuré est de **12,71:1** pour Mousse et **10,96:1** pour Magma. Les accents seuls sont trop peu contrastés sur blanc; sur fond clair, employer le lockup noir ou le symbole noir. La palette CMJN est une conversion mathématique approximative, pas une épreuve imprimée.
 
@@ -43,23 +54,23 @@ Le mot-symbole est tracé à partir de **Space Grotesk Bold 700**. Les lettres s
 
 ## Tailles et espace de protection
 
-- Le symbole a été rendu et vérifié à **16, 24, 32, 48, 64, 256 et 512 px**. Le favicon dédié, sur tuile sombre, a été vérifié à 16 px.
+- Le symbole a été rendu et vérifié à **16, 24, 32, 48, 64, 96, 192, 256 et 512 px**, sur fond clair, fond sombre et tuile charbon. La découpe petit format a été comparée à quatre variantes avant choix, à 16 px et 32 px.
 - Pour le symbole seul, viser au moins **16 px** à l’écran; l’icône couleur fonctionne au mieux à partir de 24 px. Pour une version monochrome, préserver une épaisseur visuelle d’au moins 1,5 px.
-- Pour les lockups complets, viser au moins **180 px de largeur** à l’écran et **35 mm** en impression. En dessous, utiliser le symbole seul.
-- Garder autour du logo une marge libre au moins égale à **30 unités du dessin** (la largeur d’un petit bloc dans le viewBox 256 × 256). Aucun texte, bord, photo ni contrôle ne doit entrer dans cette zone.
+- Pour les lockups complets, viser au moins **120 px de largeur** à l’écran et **32 mm** en impression. En dessous, utiliser le symbole seul.
+- Garder autour du logo une marge libre au moins égale à **la moitié du rayon extérieur de l’anneau**, soit 52 unités du viewBox 256 × 256, sur les quatre côtés. Aucun texte, bord, photo ni contrôle ne doit entrer dans cette zone.
 
 ## À faire / à éviter
 
 - Utiliser les SVG maîtres et conserver proportions, espacements et ordre des couleurs.
 - Employer le lockup horizontal quand la largeur le permet; choisir l’empilé uniquement pour un format étroit.
 - Sur une surface claire, choisir explicitement les versions `black`; sur une surface sombre, utiliser les versions couleur ou `white`.
-- Ne pas étirer, incliner, recadrer, retourner, animer ou redessiner le symbole. Ne pas ajouter contour, dégradé, lueur ou ombre au dessin.
+- Ne pas étirer, incliner, recadrer, retourner, animer ou redessiner le symbole. Ne pas changer l’angle d’ouverture (45°, ou 60° uniquement dans la découpe petit format). Ne pas ajouter contour, dégradé, lueur ou ombre au dessin.
 - Ne pas placer la version couleur sur blanc ou sur une image chargée; ne pas improviser une nouvelle combinaison de couleurs.
 - Ne pas associer le logo à des textures, personnages ou symboles Minecraft/Mojang qui le feraient passer pour un logo officiel ou affilié.
 
 ## Intégration web
 
-`index.html` référence le favicon SVG, les PNG 16/32/48 px, le fichier ICO et l’icône Apple touch. `NebulaBrandMark` utilise le symbole couleur sur le fond charbon de l’interface. Les icônes fonctionnelles de l’application restent inchangées.
+`index.html` référence le favicon SVG, les PNG 16/32/48 px, le fichier ICO, l’icône Apple touch et `site.webmanifest` (icônes 192/512 et maskable). `NebulaBrandMark` utilise le symbole couleur sur le fond charbon de l’interface. Les icônes fonctionnelles de l’application restent inchangées.
 
 ## Décision d’intégration — Design Mode v2.3
 
@@ -73,6 +84,6 @@ Le mot-symbole est tracé à partir de **Space Grotesk Bold 700**. Les lettres s
 
 **DESIGN STATUS: IMPLEMENTED — NOT FULLY VERIFIED.** Le kit et son intégration source ont été soumis aux tests, au lint et au build; les exports d’icône et le rendu du symbole à plusieurs tailles sont documentés ci-dessus. Une inspection navigateur réelle des écrans, aux formats mobile et bureau, n’a pas été réalisée : ne pas traiter cette note comme une validation visuelle complète du produit.
 
-Voir la planche [`nebula-craft-brand-board.png`](nebula-craft-brand-board.png) et sa version vectorielle [`nebula-craft-brand-board.svg`](nebula-craft-brand-board.svg). Les mises en situation dans `nebula-craft-identity.html` illustrent des supports de marque et ne décrivent pas de nouvelles fonctions. La provenance des assets est consignée dans [`../../ASSET-CREDITS.md`](../../ASSET-CREDITS.md).
+Voir la planche [`nebula-craft-brand-board.png`](nebula-craft-brand-board.png) (planche d’identité du kit) et les mises en situation de [`nebula-craft-identity.html`](nebula-craft-identity.html), qui ne décrivent pas de nouvelles fonctions. Les concepts de la première passe restent dans [`../../design/logo/round-1/`](../../design/logo/round-1/). La provenance des assets est consignée dans [`../../ASSET-CREDITS.md`](../../ASSET-CREDITS.md).
 
 *Les conversions CMJN sont indicatives; faire valider une épreuve par l’imprimeur avant toute production physique.*

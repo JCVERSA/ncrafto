@@ -1,1 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title"><title id="title">Nebula Craft — symbole monochrome ivoire</title><path fill="#F0EAF2" d="M 34 224 V 82 C 34 55 56 34 82 34 H 174 C 202 34 222 55 222 82 V 132 H 186 V 82 C 186 76 180 70 174 70 H 82 C 76 70 70 76 70 82 V 224 Z"/><g fill="#F0EAF2"><rect x="78" y="170" width="30" height="30" rx="5"/><rect x="116" y="132" width="30" height="30" rx="5"/><rect x="154" y="94" width="28" height="28" rx="5"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">Nebula Craft — white</title>
+  <g id="symbol">
+    <path fill="#F0EAF2" d="M 224.08 88.2 A 104 104 0 1 1 167.8 31.92 L 155.55 61.48 A 72 72 0 1 0 194.52 100.45 Z"/>
+    <rect x="92" y="92" width="72.0" height="72.0" rx="16" fill="#F0EAF2"/>
+  </g>
+</svg>

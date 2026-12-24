@@ -22,6 +22,7 @@ surfaces.
 | Symbol, small cut | `kit/ncraft-symbol-small.svg` | anything ≤ 32 px |
 | Wordmark | `kit/ncraft-wordmark.svg` | text-led contexts only |
 | App / favicon | `kit/web/*` (also copied into `public/`) | tabs, PWA, iOS |
+| Repo asset family | `public/assets/nebula-craft-*` | README, docs, in-app mark — the files the product and docs actually load |
 
 The wordmark is Space Grotesk 700 (SIL OFL 1.1), shaped with HarfBuzz, tracked
 +0.032 em and converted to outlines. **Do not retype it** — the outlines are the
@@ -60,16 +61,18 @@ from the artwork, scaling with it. Never a fixed millimetre value.
 | Surface | `#141216` | 20, 18, 22 | 9 / 18 / 0 / 91 | tiles, icon field |
 | Moss | `#9BE6B0` | 155, 230, 176 | 33 / 0 / 23 / 10 | primary mark |
 | Amber | `#FFB875` | 255, 184, 117 | 0 / 28 / 54 / 0 | core accent |
-| Paper | `#FFFFFF` | 255, 255, 255 | 0 / 0 / 0 / 0 | reversed type |
-| Ink | `#111111` | 17, 17, 17 | 0 / 0 / 0 / 93 | light-ground mark |
+| Ivoire | `#F0EAF2` | 240, 234, 242 | 1 / 3 / 0 / 5 | reversed mark + type |
+| Ink | `#141216` | 20, 18, 22 | 9 / 18 / 0 / 91 | light-ground mark |
 | Moss Deep | `#2F7A57` | 47, 122, 87 | 62 / 0 / 29 / 52 | light-ground one-colour |
 
 Measured contrast: Moss on Surface **12.7:1**, Amber on Surface **11.0:1**,
 Moss on white **1.5:1** — so the mint mark or mint type never sits on white. On
 light grounds use Ink, or Moss Deep (`#2F7A57`, 5.2:1) for one-colour print.
 
-Approved pairs: mint + amber on Surface or Void · mint (one colour) on Surface ·
-Ink on white · Paper on Surface. No gradients, no shadows, no outline effects.
+Ivoire is the official reversed tint (it is the repo's established value and replaces the
+pure #FFFFFF used in the first draft of this kit). Approved pairs: mint + amber on Surface
+or Void · mint (one colour) on Surface · Ink on white · Ivoire on Surface. Pure #FFFFFF may
+stand in for Ivoire in CMYK print. No gradients, no shadows, no outline effects.
 
 ## 5. Typography
 
