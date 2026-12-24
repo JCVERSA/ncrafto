@@ -346,8 +346,11 @@ test('deploy of an existing world routes to start, switch, or version-first inst
 
   // Same folder and version as the installed instance: Deploy starts it.
   assert.equal(resolveExistingWorldDeployAction(world('itachi2', '1.20.80.05'), active), 'start');
+  // No BDS binary installed yet: must deploy BDS first even if activeConfig has the same version.
+  assert.equal(resolveExistingWorldDeployAction(world('itachi2', '1.20.80.05'), active, false), 'deploy-version-first');
   // Imported world, right BDS version, different folder: Worlds → Switch World owns it.
   assert.equal(resolveExistingWorldDeployAction(world('ncraft_939e960a', '1.20.80.05'), active), 'switch');
+  assert.equal(resolveExistingWorldDeployAction(world('ncraft_939e960a', '1.20.80.05'), active, false), 'deploy-version-first');
   // Imported world bound to another BDS version: that version must be deployed first.
   assert.equal(resolveExistingWorldDeployAction(world('ncraft_939e960a', '1.21.0.03'), active), 'deploy-version-first');
   // No version yet, or no active instance: nothing can be resumed.
@@ -365,9 +368,9 @@ test('deploy of an existing world routes to start, switch, or version-first inst
 
   // The panel resolves the choice before the request, never after the refusal.
   const hook = await readFile(path.resolve('src/state/usePanelSimulation.ts'), 'utf8');
-  assert.match(hook, /if \(worldSelection\.mode === 'existing'\) \{[\s\S]{0,900}?resolveExistingWorldDeployAction\(target, activeConfig\)/);
+  assert.match(hook, /if \(worldSelection\.mode === 'existing'\) \{[\s\S]{0,900}?resolveExistingWorldDeployAction\(target, activeConfig, bedrockBinaryInstalled\)/);
   assert.ok(
-    hook.indexOf('resolveExistingWorldDeployAction(target, activeConfig)') < hook.indexOf("'/api/server/deploy'"),
+    hook.indexOf('resolveExistingWorldDeployAction(target, activeConfig, bedrockBinaryInstalled)') < hook.indexOf("'/api/server/deploy'"),
     'the existing-world decision must run before the deploy request',
   );
 });

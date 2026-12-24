@@ -1253,7 +1253,7 @@ export function usePanelSimulation() {
       // a dead end after the click.
       if (worldSelection.mode === 'existing') {
         const target = worlds.find((world) => world.id === worldSelection.id);
-        const action = resolveExistingWorldDeployAction(target, activeConfig);
+        const action = resolveExistingWorldDeployAction(target, activeConfig, bedrockBinaryInstalled);
         if (action === 'start') {
           notify('info', 'World already installed', `"${target?.name ?? 'This world'}" is the active world on BDS ${activeConfig.version}. Deploy installs versions and creates worlds, so the server is started instead.`);
           startServer();
@@ -1264,6 +1264,16 @@ export function usePanelSimulation() {
           return;
         }
         if (action === 'deploy-version-first') {
+          if (bedrockBinaryInstalled === false) {
+            notify(
+              'error',
+              'BDS binary not installed yet',
+              target?.version
+                ? `No Bedrock Dedicated Server binary is installed yet. Select "Create New World" to deploy BDS ${target.version} first, then switch to "${target.name}" in Worlds.`
+                : 'No Bedrock Dedicated Server binary is installed yet. Select "Create New World" to deploy BDS first.',
+            );
+            return;
+          }
           notify('error', 'BDS version required first', target?.version
             ? `"${target.name}" targets BDS ${target.version}, but the installed version is ${activeConfig.version}. Migrate it from Worlds (its card offers "Migrate to ${activeConfig.version}"), or deploy BDS ${target.version} first.`
             : `"${target?.name ?? 'This world'}" has no BDS version yet. Assign one in Worlds before deploying.`);

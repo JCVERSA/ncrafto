@@ -127,8 +127,10 @@ export type ExistingWorldDeployAction = 'start' | 'switch' | 'deploy-version-fir
 export function resolveExistingWorldDeployAction(
   target: { folder: string; version: string | null } | null | undefined,
   active: { levelName: string; version: string } | null | undefined,
+  binaryInstalled?: boolean | null,
 ): ExistingWorldDeployAction {
   if (!target) return 'unavailable';
+  if (binaryInstalled === false) return 'deploy-version-first';
   if (!target.version || !active) return 'deploy-version-first';
   if (target.version !== active.version) return 'deploy-version-first';
   return target.folder === active.levelName ? 'start' : 'switch';

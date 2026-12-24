@@ -92,7 +92,7 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
     ? sim.worlds.find((world) => world.id === existingSelection.id) ?? null
     : null;
   const existingWorldAction = selectedExistingWorld
-    ? resolveExistingWorldDeployAction(selectedExistingWorld, sim.activeConfig)
+    ? resolveExistingWorldDeployAction(selectedExistingWorld, sim.activeConfig, sim.bedrockBinaryInstalled)
     : null;
 
   const validationChecks = useMemo(() => validateDeployFields(config), [config]);
