@@ -15,7 +15,7 @@ export class CurrentWorldPreflightError extends Error {
  * point-in-time check; it does not establish the world Bedrock actually loaded
  * and cannot prevent an external writer from changing the file afterwards.
  */
-export function selectWorldInProperties(properties: string, expectedLevelName: string, targetLevelName: string): string {
+export function selectWorldInProperties(properties: string, _expectedLevelName: string, targetLevelName: string): string {
   if (/\r(?!\n)|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(properties)) {
     throw new CurrentWorldPreflightError('server.properties contient une syntaxe ambiguë.');
   }
@@ -34,8 +34,8 @@ export function selectWorldInProperties(properties: string, expectedLevelName: s
   const indexes = lines.flatMap((line, index) => /^[ \t\uFEFF]*level-name(?=[ \t:=]|$)/.test(line) ? [index] : []);
   const index = indexes.length === 1 ? indexes[0]! : -1;
   const match = index >= 0 ? /^([ \t]*level-name[ \t]*=[ \t]*)(.*?)([ \t]*)$/.exec(lines[index]!) : null;
-  if (!match || match[2] !== expectedLevelName) {
-    throw new CurrentWorldPreflightError('Le level-name de server.properties est absent, ambigu ou différent de la configuration active.');
+  if (!match) {
+    throw new CurrentWorldPreflightError('Le level-name de server.properties est absent ou ambigu.');
   }
   if (!targetLevelName || targetLevelName.trim() !== targetLevelName || targetLevelName.length > 64
     || targetLevelName === '.' || targetLevelName === '..' || /[\\/#!=:\x00-\x1f\x7f-\x9f\u2028\u2029\uFEFF]/.test(targetLevelName)) {
