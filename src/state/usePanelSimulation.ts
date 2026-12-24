@@ -1283,6 +1283,19 @@ export function usePanelSimulation() {
     }
     if (pipelineBusy) return;
 
+    if (worldSelection.mode === 'existing' && !backendConnected) {
+      const target = worlds.find((world) => world.id === worldSelection.id);
+      const action = resolveExistingWorldDeployAction(target, activeConfig, bedrockBinaryInstalled);
+      if (action === 'start') {
+        startServer();
+        return;
+      }
+      if (action === 'switch' && target) {
+        switchWorldInstance(target);
+        return;
+      }
+    }
+
     if (backendConnected) {
       // Deploy installs a version and creates a world; it refuses an existing
       // selection with 409. Handle that choice here so an imported world is not

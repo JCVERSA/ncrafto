@@ -374,6 +374,10 @@ test('deploy of an existing world routes to start, switch, or version-first inst
     hook.indexOf('resolveExistingWorldDeployAction(target, activeConfig, bedrockBinaryInstalled)') < hook.indexOf("'/api/server/deploy'"),
     'the existing-world decision must run before the deploy request',
   );
+  assert.match(hook, /saveDraftSettingsOnly[\s\S]{0,2000}?\/api\/server\/worlds\//);
+
+  const worldsView = await readFile(path.resolve('src/views/WorldsView.tsx'), 'utf8');
+  assert.match(worldsView, /Save Properties/);
 });
 
 test('world migration is offered only forward, and the panel wires it to the confirmed endpoint', async () => {
