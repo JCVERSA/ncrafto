@@ -34,7 +34,7 @@ export default function SwipeToast({
   onClose,
   background = '#27272a',
   color = '#f5f5f5',
-  fuseColor = '#f5a524',
+  fuseColor = '#FFB875',
   width = 356,
   radius = 12,
   slideMs = 400,

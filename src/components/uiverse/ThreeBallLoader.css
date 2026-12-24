@@ -54,7 +54,6 @@
   border-radius: 50%;
   background-color: rgba(167, 139, 250, 0.36);
   transform-origin: 50%;
-  filter: blur(0.6px);
   animation: uiv-balls-shadow 0.52s alternate infinite ease;
 }
 

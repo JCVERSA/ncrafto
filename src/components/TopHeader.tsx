@@ -51,6 +51,7 @@ interface TopHeaderProps {
   onStopServer: () => void;
   onRunProbe?: () => void;
   onRerunDiagnostics?: () => void;
+  onMarkNotificationRead?: (id: string) => void;
   onMarkAllRead: () => void;
   onDismissNotification: (id: string) => void;
   onOpenSettings: () => void;
@@ -101,6 +102,7 @@ export function TopHeader({
   onStopServer,
   onRunProbe = () => undefined,
   onRerunDiagnostics = () => undefined,
+  onMarkNotificationRead,
   onMarkAllRead,
   onDismissNotification,
   onOpenSettings,
@@ -141,8 +143,8 @@ export function TopHeader({
   }, []);
 
   return (
-    <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#0B0912]/92 backdrop-blur-md">
-      <div className="mx-auto flex h-[52px] w-full min-w-0 max-w-[1400px] items-center justify-between gap-2.5 sm:gap-4 px-3.5 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#0B0912]/96">
+      <div className="nc-liquid-glass-bar mx-auto flex h-[52px] w-full min-w-0 max-w-[1400px] items-center justify-between gap-2.5 sm:gap-4 px-3.5 sm:px-6 lg:px-8">
         {/* Left: Animated Mobile Drawer Toggle + Animated Search Field */}
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           {onOpenMobileNav && (
@@ -206,7 +208,7 @@ export function TopHeader({
             >
               <HugeiconsIcon icon={Notification03Icon} size={16} />
               {unreadCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-[#8B5CF6] px-1 font-mono text-[9.5px] font-bold leading-none text-white ring-2 ring-[#0B0912] tabular-nums">
+                <span className="absolute -top-0.5 -right-0.5 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-[#7C3AED] px-1 font-mono text-[9.5px] font-bold leading-none text-white ring-2 ring-[#0B0912] tabular-nums">
                   {unreadCount}
                 </span>
               )}
@@ -281,6 +283,7 @@ export function TopHeader({
                                 <button
                                   type="button"
                                   onClick={() => {
+                                    onMarkNotificationRead?.(item.id);
                                     if (item.targetTab) onSelectTab(item.targetTab);
                                     setNotifOpen(false);
                                   }}
@@ -288,7 +291,7 @@ export function TopHeader({
                                 >
                                   <p className="text-xs font-semibold text-[#F3EEFC]">{item.title}</p>
                                   <p className="mt-0.5 text-[11px] leading-snug text-[#B8AED0]">{item.detail}</p>
-                                  <span className="mt-1 block font-mono text-[10px] text-[#8D83A6] tabular-nums">
+                                  <span className="mt-1 block font-mono text-[10px] text-[#A297BC] tabular-nums">
                                     {formatTimestamp(item.timestamp)}
                                   </span>
                                 </button>
@@ -297,7 +300,7 @@ export function TopHeader({
                                   aria-label={`Dismiss ${item.title}`}
                                   {...getInteractiveButtonProps(reducedMotion, false, isTouch)}
                                   onClick={() => onDismissNotification(item.id)}
-                                  className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-[#8D83A6] transition-colors hover:bg-[#2C2140] hover:text-[#F3EEFC]"
+                                  className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-[#A297BC] transition-colors hover:bg-[#2C2140] hover:text-[#F3EEFC]"
                                 >
                                   <X size={13} />
                                 </motion.button>
@@ -331,7 +334,7 @@ export function TopHeader({
               </span>
               <span className="hidden md:inline max-w-[104px] truncate text-xs text-[#F3EEFC]">{demoUser}</span>
               <span className="hidden lg:inline font-mono text-[11px] capitalize text-[#A78BFA]">{role}</span>
-              <ChevronDown size={13} className="hidden md:block text-[#8D83A6] shrink-0" aria-hidden="true" />
+              <ChevronDown size={13} className="hidden md:block text-[#A297BC] shrink-0" aria-hidden="true" />
             </motion.button>
 
             <AnimatePresence>
@@ -360,7 +363,7 @@ export function TopHeader({
                   {/* Quick Instance Action inside menu to keep Topbar uncluttered */}
                   <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-[#15111F] px-2.5 py-2">
                     <div className="min-w-0">
-                      <div className="text-[10.5px] text-[#8D83A6]">Active Instance</div>
+                      <div className="text-[10.5px] text-[#A297BC]">Active Instance</div>
                       <div className="truncate text-xs font-semibold text-[#F3EEFC]">
                         {activeWorldName || 'Nebula Craft'}
                       </div>
@@ -396,7 +399,7 @@ export function TopHeader({
                     )}
                   </div>
 
-                  <div className="mt-2 px-2 pt-1 text-[10.5px] font-medium text-[#8D83A6]">
+                  <div className="mt-2 px-2 pt-1 text-[10.5px] font-medium text-[#A297BC]">
                     Switch Demo Role
                   </div>
                   <div className="mt-1 flex flex-col gap-0.5">
@@ -420,7 +423,7 @@ export function TopHeader({
                         >
                           <div>
                             <div className="text-xs font-semibold">{item.label}</div>
-                            <div className="text-[11px] text-[#8D83A6]">{item.hint}</div>
+                            <div className="text-[11px] text-[#A297BC]">{item.hint}</div>
                           </div>
                           {selected && <Check size={14} className="mt-0.5 shrink-0 text-[#9BE6B0]" />}
                         </button>

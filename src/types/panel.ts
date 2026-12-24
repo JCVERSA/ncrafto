@@ -171,7 +171,7 @@ export interface ManagedBedrockPack {
   active: boolean;
 }
 
-export type SnapshotReason = 'manual' | 'scheduled' | 'before-deploy' | 'before-restore';
+export type SnapshotReason = 'manual' | 'scheduled' | 'before-deploy' | 'before-restore' | 'before-stop';
 
 export interface WorldSnapshot {
   id: string;
@@ -188,6 +188,7 @@ export interface SnapshotSettings {
   intervalHours: number;
   retentionPerWorld: number;
   maxStorageBytes: number;
+  backupBeforeStop: boolean;
   nextRunAt: string | null;
   lastRunAt: string | null;
 }
@@ -264,7 +265,17 @@ export interface ManagedPlayer {
   pingMs: number | null;
   firstSeenAt: string;
   lastSeenAt: string;
+  sessionStartedAt?: string | null;
+  totalPlaytimeSeconds?: number;
 }
+
+export type PlayerQuickAction = 'gamemode' | 'heal' | 'clear-effects' | 'tp-player';
+
+export type PlayerActionPayload =
+  | { action: 'gamemode'; gamemode: GameMode }
+  | { action: 'heal' }
+  | { action: 'clear-effects' }
+  | { action: 'tp-player'; targetName: string };
 
 export type BanDurationPreset = '1h' | '24h' | '7d' | '30d' | 'permanent';
 
@@ -293,6 +304,26 @@ export interface WelcomeMessageSettings {
   enabled: boolean;
   message: string;
   delivery: WelcomeDeliveryMode;
+}
+
+export type BedrockGameruleKey =
+  | 'keepinventory'
+  | 'showcoordinates'
+  | 'pvp'
+  | 'mobgriefing'
+  | 'dodaylightcycle'
+  | 'doweathercycle'
+  | 'dofiretick'
+  | 'tntexplodes'
+  | 'domobspawning'
+  | 'naturalregeneration'
+  | 'doimmediaterespawn';
+
+export interface GamerulesSnapshot {
+  rules: Record<BedrockGameruleKey, boolean>;
+  overrides: Partial<Record<BedrockGameruleKey, boolean>>;
+  overriddenKeys: BedrockGameruleKey[];
+  updatedAt: string | null;
 }
 
 export interface DemoAccount {

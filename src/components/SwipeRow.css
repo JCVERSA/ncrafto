@@ -6,7 +6,7 @@
   --sr-text: #f5f5f5;
   --sr-drawer: #3f3f46;
   --sr-on-drawer: #ffffff;
-  --sr-action: #e5484d;
+  --sr-action: var(--nether-danger-solid, #c2414d);
   --sr-on-action: #ffffff;
   --sr-collapse: 200ms;
   --sr-ease-out: cubic-bezier(0.23, 1, 0.32, 1);

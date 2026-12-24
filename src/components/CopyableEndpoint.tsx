@@ -36,7 +36,7 @@ export function CopyableEndpoint({
 
   return (
     <div className={`inline-flex max-w-full flex-wrap items-center gap-2 min-w-0 ${className}`}>
-      {label && <span className="text-xs text-[#8D83A6] shrink-0">{label}</span>}
+      {label && <span className="text-xs text-[#A297BC] shrink-0">{label}</span>}
       <code className="font-mono text-xs font-medium text-[#69E5EA] truncate max-w-full">
         {value}
       </code>

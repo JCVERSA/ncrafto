@@ -8,7 +8,7 @@
 .uiv-demo-btn {
   --uiv-demo-bg: #ffb875;
   --uiv-demo-ink: #15111f;
-  --uiv-demo-badge-bg: #8b5cf6;
+  --uiv-demo-badge-bg: #7C3AED;
   --uiv-demo-badge-ink: #f3eefc;
   position: relative;
   display: inline-flex;
@@ -20,9 +20,9 @@
   min-height: 42px;
   margin-bottom: 2px;
   padding: 6px 12px 6px 8px;
-  border: 1px solid rgba(255, 213, 168, 0.55);
+  border: 1px solid rgba(255, 213, 168, 0.48);
   border-radius: 11px;
-  background: linear-gradient(135deg, #ffc485 0%, #f59e0b 100%);
+  background: var(--uiv-demo-bg);
   color: var(--uiv-demo-ink);
   font-family: var(--font-sans, 'Space Grotesk', sans-serif);
   font-size: 12.5px;
@@ -30,12 +30,12 @@
   cursor: pointer;
   touch-action: manipulation;
   box-shadow:
-    0 2px 0 #92400e,
-    0 8px 18px rgba(245, 158, 11, 0.2);
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    0 2px 0 #9e652b;
   transition:
-    transform 180ms cubic-bezier(0.2, 0, 0, 1),
-    box-shadow 180ms cubic-bezier(0.2, 0, 0, 1),
-    filter 180ms cubic-bezier(0.2, 0, 0, 1);
+    transform 150ms cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 150ms cubic-bezier(0.2, 0, 0, 1),
+    background-color 150ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 .uiv-demo-btn:disabled {
@@ -47,8 +47,8 @@
 .uiv-demo-btn:active:not(:disabled) {
   transform: translateY(1px);
   box-shadow:
-    0 1px 0 #92400e,
-    0 4px 10px rgba(245, 158, 11, 0.2);
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 1px 0 #9e652b;
 }
 
 .uiv-demo-btn__icon-wrap {
@@ -105,7 +105,7 @@
   height: 7px;
   border-radius: 999px;
   background-color: #69e5ea;
-  box-shadow: 0 0 0 2px #8b5cf6;
+  box-shadow: 0 0 0 2px #7C3AED;
   animation: uiv-demo-ping 2.2s ease-out infinite;
 }
 
@@ -122,15 +122,14 @@
 
 @media (hover: hover) and (pointer: fine) {
   .uiv-demo-btn:hover:not(:disabled) {
+    background: #ffc58e;
     box-shadow:
-      0 2px 0 #92400e,
-      0 12px 24px rgba(255, 184, 117, 0.32);
-    filter: brightness(1.05);
+      inset 0 1px 0 rgba(255, 255, 255, 0.5),
+      0 2px 0 #9e652b;
   }
 
   .uiv-demo-btn:hover:not(:disabled) .uiv-demo-btn__icon-wrap {
-    transform: rotate(-10deg) scale(1.05);
-    background-color: rgba(21, 17, 31, 0.24);
+    background-color: rgba(21, 17, 31, 0.22);
   }
 }
 

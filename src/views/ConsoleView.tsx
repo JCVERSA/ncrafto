@@ -112,7 +112,7 @@ export const ConsoleView = memo(function ConsoleView({ sim }: { sim: PanelSimula
               size="md"
             />
             <BdsVersionBadge version={sim.activeConfig.version} compact />
-            <span className="font-mono text-xs text-[#8D83A6] tabular-nums">
+            <span className="font-mono text-xs text-[#A297BC] tabular-nums">
               {sim.consoleLogs.length} buffered lines
             </span>
             {sim.consoleConnected === 'reconnecting' && (
@@ -204,7 +204,7 @@ export const ConsoleView = memo(function ConsoleView({ sim }: { sim: PanelSimula
           </div>
 
           <div className="relative w-full sm:w-64 shrink-0">
-            <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#8D83A6]" />
+            <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#A297BC]" />
             <input
               type="search"
               aria-label="Filter console output"
@@ -297,9 +297,9 @@ export const ConsoleView = memo(function ConsoleView({ sim }: { sim: PanelSimula
         </div>
 
         {/* Stepped Quick Commands Strip + Joined Command Prompt Bar */}
-        <div className="border-t border-white/[0.06] bg-[#120E1B] px-4 py-2 sm:px-5">
+        <div className="border-t border-white/[0.06] bg-[#08060E] px-4 py-2 sm:px-5">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-mono text-[11px] text-[#8D83A6] mr-1">
+            <span className="font-mono text-[11px] text-[#A297BC] mr-1">
               Quick commands:
             </span>
             {QUICK_COMMANDS.map((cmd) => (

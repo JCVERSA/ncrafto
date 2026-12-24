@@ -20,8 +20,8 @@ const PLACEHOLDER_TOKENS = [
 ] as const;
 
 const DELIVERY_OPTIONS: SegmentOption<WelcomeDeliveryMode>[] = [
-  { value: 'private', label: 'Private to joining player' },
-  { value: 'broadcast', label: 'Public chat (@a)' },
+  { value: 'private', label: 'Private (Player)' },
+  { value: 'broadcast', label: 'Public (@a)' },
 ];
 
 export const WelcomeMessageCard = memo(function WelcomeMessageCard({
@@ -129,7 +129,7 @@ export const WelcomeMessageCard = memo(function WelcomeMessageCard({
     <div
       className={
         embedded
-          ? 'mt-2 rounded-xl bg-[#120E1B] p-4 ring-1 ring-white/[0.06] grid gap-4'
+          ? 'mt-2 rounded-xl bg-[#08060E] p-4 ring-1 ring-white/[0.06] grid gap-4'
           : 'rounded-2xl bg-[#15111F] p-5 grid gap-4'
       }
     >
@@ -150,7 +150,7 @@ export const WelcomeMessageCard = memo(function WelcomeMessageCard({
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:items-center">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
         <div className="rounded-xl bg-[#1C1728]/70 px-3.5 py-2.5">
           <SpringCheck
             checked={enabled}
@@ -162,7 +162,7 @@ export const WelcomeMessageCard = memo(function WelcomeMessageCard({
           </SpringCheck>
         </div>
 
-        <div>
+        <div className="min-w-0 sm:min-w-[260px]">
           <span id={deliveryLabelId} className="block mb-1.5 text-xs font-semibold text-[#B8AED0]">
             Chat Delivery
           </span>
@@ -170,6 +170,7 @@ export const WelcomeMessageCard = memo(function WelcomeMessageCard({
             labelledBy={deliveryLabelId}
             options={DELIVERY_OPTIONS}
             value={delivery}
+            size="md"
             disabled={!canEdit || saving}
             onChange={setDelivery}
           />
@@ -181,7 +182,7 @@ export const WelcomeMessageCard = memo(function WelcomeMessageCard({
           <label htmlFor={messageId} className="text-xs font-semibold text-[#B8AED0]">
             Welcome Message Text
           </label>
-          <span className="font-mono text-[11px] tabular-nums text-[#8D83A6]">
+          <span className="font-mono text-[11px] tabular-nums text-[#A297BC]">
             {message.length}/{MAX_WELCOME_CHARS}
           </span>
         </div>
@@ -198,7 +199,7 @@ export const WelcomeMessageCard = memo(function WelcomeMessageCard({
         />
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] text-[#8D83A6] mr-1">Insert variable:</span>
+          <span className="text-[11px] text-[#A297BC] mr-1">Insert variable:</span>
           {PLACEHOLDER_TOKENS.map((item) => (
             <button
               key={item.token}
@@ -215,7 +216,7 @@ export const WelcomeMessageCard = memo(function WelcomeMessageCard({
       </div>
 
       <div className="rounded-xl bg-[#0F0C18] px-3.5 py-2.5 ring-1 ring-white/[0.05] grid gap-1">
-        <div className="flex items-center justify-between gap-2 text-[11px] text-[#8D83A6]">
+        <div className="flex items-center justify-between gap-2 text-[11px] text-[#A297BC]">
           <span className="font-semibold uppercase tracking-wider">Bedrock Chat Preview</span>
           <span className="font-mono">
             {delivery === 'private' ? `tellraw "${samplePlayer}"` : 'tellraw @a'}
@@ -227,7 +228,7 @@ export const WelcomeMessageCard = memo(function WelcomeMessageCard({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[11px] text-[#8D83A6]">
+        <span className="text-[11px] text-[#A297BC]">
           {enabled && !trimmed
             ? 'Enter a message before saving with Welcome Message enabled.'
             : hasChanges

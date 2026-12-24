@@ -74,7 +74,7 @@ export const OverviewView = memo(function OverviewView({
   const memThresholdRatio = clampPercentage(sim.monitoringSettings.highMemoryGiB, maxMemoryGiB);
 
   return (
-    <div className="grid gap-8">
+    <div className="grid gap-6">
       {/* 1. Signature Server Identity Deck */}
       <ServerIdentityDeck sim={sim} />
 
@@ -178,45 +178,45 @@ export const OverviewView = memo(function OverviewView({
 
             <dl className="mt-1 divide-y divide-white/[0.04] text-xs">
               <div className="flex items-baseline justify-between gap-3 py-2.5">
-                <dt className="text-[#8D83A6]">Active World</dt>
+                <dt className="text-[#A297BC]">Active World</dt>
                 <dd className="font-semibold text-[#F3EEFC] truncate">
                   {sim.activeWorld?.name ?? sim.activeConfig.levelName}
                 </dd>
               </div>
               <div className="flex items-baseline justify-between gap-3 py-2.5">
-                <dt className="text-[#8D83A6]">Folder Path</dt>
+                <dt className="text-[#A297BC]">Folder Path</dt>
                 <dd className="font-mono text-[#B8AED0] truncate">worlds/{sim.activeConfig.levelName}</dd>
               </div>
               <div className="flex items-baseline justify-between gap-3 py-2.5">
-                <dt className="text-[#8D83A6]">Mode &amp; Difficulty</dt>
+                <dt className="text-[#A297BC]">Mode &amp; Difficulty</dt>
                 <dd className="font-mono capitalize text-[#F3EEFC]">
                   {sim.activeConfig.gamemode} · {sim.activeConfig.difficulty}
                 </dd>
               </div>
               <div className="flex items-baseline justify-between gap-3 py-2.5">
-                <dt className="text-[#8D83A6]">View / Sim Distance</dt>
+                <dt className="text-[#A297BC]">View / Sim Distance</dt>
                 <dd className="font-mono tabular-nums text-[#F3EEFC]">
                   {sim.activeConfig.viewDistance} / {sim.activeConfig.advanced.simulationDistance} chunks
                 </dd>
               </div>
               <div className="flex items-baseline justify-between gap-3 py-2.5">
-                <dt className="text-[#8D83A6]">World Seed</dt>
+                <dt className="text-[#A297BC]">World Seed</dt>
                 <dd className="font-mono text-[#F3EEFC] truncate">
                   {sim.capabilities.isViewer ? 'Redacted (viewer)' : sim.activeConfig.seed || 'Random'}
                 </dd>
               </div>
               <div className="flex items-baseline justify-between gap-3 py-2.5">
-                <dt className="text-[#8D83A6]">Allow Cheats</dt>
+                <dt className="text-[#A297BC]">Allow Cheats</dt>
                 <dd className="font-mono text-[#F3EEFC]">{sim.activeConfig.allowCheats ? 'Enabled' : 'Disabled'}</dd>
               </div>
               <div className="flex items-baseline justify-between gap-3 py-2.5">
-                <dt className="text-[#8D83A6]">Operator XUIDs</dt>
+                <dt className="text-[#A297BC]">Operator XUIDs</dt>
                 <dd className="font-mono tabular-nums text-[#F3EEFC]">
                   {sim.capabilities.isViewer ? 'Redacted (viewer)' : `${sim.activeConfig.adminXuids.length} configured`}
                 </dd>
               </div>
               <div className="flex items-baseline justify-between gap-3 py-2.5">
-                <dt className="text-[#8D83A6]">UDP Ports (v4 / v6)</dt>
+                <dt className="text-[#A297BC]">UDP Ports (v4 / v6)</dt>
                 <dd className="font-mono tabular-nums text-[#69E5EA]">19132 / 19133</dd>
               </div>
             </dl>
@@ -225,7 +225,7 @@ export const OverviewView = memo(function OverviewView({
           <button
             type="button"
             onClick={() => sim.setActiveTab('deploy')}
-            className="group flex w-full items-center justify-between gap-2 border-t border-white/[0.055] bg-[#1C1728]/85 px-5 py-3.5 text-xs font-semibold text-[#F3EEFC] hover:bg-[#241A35] transition-colors"
+            className="group flex w-full items-center justify-between gap-2 border-t border-white/[0.07] bg-[#1C1728]/88 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] px-5 py-3 text-xs font-semibold text-[#F3EEFC] hover:bg-[#241A35] transition-colors"
           >
             <span>Edit Configuration in Deploy</span>
             <HugeiconsIcon
@@ -280,7 +280,7 @@ export const OverviewView = memo(function OverviewView({
                         bodyClassName="!px-4 !py-3 text-xs"
                         header={
                           <div className="flex items-start gap-3 min-w-0">
-                            <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#120E1B] ring-1 ring-white/[0.05]">
+                            <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#08060E] ring-1 ring-white/[0.05]">
                               {activityIcon(event.category)}
                             </span>
                             <div className="min-w-0 flex-1">
@@ -291,14 +291,14 @@ export const OverviewView = memo(function OverviewView({
                         }
                         headerMeta={
                           <div className="text-right">
-                            <span className="block font-mono text-[11px] tabular-nums text-[#8D83A6]">
+                            <span className="block font-mono text-[11px] tabular-nums text-[#A297BC]">
                               {formatTimestamp(event.timestamp)}
                             </span>
                             <span className="font-mono text-[11px] text-[#A78BFA]">{event.actor}</span>
                           </div>
                         }
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8D83A6]">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#A297BC]">
                           <span className="font-mono capitalize text-[#69E5EA]">{event.category}</span>
                           <span>Role: {event.role}</span>
                         </div>
@@ -306,7 +306,7 @@ export const OverviewView = memo(function OverviewView({
                           <dl className="mt-2 grid grid-cols-2 gap-2 border-t border-white/[0.05] pt-2">
                             {detailEntries.map(([key, val]) => (
                               <div key={key}>
-                                <dt className="font-mono text-[10px] text-[#8D83A6]">{key}</dt>
+                                <dt className="font-mono text-[10px] text-[#A297BC]">{key}</dt>
                                 <dd className="font-mono text-[11px] text-[#F3EEFC] truncate">{String(val)}</dd>
                               </div>
                             ))}
@@ -334,6 +334,7 @@ export const OverviewView = memo(function OverviewView({
                 icon: Rocket01Icon,
                 title: 'Deploy',
                 meta: `BDS ${sim.activeConfig.version} · ${sim.activeConfig.gamemode}`,
+                shortcut: 'Alt+2',
                 accent: 'text-[#FFB875]',
               },
               {
@@ -341,6 +342,7 @@ export const OverviewView = memo(function OverviewView({
                 icon: Globe02Icon,
                 title: 'Worlds',
                 meta: `${sim.worlds.length} worlds · ${sim.packs.filter((p) => p.active).length} active packs`,
+                shortcut: 'Alt+3',
                 accent: 'text-[#9BE6B0]',
               },
               {
@@ -348,6 +350,7 @@ export const OverviewView = memo(function OverviewView({
                 icon: Stethoscope02Icon,
                 title: 'Diagnostics',
                 meta: `${sim.diagnostics.filter((d) => d.status !== 'ok').length} attention check(s)`,
+                shortcut: 'Alt+4',
                 accent: 'text-[#69E5EA]',
               },
               {
@@ -355,6 +358,7 @@ export const OverviewView = memo(function OverviewView({
                 icon: Settings02Icon,
                 title: 'Operations',
                 meta: `${sim.snapshots.length} snapshots · ${sim.monitoringAlerts.length} alerts`,
+                shortcut: 'Alt+5',
                 accent: 'text-[#A78BFA]',
               },
               {
@@ -362,6 +366,7 @@ export const OverviewView = memo(function OverviewView({
                 icon: CommandLineIcon,
                 title: 'Console',
                 meta: `${sim.consoleLogs.length} lines in terminal buffer`,
+                shortcut: 'Alt+6',
                 accent: 'text-[#69E5EA]',
               },
             ].map((item) => (
@@ -370,19 +375,22 @@ export const OverviewView = memo(function OverviewView({
                 type="button"
                 {...getInteractiveButtonProps(reducedMotion, false, isTouch)}
                 onClick={() => sim.setActiveTab(item.tab)}
-                className="group flex w-full items-center gap-3.5 rounded-xl px-2.5 py-2.5 text-left transition-[background-color,box-shadow] duration-150 hover:bg-[#1C1728]/90 hover:shadow-[inset_0_1px_0_rgba(243,238,252,0.07)]"
+                className="group flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors duration-150 hover:bg-[#1C1728]/86 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
               >
-                <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#15111F] ring-1 ring-white/[0.07] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-transform duration-150 group-hover:scale-[1.04] ${item.accent}`}>
+                <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#15111F]/90 ring-1 ring-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] ${item.accent}`}>
                   <HugeiconsIcon icon={item.icon} size={17} />
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-semibold text-[#F3EEFC]">{item.title}</div>
-                  <div className="truncate font-mono text-[11px] text-[#8D83A6]">{item.meta}</div>
+                  <div className="truncate font-mono text-[11px] text-[#A297BC]">{item.meta}</div>
                 </div>
+                <kbd className="hidden sm:inline-flex shrink-0 items-center rounded-md border border-white/[0.08] bg-[#15111F]/80 px-1.5 py-0.5 font-mono text-[10px] text-[#A297BC]">
+                  {item.shortcut}
+                </kbd>
                 <HugeiconsIcon
                   icon={ArrowRight01Icon}
                   size={15}
-                  className="shrink-0 text-[#8D83A6] group-hover:text-[#F3EEFC] group-hover:translate-x-0.5 transition-[color,transform] duration-150"
+                  className="shrink-0 text-[#A297BC] group-hover:text-[#F3EEFC] group-hover:translate-x-0.5 transition-[color,transform] duration-150"
                 />
               </motion.button>
             ))}

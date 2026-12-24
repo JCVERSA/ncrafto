@@ -284,6 +284,8 @@ export interface ManagedPlayer {
   isOperator?: boolean;
   firstSeenAt: string;
   lastSeenAt: string;
+  sessionStartedAt?: string | null;
+  totalPlaytimeSeconds?: number;
 }
 
 export type BedrockPackKind = 'resource' | 'behavior';
@@ -308,7 +310,7 @@ export interface WorldBedrockPacksSnapshot {
   packs: ManagedBedrockPack[];
 }
 
-export type SnapshotReason = 'manual' | 'scheduled' | 'before-deploy' | 'before-restore';
+export type SnapshotReason = 'manual' | 'scheduled' | 'before-deploy' | 'before-restore' | 'before-stop';
 
 export interface WorldSnapshot {
   id: string;
@@ -324,6 +326,7 @@ export interface SnapshotSettings {
   intervalHours: number;
   retentionPerWorld: number;
   maxStorageBytes: number;
+  backupBeforeStop: boolean;
   nextRunAt: string | null;
   lastRunAt: string | null;
   lastError: string | null;
@@ -412,4 +415,26 @@ export interface WelcomeMessageSettings {
   message: string;
   delivery: WelcomeDeliveryMode;
 }
+
+export type BedrockGameruleKey =
+  | 'keepinventory'
+  | 'showcoordinates'
+  | 'pvp'
+  | 'mobgriefing'
+  | 'dodaylightcycle'
+  | 'doweathercycle'
+  | 'dofiretick'
+  | 'tntexplodes'
+  | 'domobspawning'
+  | 'naturalregeneration'
+  | 'doimmediaterespawn';
+
+export interface GamerulesSnapshot {
+  rules: Record<BedrockGameruleKey, boolean>;
+  overrides: Partial<Record<BedrockGameruleKey, boolean>>;
+  overriddenKeys: BedrockGameruleKey[];
+  updatedAt: string | null;
+}
+
+export type PlayerQuickAction = 'gamemode' | 'heal' | 'clear-effects' | 'tp-player';
 

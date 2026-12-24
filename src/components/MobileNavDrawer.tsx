@@ -96,7 +96,7 @@ export function MobileNavDrawerContent({
               <div className="truncate text-[14px] font-bold tracking-tight text-[#F3EEFC]" translate="no">
                 Nebula Craft
               </div>
-              <div className="truncate text-[11px] leading-tight text-[#8D83A6]">
+              <div className="truncate text-[11px] leading-tight text-[#A297BC]">
                 Bedrock Control Deck
               </div>
             </div>
@@ -107,7 +107,7 @@ export function MobileNavDrawerContent({
             onClick={onClose}
             data-drawer-close="true"
             aria-label="Close navigation menu"
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#1C1728]/70 text-[#8D83A6] ring-1 ring-white/[0.06] hover:bg-[#1C1728] hover:text-[#F3EEFC] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A78BFA]/70"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#1C1728]/70 text-[#A297BC] ring-1 ring-white/[0.06] hover:bg-[#1C1728] hover:text-[#F3EEFC] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A78BFA]/70"
           >
             <X size={17} aria-hidden="true" />
           </button>
@@ -121,12 +121,12 @@ export function MobileNavDrawerContent({
             {RESOLVED_NAV_GROUPS.map((group, groupIdx) => (
               <Fragment key={group.id}>
                 <div
-                  className={`flex items-center justify-between px-3 py-1.5 bg-[#15111F]/70 text-[11px] font-medium text-[#8D83A6] ${
+                  className={`flex items-center justify-between px-3 py-1.5 bg-[#15111F]/70 text-[11px] font-medium text-[#A297BC] ${
                     groupIdx > 0 ? 'border-t border-white/[0.055]' : ''
                   } border-b border-white/[0.055]`}
                 >
                   <span>{group.label}</span>
-                  <span className="font-mono text-[10px] text-[#8D83A6]/80">
+                  <span className="font-mono text-[10px] text-[#A297BC]/80">
                     {group.items.length} views
                   </span>
                 </div>
@@ -147,7 +147,7 @@ export function MobileNavDrawerContent({
                       >
                         <span
                           className={`grid h-6 w-6 shrink-0 place-items-center rounded-md transition-colors duration-150 ${
-                            active ? 'text-[#A78BFA]' : 'text-[#8D83A6] group-hover:text-[#F3EEFC]'
+                            active ? 'text-[#A78BFA]' : 'text-[#A297BC] group-hover:text-[#F3EEFC]'
                           }`}
                         >
                           <HugeiconsIcon icon={tab.icon} size={18} strokeWidth={1.9} />
@@ -181,7 +181,7 @@ export function MobileNavDrawerContent({
                   <div className="truncate text-[13px] font-semibold leading-tight text-[#F3EEFC]">
                     {activeWorldName}
                   </div>
-                  <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[11px] leading-none text-[#8D83A6]">
+                  <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[11px] leading-none text-[#A297BC]">
                     <NebulaStatus
                       label={statusInfo.shortLabel}
                       tone={statusInfo.tone}
@@ -189,7 +189,7 @@ export function MobileNavDrawerContent({
                       surface="inline"
                     />
                     <span aria-hidden="true">·</span>
-                    <span className="truncate font-mono text-[11px] tabular-nums text-[#8D83A6]">
+                    <span className="truncate font-mono text-[11px] tabular-nums text-[#A297BC]">
                       BDS {bdsVersion}
                     </span>
                   </div>
@@ -208,7 +208,7 @@ export function MobileNavDrawerContent({
                   <ChevronDown
                     size={14}
                     aria-hidden="true"
-                    className={`text-[#8D83A6] transition-transform duration-150 ${
+                    className={`text-[#A297BC] transition-transform duration-150 ${
                       switcherOpen ? 'rotate-180' : ''
                     }`}
                   />
@@ -226,7 +226,7 @@ export function MobileNavDrawerContent({
               >
                 <div className="nc-grid-collapse__inner">
                   <div className="border-t border-white/[0.06] bg-[#0B0912]/70 px-2.5 py-2 space-y-1">
-                    <div className="flex items-center justify-between px-1 pb-1 text-[11px] font-medium text-[#8D83A6]">
+                    <div className="flex items-center justify-between px-1 pb-1 text-[11px] font-medium text-[#A297BC]">
                       <span>Quick Instance Switcher</span>
                       {!canOperate && <span className="text-[10.5px]">Read-only</span>}
                     </div>
@@ -252,7 +252,7 @@ export function MobileNavDrawerContent({
                             <WorldThumbnail world={world} size="xs" />
                             <div className="min-w-0">
                               <div className="truncate text-xs font-semibold">{world.name}</div>
-                              <div className="font-mono text-[10.5px] text-[#8D83A6] tabular-nums">
+                              <div className="font-mono text-[10.5px] text-[#A297BC] tabular-nums">
                                 {world.version ? `BDS ${world.version}` : 'No build assigned'}
                               </div>
                             </div>
@@ -263,7 +263,7 @@ export function MobileNavDrawerContent({
                               Active
                             </span>
                           ) : (
-                            <span className="shrink-0 text-[11px] font-medium text-[#8D83A6] whitespace-nowrap">
+                            <span className="shrink-0 text-[11px] font-medium text-[#A297BC] whitespace-nowrap">
                               {world.version ? 'Load' : 'Assign'}
                             </span>
                           )}
@@ -318,7 +318,7 @@ export function MobileNavDrawerContent({
                   </button>
                 </div>
               ) : (
-                <div className="flex min-h-[40px] items-center justify-between gap-2 rounded-xl bg-[#15111F] px-3 text-xs text-[#8D83A6]">
+                <div className="flex min-h-[40px] items-center justify-between gap-2 rounded-xl bg-[#15111F] px-3 text-xs text-[#A297BC]">
                   <span>Read-only viewer role</span>
                   <span className="font-mono text-[10.5px] text-[#A78BFA]">Controls locked</span>
                 </div>
@@ -339,7 +339,7 @@ export function MobileNavDrawerContent({
             }}
             className="flex min-h-[44px] items-center justify-center gap-2 px-3 text-xs font-medium text-[#B8AED0] hover:bg-[#241A35] hover:text-[#F3EEFC] transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#A78BFA]/70"
           >
-            <SlidersHorizontal size={14} className="shrink-0 text-[#8D83A6]" />
+            <SlidersHorizontal size={14} className="shrink-0 text-[#A297BC]" />
             <span>Settings</span>
           </button>
           <button
@@ -350,7 +350,7 @@ export function MobileNavDrawerContent({
             }}
             className="flex min-h-[44px] items-center justify-center gap-2 px-3 text-xs font-medium text-[#B8AED0] hover:bg-[#241A35] hover:text-[#F3EEFC] transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#A78BFA]/70"
           >
-            <HugeiconsIcon icon={InformationCircleIcon} size={15} className="shrink-0 text-[#8D83A6]" />
+            <HugeiconsIcon icon={InformationCircleIcon} size={15} className="shrink-0 text-[#A297BC]" />
             <span>About</span>
           </button>
         </div>
@@ -463,7 +463,7 @@ export function MobileNavDrawer({
             aria-hidden="true"
             {...getModalBackdropPreset(reducedMotion)}
             onClick={onClose}
-            className="fixed inset-0 bg-[#0B0912]/80 backdrop-blur-sm"
+            className="fixed inset-0 bg-[#0B0912]/88"
           />
           <motion.aside
             ref={drawerRef}

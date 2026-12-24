@@ -20,7 +20,7 @@ export default function FuseButton({
   icon,
   color = '#f5f5f5',
   background = '#27272a',
-  fuseColor = '#f5a524',
+  fuseColor = '#FFB875',
   size = 'md',
   radius = 22,
   undoWindow = 4000,

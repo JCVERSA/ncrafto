@@ -55,6 +55,18 @@ export function formatDuration(totalSeconds: number | null): string {
   return days > 0 ? `${days}d ${clock}` : clock;
 }
 
+export function formatCompactPlaytime(totalSeconds: number | null | undefined): string {
+  if (typeof totalSeconds !== 'number' || !Number.isFinite(totalSeconds) || totalSeconds < 0) return '0m';
+  const secs = Math.floor(totalSeconds);
+  if (secs < 60) return `${secs}s`;
+  const days = Math.floor(secs / 86_400);
+  const hours = Math.floor((secs % 86_400) / 3_600);
+  const minutes = Math.floor((secs % 3_600) / 60);
+  if (days > 0) return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
+  if (hours > 0) return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
+  return `${minutes}m`;
+}
+
 export function formatTimestamp(iso: string | null): string {
   if (!iso) return '—';
   const date = new Date(iso);

@@ -19,7 +19,7 @@ interface ConnectedExpandableProps {
   onToggle?: (nextExpanded: boolean) => void;
   /**
    * 'canvas' = sits on #0B0912 main canvas (header #1C1728 when open, #15111F collapsed -> joined body #15111F)
-   * 'nested' = sits inside a #15111F or #1C1728 surface (header #1C1728 / #241A35 -> joined body #120E1B)
+   * 'nested' = sits inside a #15111F or #1C1728 surface (header #1C1728 / #241A35 -> joined body #08060E)
    */
   tone?: ConnectedExpandableTone;
   /** Allow dropdown popovers inside body to escape overflow when open */

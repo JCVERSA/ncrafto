@@ -54,7 +54,7 @@ const watchWindow = live => {
 export default function SwipeRow({
   children,
   actions = DEFAULT_ACTIONS,
-  actionColor = '#e5484d',
+  actionColor = '#C2414D',
   drawerColor = '#3f3f46',
   rowColor = '#27272a',
   textColor = '#f5f5f5',

@@ -51,7 +51,7 @@ export function PlayerRosterWidget({
             const palette = getPlayerAvatarPalette(player.name);
             const active = serverRunning && player.online;
             return (
-              <div key={player.id} className="ring-2 ring-[#120E1B] rounded-[12px]">
+              <div key={player.id} className="ring-2 ring-[#08060E] rounded-[12px]">
                 <BedrockAvatar
                   name={player.name}
                   avatarKey={player.id}
@@ -60,10 +60,10 @@ export function PlayerRosterWidget({
                   sizeClass={`h-9 w-9 ${active ? '' : 'opacity-60'}`}
                   pixelSize={48}
                   roundedClass="rounded-[12px]"
-                  fallbackClassName={`bg-gradient-to-br ${palette.bg} font-mono text-[11px] font-bold`}
+                  fallbackClassName={`${palette.bg} font-mono text-[11px] font-bold`}
                   badge={
                     player.isOperator && active ? (
-                      <span className="absolute -bottom-0.5 -right-0.5 grid h-3.5 w-3.5 place-items-center rounded bg-[#2C2140] text-[#A78BFA] ring-1 ring-[#120E1B]">
+                      <span className="absolute -bottom-0.5 -right-0.5 grid h-3.5 w-3.5 place-items-center rounded bg-[#2C2140] text-[#A78BFA] ring-1 ring-[#08060E]">
                         <Shield size={8} />
                       </span>
                     ) : null
@@ -73,7 +73,7 @@ export function PlayerRosterWidget({
             );
           })}
           {overflowCount > 0 && (
-            <span className="grid h-9 w-9 place-items-center rounded-[12px] bg-[#1C1728] font-mono text-[11px] font-semibold text-[#B8AED0] ring-2 ring-[#120E1B] tabular-nums">
+            <span className="grid h-9 w-9 place-items-center rounded-[12px] bg-[#1C1728] font-mono text-[11px] font-semibold text-[#B8AED0] ring-2 ring-[#08060E] tabular-nums">
               +{overflowCount}
             </span>
           )}
@@ -82,24 +82,24 @@ export function PlayerRosterWidget({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <h2 className="text-sm font-semibold text-[#F3EEFC]">Live Player Roster</h2>
-            <span aria-hidden="true" className="text-xs text-[#8D83A6]">·</span>
+            <span aria-hidden="true" className="text-xs text-[#A297BC]">·</span>
             <span
               className={`font-mono text-xs tabular-nums ${
-                effectiveOnlineCount > 0 ? 'text-[#9BE6B0]' : 'text-[#8D83A6]'
+                effectiveOnlineCount > 0 ? 'text-[#9BE6B0]' : 'text-[#A297BC]'
               }`}
             >
               {effectiveOnlineCount}/{maxPlayers} online
             </span>
             {avgPing !== null && (
               <>
-                <span aria-hidden="true" className="text-xs text-[#8D83A6]">·</span>
+                <span aria-hidden="true" className="text-xs text-[#A297BC]">·</span>
                 <span className="font-mono text-xs text-[#B8AED0] tabular-nums">
                   {avgPing} ms avg
                 </span>
               </>
             )}
           </div>
-          <p className="mt-0.5 truncate text-xs text-[#8D83A6]">
+          <p className="mt-0.5 truncate text-xs text-[#A297BC]">
             {onlinePlayers.length > 0
               ? onlinePlayers.map((p) => p.name).join(', ')
               : effectiveOnlineCount > 0
@@ -119,7 +119,7 @@ export function PlayerRosterWidget({
       >
         <Users size={14} className="text-[#A78BFA]" aria-hidden="true" />
         <span>Open Roster</span>
-        <ArrowRight size={13} className="text-[#8D83A6]" aria-hidden="true" />
+        <ArrowRight size={13} className="text-[#A297BC]" aria-hidden="true" />
       </motion.button>
     </section>
   );

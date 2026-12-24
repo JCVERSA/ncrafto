@@ -8,6 +8,7 @@ import type {
   DeployConfiguration,
   DiagnosticCheckItem,
   BedrockPackDependency,
+  GamerulesSnapshot,
   ManagedBedrockPack,
   ManagedPlayer,
   ManagedWorld,
@@ -146,6 +147,7 @@ interface NcraftStatusResponse {
     message?: string;
     delivery?: WelcomeDeliveryMode;
   };
+  gamerules?: GamerulesSnapshot;
 }
 
 interface NcraftWorldsResponse {
@@ -174,6 +176,8 @@ interface NcraftPlayersResponse {
     isOperator?: boolean;
     firstSeenAt?: string;
     lastSeenAt?: string;
+    sessionStartedAt?: string | null;
+    totalPlaytimeSeconds?: number;
   }>;
   admins?: string[];
 }
@@ -237,6 +241,7 @@ export interface HydratedNcraftState {
   restartSettings?: Partial<ScheduledRestartSettings>;
   monitoringSettings?: Partial<MonitoringSettings>;
   welcomeMessage?: Partial<WelcomeMessageSettings>;
+  gamerules?: GamerulesSnapshot;
 }
 
 function mapTunnelStatus(raw?: string): TunnelStatus {
@@ -320,6 +325,10 @@ export function mapNcraftPlayers(
     pingMs: null,
     firstSeenAt: p.firstSeenAt ?? nowIso,
     lastSeenAt: p.lastSeenAt ?? nowIso,
+    sessionStartedAt: typeof p.sessionStartedAt === 'string' ? p.sessionStartedAt : null,
+    totalPlaytimeSeconds: typeof p.totalPlaytimeSeconds === 'number' && Number.isFinite(p.totalPlaytimeSeconds)
+      ? Math.max(0, Math.floor(p.totalPlaytimeSeconds))
+      : 0,
   }));
 }
 
@@ -473,7 +482,7 @@ export async function fetchNcraftDashboardState(role: PanelRole): Promise<Hydrat
         id: snap.id,
         worldId: snap.worldId,
         worldName: snap.worldName || snap.worldFolder || 'World',
-        reason: (snap.reason === 'scheduled' || snap.reason === 'before-deploy' || snap.reason === 'before-restore'
+        reason: (snap.reason === 'scheduled' || snap.reason === 'before-deploy' || snap.reason === 'before-restore' || snap.reason === 'before-stop'
           ? snap.reason
           : 'manual') as SnapshotReason,
         createdAt: snap.createdAt,
@@ -588,6 +597,10 @@ export async function fetchNcraftDashboardState(role: PanelRole): Promise<Hydrat
           ? { delivery: s.welcomeMessage.delivery }
           : {}),
       };
+    }
+
+    if (s.gamerules && typeof s.gamerules.rules === 'object') {
+      out.gamerules = s.gamerules;
     }
   }
 

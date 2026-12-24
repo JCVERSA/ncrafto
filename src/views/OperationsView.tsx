@@ -36,6 +36,7 @@ import { BedrockAvatar } from '../components/BedrockAvatar.tsx';
 import { ConnectedExpandable } from '../components/ConnectedExpandable.tsx';
 import { CopyableEndpoint } from '../components/CopyableEndpoint.tsx';
 import { useDialogs } from '../components/DialogProvider.tsx';
+import { GamerulesCard } from '../components/GamerulesCard.tsx';
 import { NebulaEmptyState } from '../components/NebulaEmptyState.tsx';
 import { PageHeader } from '../components/PageHeader.tsx';
 import { RubberSegment } from '../components/RubberSegment.tsx';
@@ -54,6 +55,7 @@ const OPS_SECTIONS = [
   { id: 'ops-snapshots', label: 'Snapshots' },
   { id: 'ops-network', label: 'Network' },
   { id: 'ops-restart', label: 'Restart Policy' },
+  { id: 'ops-gamerules', label: 'Gamerules' },
   { id: 'ops-welcome', label: 'Welcome Message' },
   { id: 'ops-players', label: 'Players & Admins' },
   { id: 'ops-moderation', label: 'Allowlist & Bans' },
@@ -341,7 +343,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
       <nav
         ref={navRef}
         aria-label="Operations sections"
-        className="nc-no-scrollbar relative md:sticky md:top-[60px] z-20 flex items-center gap-1 overflow-x-auto rounded-xl bg-[#15111F]/92 px-2.5 py-2 backdrop-blur-md shadow-lg shadow-black/25 ring-1 ring-white/[0.05]"
+        className="nc-no-scrollbar relative md:sticky md:top-[60px] z-20 flex items-center gap-1 overflow-x-auto rounded-xl bg-[#15111F]/96 px-2.5 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_10px_22px_-10px_rgba(4,2,10,0.55)] ring-1 ring-white/[0.09]"
       >
         <span
           aria-hidden="true"
@@ -375,7 +377,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
                   : 'text-[#B8AED0] hover:text-[#F3EEFC]'
               }`}
             >
-              <span className={`mr-1.5 font-mono text-[11px] transition-colors duration-150 ${isCurrent ? 'text-[#A78BFA]' : 'text-[#8D83A6]'}`}>
+              <span className={`mr-1.5 font-mono text-[11px] transition-colors duration-150 ${isCurrent ? 'text-[#A78BFA]' : 'text-[#A297BC]'}`}>
                 {idx + 1}.
               </span>
               {sec.label}
@@ -397,7 +399,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
                 size="md"
               />
               <BdsVersionBadge version={sim.activeConfig.version} compact />
-              <span className="font-mono text-xs text-[#8D83A6] capitalize">
+              <span className="font-mono text-xs text-[#A297BC] capitalize">
                 Role: {sim.role}
               </span>
             </>
@@ -454,7 +456,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
           <div className="flex items-center justify-between gap-4 rounded-xl bg-[#15111F] px-4 py-3">
             <div className="min-w-0">
               <div className="text-xs font-semibold text-[#F3EEFC]">Nether Ambient Backdrop</div>
-              <p className="mt-0.5 text-[11px] text-[#8D83A6]">
+              <p className="mt-0.5 text-[11px] text-[#A297BC]">
                 {sim.preferences.ambientGlow
                   ? 'Netherrack rune field active behind canvas'
                   : 'Overworld calm backdrop active (glyphs hidden)'}
@@ -473,7 +475,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
           <div className="flex items-center justify-between gap-4 rounded-xl bg-[#15111F] px-4 py-3">
             <div className="min-w-0">
               <div className="text-xs font-semibold text-[#F3EEFC]">Compact Layout Rhythm</div>
-              <p className="mt-0.5 text-[11px] text-[#8D83A6]">
+              <p className="mt-0.5 text-[11px] text-[#A297BC]">
                 {sim.preferences.compactDensity
                   ? 'Tighter section gaps and condensed table rows active'
                   : 'Standard breathing room across workspace panels'}
@@ -501,7 +503,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
             </h2>
             <p className="mt-0.5 nc-meta">Configure CPU, RAM, and disk alert thresholds and monitor live host capacity</p>
           </div>
-          <span className="font-mono text-xs text-[#8D83A6] tabular-nums">
+          <span className="font-mono text-xs text-[#A297BC] tabular-nums">
             Disk free: {sim.diskFreeGiB.toFixed(1)} GiB
           </span>
         </div>
@@ -567,7 +569,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
               <span>Host Free Disk</span>
               <div className="nether-input flex items-center justify-between font-mono tabular-nums text-[#9BE6B0]">
                 <span>{sim.diskFreeGiB.toFixed(1)} GiB</span>
-                <span className="text-[11px] text-[#8D83A6]">Live</span>
+                <span className="text-[11px] text-[#A297BC]">Live</span>
               </div>
             </div>
           </div>
@@ -654,7 +656,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
             </div>
           </div>
 
-          <div className="md:col-span-7 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end">
+          <div className="md:col-span-7 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 sm:items-end">
             <SpringCheck
               checked={sim.snapshotSettings.enabled}
               disabled={!sim.capabilities.canAdmin}
@@ -662,6 +664,14 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
               className="flex items-center gap-2.5 text-xs font-semibold text-[#F3EEFC] cursor-pointer pb-2"
             >
               Scheduled backups
+            </SpringCheck>
+            <SpringCheck
+              checked={sim.snapshotSettings.backupBeforeStop}
+              disabled={!sim.capabilities.canAdmin}
+              onChange={(checked) => sim.updateSnapshotSettings({ backupBeforeStop: checked })}
+              className="flex items-center gap-2.5 text-xs font-semibold text-[#F3EEFC] cursor-pointer pb-2"
+            >
+              Backup before stop
             </SpringCheck>
             <label className="nether-field" htmlFor="snap-interval">
               <span>Interval (hours)</span>
@@ -732,7 +742,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
                     >
                       <td>
                         <div className="font-mono text-xs font-semibold text-[#F3EEFC]">{snap.id}</div>
-                        <div className="font-mono text-[11px] text-[#8D83A6]">SHA {snap.checksumShort}</div>
+                        <div className="font-mono text-[11px] text-[#A297BC]">SHA {snap.checksumShort}</div>
                       </td>
                       <td className="font-medium text-[#F3EEFC]">{snap.worldName}</td>
                       <td className="font-mono text-xs tabular-nums">{formatTimestamp(snap.createdAt)}</td>
@@ -827,7 +837,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
               onChange={(provider) => sim.switchTunnelProvider(provider)}
             />
             {sim.backendConnected && (
-              <p className="text-[11px] leading-relaxed text-[#8D83A6] break-words">
+              <p className="text-[11px] leading-relaxed text-[#A297BC] break-words">
                 Default provider is <code className="font-mono text-[#B8AED0]">portwarp</code> (<code className="font-mono text-[#B8AED0]">TUNNEL_PROVIDER</code> in <code className="font-mono text-[#B8AED0]">.env</code>). Change it with <code className="font-mono text-[#69E5EA]">node scripts/env-manager.mjs</code> and restart.
               </p>
             )}
@@ -835,7 +845,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
 
           <dl className="divide-y divide-white/[0.04] text-xs">
             <div className="flex items-center justify-between gap-3 py-2">
-              <dt className="text-[#8D83A6] shrink-0">Public Endpoint</dt>
+              <dt className="text-[#A297BC] shrink-0">Public Endpoint</dt>
               <dd className="min-w-0">
                 {sim.tunnel.address ? (
                   <CopyableEndpoint
@@ -844,18 +854,18 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
                     onCopy={(value) => sim.copyText(value, 'Relay endpoint')}
                   />
                 ) : (
-                  <span className="font-mono text-[#8D83A6]">Pending setup</span>
+                  <span className="font-mono text-[#A297BC]">Pending setup</span>
                 )}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-3 py-2">
-              <dt className="text-[#8D83A6]">Local Port Mapping</dt>
+              <dt className="text-[#A297BC]">Local Port Mapping</dt>
               <dd className="font-mono tabular-nums text-[#F3EEFC]">
                 UDP {sim.tunnel.localPort} &rarr; {sim.tunnel.publicPort ?? '—'}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-3 py-2">
-              <dt className="text-[#8D83A6]">Last Probe Result</dt>
+              <dt className="text-[#A297BC]">Last Probe Result</dt>
               <dd className="font-mono tabular-nums text-[#9BE6B0]">
                 {sim.lastProbe?.latencyMs ? `${sim.lastProbe.latencyMs} ms` : sim.lastProbe?.status ?? 'Not run'}
               </dd>
@@ -895,7 +905,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
             <div className="min-w-0 overflow-hidden rounded-xl bg-[#241A35] p-3.5 ring-1 ring-[#A78BFA]/25 grid grid-cols-1 gap-2.5">
               <div className="text-xs font-semibold text-[#F3EEFC]">Finish Portwarp Link in Browser</div>
               {sim.capabilities.isViewer ? (
-                <p className="text-[11px] text-[#8D83A6]">Approval link and temporary code are hidden from viewer accounts.</p>
+                <p className="text-[11px] text-[#A297BC]">Approval link and temporary code are hidden from viewer accounts.</p>
               ) : (
                 <>
                   {sim.tunnel.deviceCode && (
@@ -1080,7 +1090,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
               inert={!sim.restartSettings.enabled ? true : undefined}
               data-expanded={sim.restartSettings.enabled ? 'true' : 'false'}
               data-reduced={reducedMotion ? 'true' : 'false'}
-              className={`nc-grid-collapse bg-[#120E1B]${sim.restartSettings.enabled ? ' border-t border-white/[0.045]' : ' pointer-events-none'}`}
+              className={`nc-grid-collapse bg-[#08060E]${sim.restartSettings.enabled ? ' border-t border-white/[0.045]' : ' pointer-events-none'}`}
             >
               <div className="nc-grid-collapse__inner">
                 <div className="grid grid-cols-1 gap-3 p-3.5 sm:grid-cols-3">
@@ -1147,14 +1157,19 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
             </SpringCheck>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-[#8D83A6]">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-[#A297BC]">
             <span>Crash recovery attempts: <span className="font-mono text-[#F3EEFC] tabular-nums">{sim.recoveryState.attempts}</span></span>
             <span>{sim.recoveryState.lastError ? `Last error: ${sim.recoveryState.lastError}` : 'Supervisor nominal'}</span>
           </div>
         </section>
       </div>
 
-      {/* 5b. Editable Join Welcome Message */}
+      {/* 5b. Live Bedrock Gamerules */}
+      <section id="ops-gamerules" className="scroll-mt-[120px]">
+        <GamerulesCard sim={sim} idPrefix="ops-gamerules" />
+      </section>
+
+      {/* 5c. Editable Join Welcome Message */}
       <section id="ops-welcome" className="scroll-mt-[120px]">
         <WelcomeMessageCard sim={sim} idPrefix="ops-welcome" />
       </section>
@@ -1171,7 +1186,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
               Manage Bedrock operators and Owner-only panel accounts
             </p>
           </div>
-          <span className="font-mono text-xs text-[#8D83A6] tabular-nums">
+          <span className="font-mono text-xs text-[#A297BC] tabular-nums">
             {sim.onlinePlayersCount}/{sim.players.length} online
           </span>
         </div>
@@ -1191,7 +1206,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
               <tbody>
                 {sim.players.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="py-6 text-center text-xs text-[#8D83A6]">
+                    <td colSpan={4} className="py-6 text-center text-xs text-[#A297BC]">
                       No players recorded yet. Connected Bedrock players will appear here automatically.
                     </td>
                   </tr>
@@ -1207,7 +1222,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
                           pixelSize={48}
                           roundedClass="rounded-lg"
                         />
-                        <span className={player.online ? 'text-[#9BE6B0]' : 'text-[#8D83A6]'}>
+                        <span className={player.online ? 'text-[#9BE6B0]' : 'text-[#A297BC]'}>
                           <StatusBeacon
                             tone={player.online ? 'moss' : 'neutral'}
                             pulse={player.online}
@@ -1223,7 +1238,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
                         )}
                       </div>
                     </td>
-                    <td className="font-mono text-xs text-[#8D83A6]">
+                    <td className="font-mono text-xs text-[#A297BC]">
                       {sim.capabilities.isViewer ? 'Redacted · viewer' : player.xuid}
                     </td>
                     <td className="font-mono text-xs tabular-nums text-[#69E5EA]">
@@ -1317,7 +1332,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
 
             <ul className="grid gap-1">
               {sim.demoAccounts.length === 0 ? (
-                <li className="rounded-lg bg-[#15111F]/60 px-3 py-3 text-[11px] text-[#8D83A6]">
+                <li className="rounded-lg bg-[#15111F]/60 px-3 py-3 text-[11px] text-[#A297BC]">
                   {sim.backendConnected
                     ? 'No named accounts yet. Add an admin, operator, or viewer above.'
                     : 'No accounts configured.'}
@@ -1498,7 +1513,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
                         <span className="font-mono text-xs font-medium capitalize text-[#A78BFA]">
                           {event.category}
                         </span>
-                        <span className="text-xs text-[#8D83A6]" aria-hidden="true">·</span>
+                        <span className="text-xs text-[#A297BC]" aria-hidden="true">·</span>
                         <span className="text-sm font-semibold text-[#F3EEFC]">{event.action}</span>
                       </div>
                       <p className="mt-0.5 truncate text-xs text-[#B8AED0]">{event.summary}</p>
@@ -1506,7 +1521,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
                   }
                   headerMeta={
                     <div className="text-right">
-                      <div className="font-mono text-[11px] tabular-nums text-[#8D83A6]">
+                      <div className="font-mono text-[11px] tabular-nums text-[#A297BC]">
                         {formatTimestamp(event.timestamp)}
                       </div>
                       <div className="font-mono text-[11px] text-[#69E5EA]">
@@ -1517,12 +1532,12 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
                 >
                   <div className="text-xs">
                     {detailEntries.length === 0 ? (
-                      <span className="text-[#8D83A6]">No extra structured attributes recorded for this event.</span>
+                      <span className="text-[#A297BC]">No extra structured attributes recorded for this event.</span>
                     ) : (
                       <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-3">
                         {detailEntries.map(([key, val]) => (
                           <div key={key}>
-                            <dt className="font-mono text-[11px] text-[#8D83A6]">{key}</dt>
+                            <dt className="font-mono text-[11px] text-[#A297BC]">{key}</dt>
                             <dd className="mt-0.5 font-mono text-[#F3EEFC]">{String(val)}</dd>
                           </div>
                         ))}

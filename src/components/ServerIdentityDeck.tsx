@@ -90,7 +90,7 @@ export function ServerIdentityDeck({ sim }: { sim: PanelSimulation }) {
 
           <BdsVersionBadge version={sim.activeConfig.version} showProtocol />
 
-          <span className="hidden sm:inline text-xs text-[#8D83A6]" aria-hidden="true">·</span>
+          <span className="hidden sm:inline text-xs text-[#A297BC]" aria-hidden="true">·</span>
           <span className="hidden sm:inline text-xs text-[#B8AED0]">
             {postureGreeting}
           </span>
@@ -135,7 +135,7 @@ export function ServerIdentityDeck({ sim }: { sim: PanelSimulation }) {
                             {sim.activeWorld?.name ?? sim.activeConfig.levelName}
                           </strong>
                         </span>
-                        <span aria-hidden="true" className="text-[#8D83A6]">·</span>
+                        <span aria-hidden="true" className="text-[#A297BC]">·</span>
                         <span className="font-mono tabular-nums">
                           Uptime{' '}
                           <LiveUptime
@@ -145,7 +145,7 @@ export function ServerIdentityDeck({ sim }: { sim: PanelSimulation }) {
                             running={sim.serverStatus === 'running'}
                           />
                         </span>
-                        <span aria-hidden="true" className="text-[#8D83A6]">·</span>
+                        <span aria-hidden="true" className="text-[#A297BC]">·</span>
                         <span className="font-mono tabular-nums">
                           {sim.serverStatus === 'running' ? onlinePlayers : 0}/{sim.activeConfig.maxPlayers} players
                         </span>
@@ -166,7 +166,7 @@ export function ServerIdentityDeck({ sim }: { sim: PanelSimulation }) {
               </div>
 
               {/* Right: Coherent Lifecycle Control Cluster */}
-              <div className="nc-identity-deck__actions flex flex-wrap items-center gap-2.5 lg:justify-end shrink-0">
+              <div className="nc-identity-deck__actions">
                 {sim.serverStatus === 'running' ? (
                   <>
                     <motion.button
@@ -180,7 +180,7 @@ export function ServerIdentityDeck({ sim }: { sim: PanelSimulation }) {
                       onClick={sim.restartServer}
                       className="nether-btn nether-btn--quiet"
                     >
-                      <HugeiconsIcon icon={RefreshIcon} size={15} />
+                      <HugeiconsIcon icon={RefreshIcon} size={15} className="shrink-0" aria-hidden="true" />
                       Restart
                     </motion.button>
                     <motion.button
@@ -194,7 +194,7 @@ export function ServerIdentityDeck({ sim }: { sim: PanelSimulation }) {
                       onClick={sim.stopServer}
                       className="nether-btn nether-btn--danger"
                     >
-                      <HugeiconsIcon icon={StopIcon} size={15} />
+                      <HugeiconsIcon icon={StopIcon} size={15} className="shrink-0" aria-hidden="true" />
                       Stop Server
                     </motion.button>
                   </>
@@ -210,7 +210,7 @@ export function ServerIdentityDeck({ sim }: { sim: PanelSimulation }) {
                     onClick={() => sim.startServer()}
                     className="nether-btn nether-btn--moss"
                   >
-                    <HugeiconsIcon icon={PlayIcon} size={15} />
+                    <HugeiconsIcon icon={PlayIcon} size={15} className="shrink-0" aria-hidden="true" />
                     {sim.serverStatus === 'starting' ? 'Starting…' : 'Start Server'}
                   </motion.button>
                 )}
@@ -218,9 +218,11 @@ export function ServerIdentityDeck({ sim }: { sim: PanelSimulation }) {
                   type="button"
                   {...getInteractiveButtonProps(reducedMotion, false, isTouch)}
                   onClick={() => sim.setActiveTab('console')}
-                  className="nether-btn nether-btn--primary"
+                  className={`nether-btn nether-btn--primary ${
+                    sim.serverStatus === 'running' ? 'nc-identity-deck__action-wide-mobile' : ''
+                  }`}
                 >
-                  <HugeiconsIcon icon={CommandLineIcon} size={15} />
+                  <HugeiconsIcon icon={CommandLineIcon} size={15} className="shrink-0" aria-hidden="true" />
                   Open Console
                 </motion.button>
               </div>
@@ -241,13 +243,13 @@ export function ServerIdentityDeck({ sim }: { sim: PanelSimulation }) {
                 : 'Disabled'}
             </span>
           </span>
-          <span className="hidden md:inline text-[#8D83A6]" aria-hidden="true">·</span>
-          <span className="hidden md:inline font-mono text-[11px] text-[#8D83A6]">
+          <span className="hidden md:inline text-[#A297BC]" aria-hidden="true">·</span>
+          <span className="hidden md:inline font-mono text-[11px] text-[#A297BC]">
             worlds/{sim.activeConfig.levelName}
           </span>
         </div>
 
-        <span className="text-[#8D83A6]">
+        <span className="text-[#A297BC]">
           {!sim.capabilities.canOperate
             ? 'Viewer mode · read-only exploration'
             : 'Live self-hosted runtime · changes apply live'}

@@ -156,7 +156,7 @@ export const DiagnosticsView = memo(function DiagnosticsView({ sim }: { sim: Pan
             <>
               <NebulaStatus label={overallInfo.label} tone={overallInfo.tone} size="md" />
               <BdsVersionBadge version={sim.activeConfig.version} showProtocol />
-              <span className="font-mono text-xs text-[#8D83A6] tabular-nums">
+              <span className="font-mono text-xs text-[#A297BC] tabular-nums">
                 {sim.diagnostics.length} checks · last sweep {lastCheckedAt ? formatTimestamp(lastCheckedAt) : '—'}
               </span>
             </>
@@ -281,22 +281,22 @@ export const DiagnosticsView = memo(function DiagnosticsView({ sim }: { sim: Pan
 
           <dl className="divide-y divide-white/[0.04] text-xs">
             <div className="flex items-center justify-between gap-3 py-2">
-              <dt className="text-[#8D83A6]">BDS Target Binary</dt>
+              <dt className="text-[#A297BC]">BDS Target Binary</dt>
               <dd className="flex items-center gap-2 font-mono text-[#F3EEFC]">
                 <span>bedrock_server</span>
                 <BdsVersionBadge version={sim.activeConfig.version} compact />
               </dd>
             </div>
             <div className="flex items-baseline justify-between gap-3 py-2">
-              <dt className="text-[#8D83A6]">Runtime Libraries</dt>
+              <dt className="text-[#A297BC]">Runtime Libraries</dt>
               <dd className="font-mono text-[#9BE6B0]">glibc 2.39 · libcurl4 · OpenSSL 1.1</dd>
             </div>
             <div className="flex items-baseline justify-between gap-3 py-2">
-              <dt className="text-[#8D83A6]">World Directory</dt>
+              <dt className="text-[#A297BC]">World Directory</dt>
               <dd className="font-mono text-[#B8AED0] truncate">worlds/{sim.activeConfig.levelName}</dd>
             </div>
             <div className="flex items-baseline justify-between gap-3 py-2">
-              <dt className="text-[#8D83A6]">Process Uptime</dt>
+              <dt className="text-[#A297BC]">Process Uptime</dt>
               <dd className="font-mono tabular-nums text-[#F3EEFC]">
                 <LiveUptime
                   uptimeSeconds={sim.uptimeSeconds}
@@ -338,7 +338,7 @@ export const DiagnosticsView = memo(function DiagnosticsView({ sim }: { sim: Pan
           />
 
           <div className="flex items-center justify-between pt-1 text-xs">
-            <span className="text-[#8D83A6]">
+            <span className="text-[#A297BC]">
               {sim.pipelineBusy ? 'Deployment pipeline currently executing…' : 'Pipeline idle and ready for next build'}
             </span>
             <button
@@ -370,11 +370,11 @@ export const DiagnosticsView = memo(function DiagnosticsView({ sim }: { sim: Pan
 
           <dl className="divide-y divide-white/[0.04] text-xs">
             <div className="flex items-baseline justify-between gap-3 py-2">
-              <dt className="text-[#8D83A6]">Relay Provider</dt>
+              <dt className="text-[#A297BC]">Relay Provider</dt>
               <dd className="font-mono font-semibold text-[#F3EEFC]">{sim.tunnel.provider}</dd>
             </div>
             <div className="flex items-center justify-between gap-3 py-2">
-              <dt className="text-[#8D83A6] shrink-0">Public Endpoint</dt>
+              <dt className="text-[#A297BC] shrink-0">Public Endpoint</dt>
               <dd className="min-w-0">
                 {sim.tunnel.address ? (
                   <CopyableEndpoint
@@ -383,18 +383,18 @@ export const DiagnosticsView = memo(function DiagnosticsView({ sim }: { sim: Pan
                     onCopy={(value) => sim.copyText(value, 'Relay endpoint')}
                   />
                 ) : (
-                  <span className="font-mono text-[#8D83A6]">Local only</span>
+                  <span className="font-mono text-[#A297BC]">Local only</span>
                 )}
               </dd>
             </div>
             <div className="flex items-baseline justify-between gap-3 py-2">
-              <dt className="text-[#8D83A6]">Port Mapping</dt>
+              <dt className="text-[#A297BC]">Port Mapping</dt>
               <dd className="font-mono tabular-nums text-[#F3EEFC]">
                 UDP {sim.tunnel.localPort} &rarr; {sim.tunnel.publicPort ?? '—'}
               </dd>
             </div>
             <div className="flex items-baseline justify-between gap-3 py-2">
-              <dt className="text-[#8D83A6]">Latest UDP Probe</dt>
+              <dt className="text-[#A297BC]">Latest UDP Probe</dt>
               <dd className="font-mono tabular-nums text-[#9BE6B0]">
                 {sim.lastProbe?.latencyMs ? `${sim.lastProbe.latencyMs} ms` : sim.lastProbe?.status ?? 'Not run'}
               </dd>
@@ -574,7 +574,7 @@ export const DiagnosticsView = memo(function DiagnosticsView({ sim }: { sim: Pan
                 <div
                   key={check.id}
                   className={`rounded-xl overflow-hidden transition-colors duration-150 ${
-                    isExpanded ? 'bg-[#120E1B]' : ''
+                    isExpanded ? 'bg-[#08060E]' : ''
                   }`}
                 >
                   <div
@@ -599,11 +599,11 @@ export const DiagnosticsView = memo(function DiagnosticsView({ sim }: { sim: Pan
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                           <span className="text-sm font-semibold text-[#F3EEFC]">{check.label}</span>
-                          <span className="text-xs text-[#8D83A6]" aria-hidden="true">·</span>
-                          <span className="font-mono text-xs capitalize text-[#8D83A6]">{check.category}</span>
+                          <span className="text-xs text-[#A297BC]" aria-hidden="true">·</span>
+                          <span className="font-mono text-xs capitalize text-[#A297BC]">{check.category}</span>
                           {check.metric && (
                             <>
-                              <span className="text-xs text-[#8D83A6]" aria-hidden="true">·</span>
+                              <span className="text-xs text-[#A297BC]" aria-hidden="true">·</span>
                               <span className="font-mono text-xs tabular-nums text-[#69E5EA]">{check.metric}</span>
                             </>
                           )}
@@ -648,22 +648,22 @@ export const DiagnosticsView = memo(function DiagnosticsView({ sim }: { sim: Pan
                     inert={!isExpanded ? true : undefined}
                     data-expanded={isExpanded ? 'true' : 'false'}
                     data-reduced={reducedMotion ? 'true' : 'false'}
-                    className={`nc-grid-collapse bg-[#120E1B]${isExpanded ? ' border-t border-white/[0.045]' : ' pointer-events-none'}`}
+                    className={`nc-grid-collapse bg-[#08060E]${isExpanded ? ' border-t border-white/[0.045]' : ' pointer-events-none'}`}
                   >
                     <div className="nc-grid-collapse__inner">
                       <dl className="grid grid-cols-1 gap-x-6 gap-y-2.5 px-4 py-3.5 text-xs sm:grid-cols-3">
                         <div>
-                          <dt className="font-mono text-[11px] text-[#8D83A6]">Probe Identifier</dt>
+                          <dt className="font-mono text-[11px] text-[#A297BC]">Probe Identifier</dt>
                           <dd className="mt-0.5 font-mono text-[#F3EEFC]">{check.id}</dd>
                         </div>
                         <div>
-                          <dt className="font-mono text-[11px] text-[#8D83A6]">Last Check</dt>
+                          <dt className="font-mono text-[11px] text-[#A297BC]">Last Check</dt>
                           <dd className="mt-0.5 font-mono tabular-nums text-[#B8AED0]">
                             {formatTimestamp(check.checkedAt)}
                           </dd>
                         </div>
                         <div>
-                          <dt className="font-mono text-[11px] text-[#8D83A6]">Remediation Posture</dt>
+                          <dt className="font-mono text-[11px] text-[#A297BC]">Remediation Posture</dt>
                           <dd className="mt-0.5 text-[#F3EEFC]">
                             {check.status === 'ok'
                               ? 'Nominal — no operator intervention needed.'
@@ -732,7 +732,7 @@ export const DiagnosticsView = memo(function DiagnosticsView({ sim }: { sim: Pan
                       </td>
                       <td>
                         <div className="font-mono text-xs font-semibold text-[#F3EEFC]">{report.id}</div>
-                        <div className="text-xs text-[#8D83A6] truncate max-w-xs">{report.summary}</div>
+                        <div className="text-xs text-[#A297BC] truncate max-w-xs">{report.summary}</div>
                       </td>
                       <td>
                         <NebulaStatus
@@ -800,10 +800,10 @@ export const DiagnosticsView = memo(function DiagnosticsView({ sim }: { sim: Pan
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="font-mono font-bold text-[#A78BFA]">{selectedReport.id}</span>
-                  <span className="text-[#8D83A6]" aria-hidden="true">·</span>
+                  <span className="text-[#A297BC]" aria-hidden="true">·</span>
                   <BdsVersionBadge version={selectedReport.bdsVersion} compact />
-                  <span className="text-[#8D83A6]" aria-hidden="true">·</span>
-                  <span className="font-mono tabular-nums text-[#8D83A6]">
+                  <span className="text-[#A297BC]" aria-hidden="true">·</span>
+                  <span className="font-mono tabular-nums text-[#A297BC]">
                     {selectedReport.passedCount} OK · {selectedReport.warningCount} Warn · {selectedReport.failedCount} Error · {selectedReport.durationMs} ms
                   </span>
                 </div>

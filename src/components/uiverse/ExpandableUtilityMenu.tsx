@@ -4,7 +4,7 @@
  * MIT License — Copyright (c) icochran10
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Bell,
   Check,
@@ -25,10 +25,54 @@ import './ExpandableUtilityMenu.css';
 
 type UtilityGroupId = 'notifications' | 'settings' | 'notes';
 
+const NOTES_STORAGE_KEY = 'ncraft:utility-notes:v1';
+
 interface LocalNote {
   id: string;
   text: string;
   time: string;
+}
+
+function loadStoredNotes(backendConnected: boolean): LocalNote[] {
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = window.localStorage.getItem(NOTES_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as unknown;
+        if (Array.isArray(parsed)) {
+          return parsed
+            .filter((item): item is LocalNote => (
+              Boolean(item)
+              && typeof item === 'object'
+              && typeof (item as LocalNote).id === 'string'
+              && typeof (item as LocalNote).text === 'string'
+              && typeof (item as LocalNote).time === 'string'
+            ))
+            .slice(0, 12);
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  return backendConnected
+    ? []
+    : [
+        {
+          id: 'note-1',
+          text: 'Verified BDS 1.21.130.4 preview settings before weekend session.',
+          time: 'Demo session',
+        },
+      ];
+}
+
+function saveStoredNotes(notes: LocalNote[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(notes.slice(0, 12)));
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
 export function ExpandableUtilityMenu({ sim }: { sim: PanelSimulation }) {
@@ -37,15 +81,14 @@ export function ExpandableUtilityMenu({ sim }: { sim: PanelSimulation }) {
   const [hovered, setHovered] = useState(false);
   const [openGroup, setOpenGroup] = useState<UtilityGroupId | null>('notifications');
   const [noteInput, setNoteInput] = useState('');
-  const [localNotes, setLocalNotes] = useState<LocalNote[]>([
-    {
-      id: 'note-1',
-      text: 'Verified BDS 1.21.130.4 preview settings before weekend session.',
-      time: 'Local session',
-    },
-  ]);
+  const [localNotes, setLocalNotes] = useState<LocalNote[]>(() => loadStoredNotes(sim.backendConnected));
+
+  useEffect(() => {
+    setLocalNotes(loadStoredNotes(sim.backendConnected));
+  }, [sim.backendConnected]);
 
   const isMenuExpanded = pinnedOpen || hovered;
+  const serverRunning = sim.serverStatus === 'running';
 
   const toggleGroup = (id: UtilityGroupId) => {
     setPinnedOpen(true);
@@ -60,20 +103,28 @@ export function ExpandableUtilityMenu({ sim }: { sim: PanelSimulation }) {
   const handleAddNote = () => {
     const clean = noteInput.trim();
     if (!clean) return;
-    setLocalNotes((prev) => [
+    const nextNotes = [
       {
         id: `note-${Date.now()}`,
         text: clean,
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       },
-      ...prev.slice(0, 4),
-    ]);
-    if (sim.capabilities.canOperate) {
+      ...localNotes.slice(0, 11),
+    ];
+    setLocalNotes(nextNotes);
+    saveStoredNotes(nextNotes);
+    if (sim.capabilities.canOperate && serverRunning) {
       sim.sendConsoleCommand(`say ${clean}`);
     } else {
-      sim.notify('info', 'Saved local note', 'Stored in browser session preview only.');
+      sim.notify('info', 'Note saved', serverRunning ? 'Saved locally (operator access required to broadcast).' : 'Saved locally (Bedrock is offline).');
     }
     setNoteInput('');
+  };
+
+  const handleDeleteNote = (id: string) => {
+    const nextNotes = localNotes.filter((note) => note.id !== id);
+    setLocalNotes(nextNotes);
+    saveStoredNotes(nextNotes);
   };
 
   return (
@@ -218,10 +269,10 @@ export function ExpandableUtilityMenu({ sim }: { sim: PanelSimulation }) {
                   </div>
 
                   {sim.notifications.length === 0 ? (
-                    <p className="text-xs text-[#8D83A6]">All notices cleared.</p>
+                    <p className="text-xs text-[#A297BC]">All notices cleared.</p>
                   ) : (
-                    <ul className="grid gap-1.5">
-                      {sim.notifications.slice(0, 3).map((item) => (
+                    <ul className="grid max-h-56 gap-1.5 overflow-y-auto pr-0.5">
+                      {sim.notifications.slice(0, 8).map((item) => (
                         <li
                           key={item.id}
                           className={`flex items-start justify-between gap-2 rounded-lg bg-[#15111F] px-3 py-2 text-xs ${
@@ -231,13 +282,19 @@ export function ExpandableUtilityMenu({ sim }: { sim: PanelSimulation }) {
                           <button
                             type="button"
                             onClick={() => {
+                              sim.markNotificationRead(item.id);
                               if (item.targetTab) sim.setActiveTab(item.targetTab);
                             }}
                             className="min-w-0 flex-1 text-left"
                           >
-                            <div className="font-semibold text-[#F3EEFC] truncate">{item.title}</div>
+                            <div className="flex items-center gap-1.5">
+                              {!item.read && (
+                                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#A78BFA]" aria-hidden="true" />
+                              )}
+                              <span className="font-semibold text-[#F3EEFC] truncate">{item.title}</span>
+                            </div>
                             <div className="mt-0.5 text-[11px] text-[#B8AED0] line-clamp-1">{item.detail}</div>
-                            <div className="mt-0.5 font-mono text-[10px] text-[#8D83A6] tabular-nums">
+                            <div className="mt-0.5 font-mono text-[10px] text-[#A297BC] tabular-nums">
                               {formatTimestamp(item.timestamp)}
                             </div>
                           </button>
@@ -245,7 +302,7 @@ export function ExpandableUtilityMenu({ sim }: { sim: PanelSimulation }) {
                             type="button"
                             aria-label={`Dismiss ${item.title}`}
                             onClick={() => sim.dismissNotification(item.id)}
-                            className="grid h-6 w-6 shrink-0 place-items-center rounded text-[#8D83A6] hover:bg-[#241A35] hover:text-[#F3EEFC]"
+                            className="grid h-6 w-6 shrink-0 place-items-center rounded text-[#A297BC] hover:bg-[#241A35] hover:text-[#F3EEFC]"
                           >
                             <X size={12} />
                           </button>
@@ -360,8 +417,12 @@ export function ExpandableUtilityMenu({ sim }: { sim: PanelSimulation }) {
               <div className="nc-grid-collapse__inner">
                 <div className="uiv-util-acc__body space-y-2.5">
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-[#F3EEFC]">Quick Operator Note (Frontend Preview)</span>
-                    <span className="font-mono text-[10px] text-[#8D83A6]">Browser state only</span>
+                    <span className="font-semibold text-[#F3EEFC]">Operator Notes</span>
+                    <span className="font-mono text-[10px] text-[#A297BC]">
+                      {sim.capabilities.canOperate && serverRunning
+                        ? 'Saves locally + broadcasts /say'
+                        : 'Saved in browser'}
+                    </span>
                   </div>
 
                   <form
@@ -375,7 +436,7 @@ export function ExpandableUtilityMenu({ sim }: { sim: PanelSimulation }) {
                       type="text"
                       aria-label="Operator note or /say broadcast"
                       placeholder={
-                        sim.capabilities.canOperate
+                        sim.capabilities.canOperate && serverRunning
                           ? 'Save note & send /say broadcast…'
                           : 'Save local operator note…'
                       }
@@ -393,17 +454,29 @@ export function ExpandableUtilityMenu({ sim }: { sim: PanelSimulation }) {
                     </button>
                   </form>
 
-                  <ul className="grid gap-1.5">
-                    {localNotes.map((note) => (
-                      <li
-                        key={note.id}
-                        className="flex items-baseline justify-between gap-2 rounded-lg bg-[#15111F] px-3 py-2 text-xs"
-                      >
-                        <span className="text-[#CEC6E2]">{note.text}</span>
-                        <span className="shrink-0 font-mono text-[10px] text-[#8D83A6]">{note.time}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  {localNotes.length === 0 ? (
+                    <p className="text-xs text-[#A297BC]">No operator notes yet.</p>
+                  ) : (
+                    <ul className="grid max-h-40 gap-1.5 overflow-y-auto pr-0.5">
+                      {localNotes.map((note) => (
+                        <li
+                          key={note.id}
+                          className="flex items-center justify-between gap-2 rounded-lg bg-[#15111F] px-3 py-2 text-xs"
+                        >
+                          <span className="min-w-0 flex-1 break-words text-[#CEC6E2]">{note.text}</span>
+                          <span className="shrink-0 font-mono text-[10px] text-[#A297BC]">{note.time}</span>
+                          <button
+                            type="button"
+                            aria-label={`Delete note ${note.text}`}
+                            onClick={() => handleDeleteNote(note.id)}
+                            className="grid h-5 w-5 shrink-0 place-items-center rounded text-[#A297BC] hover:bg-[#241A35] hover:text-[#F3EEFC]"
+                          >
+                            <X size={11} />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               </div>
             </div>

@@ -183,7 +183,7 @@ export function ConnectedTabs<T extends string>({
                   {tab.badge !== undefined && (
                     <span
                       className={`font-mono text-[11px] tabular-nums transition-colors duration-200 ${
-                        active ? 'text-[#A78BFA]' : 'text-[#8D83A6]'
+                        active ? 'text-[#A78BFA]' : 'text-[#A297BC]'
                       }`}
                     >
                       {tab.badge}

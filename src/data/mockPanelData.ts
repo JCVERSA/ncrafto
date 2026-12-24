@@ -2,11 +2,13 @@ import type {
   ActivityEvent,
   AllowlistEntry,
   BanEntry,
+  BedrockGameruleKey,
   ConsoleLog,
   DemoAccount,
   DeployConfiguration,
   DiagnosticCheckItem,
   DiagnosticReportSummary,
+  GamerulesSnapshot,
   ManagedBedrockPack,
   ManagedPlayer,
   ManagedWorld,
@@ -313,7 +315,7 @@ export function createInitialConsoleLogs(now = Date.now()): ConsoleLog[] {
   ];
 }
 
-export function createInitialPlayers(): ManagedPlayer[] {
+export function createInitialPlayers(now = Date.now()): ManagedPlayer[] {
   return [
     {
       id: 'pl-1',
@@ -323,7 +325,9 @@ export function createInitialPlayers(): ManagedPlayer[] {
       isOperator: true,
       pingMs: 24,
       firstSeenAt: '2026-01-16T15:00:00.000Z',
-      lastSeenAt: '2026-02-22T18:42:00.000Z',
+      lastSeenAt: new Date(now - 38 * 60_000).toISOString(),
+      sessionStartedAt: new Date(now - 38 * 60_000).toISOString(),
+      totalPlaytimeSeconds: 42_300,
     },
     {
       id: 'pl-2',
@@ -333,7 +337,9 @@ export function createInitialPlayers(): ManagedPlayer[] {
       isOperator: true,
       pingMs: 39,
       firstSeenAt: '2026-01-18T19:20:00.000Z',
-      lastSeenAt: '2026-02-22T18:41:00.000Z',
+      lastSeenAt: new Date(now - 24 * 60_000).toISOString(),
+      sessionStartedAt: new Date(now - 24 * 60_000).toISOString(),
+      totalPlaytimeSeconds: 31_800,
     },
     {
       id: 'pl-3',
@@ -343,7 +349,9 @@ export function createInitialPlayers(): ManagedPlayer[] {
       isOperator: false,
       pingMs: 52,
       firstSeenAt: '2026-01-24T12:10:00.000Z',
-      lastSeenAt: '2026-02-22T18:36:00.000Z',
+      lastSeenAt: new Date(now - 14 * 60_000).toISOString(),
+      sessionStartedAt: new Date(now - 14 * 60_000).toISOString(),
+      totalPlaytimeSeconds: 15_900,
     },
     {
       id: 'pl-4',
@@ -353,7 +361,9 @@ export function createInitialPlayers(): ManagedPlayer[] {
       isOperator: false,
       pingMs: 41,
       firstSeenAt: '2026-02-02T20:00:00.000Z',
-      lastSeenAt: '2026-02-22T18:39:00.000Z',
+      lastSeenAt: new Date(now - 9 * 60_000).toISOString(),
+      sessionStartedAt: new Date(now - 9 * 60_000).toISOString(),
+      totalPlaytimeSeconds: 8_420,
     },
     {
       id: 'pl-5',
@@ -364,6 +374,8 @@ export function createInitialPlayers(): ManagedPlayer[] {
       pingMs: null,
       firstSeenAt: '2026-01-20T09:15:00.000Z',
       lastSeenAt: '2026-02-21T22:18:00.000Z',
+      sessionStartedAt: null,
+      totalPlaytimeSeconds: 19_680,
     },
   ];
 }
@@ -641,6 +653,7 @@ export const DEFAULT_SNAPSHOT_SETTINGS: SnapshotSettings = {
   intervalHours: 24,
   retentionPerWorld: 3,
   maxStorageBytes: 10 * GIB,
+  backupBeforeStop: false,
   lastRunAt: '2026-02-22T16:00:00.000Z',
   nextRunAt: '2026-02-23T16:00:00.000Z',
 };
@@ -650,4 +663,112 @@ export const DEFAULT_WELCOME_MESSAGE: WelcomeMessageSettings = {
   message: 'Welcome to {server}, {player}! ({online}/{maxPlayers} players online)',
   delivery: 'private',
 };
+
+export const DEFAULT_GAMERULES_SNAPSHOT: GamerulesSnapshot = {
+  rules: {
+    keepinventory: false,
+    showcoordinates: false,
+    pvp: true,
+    mobgriefing: true,
+    dodaylightcycle: true,
+    doweathercycle: true,
+    dofiretick: true,
+    tntexplodes: true,
+    domobspawning: true,
+    naturalregeneration: true,
+    doimmediaterespawn: false,
+  },
+  overrides: {},
+  overriddenKeys: [],
+  updatedAt: null,
+};
+
+export interface BedrockGameruleCatalogItem {
+  key: BedrockGameruleKey;
+  label: string;
+  description: string;
+  category: 'player' | 'world' | 'combat';
+  defaultValue: boolean;
+}
+
+export const BEDROCK_GAMERULE_CATALOG: readonly BedrockGameruleCatalogItem[] = [
+  {
+    key: 'keepinventory',
+    label: 'Keep Inventory',
+    description: 'Players retain items and XP when they die.',
+    category: 'player',
+    defaultValue: false,
+  },
+  {
+    key: 'showcoordinates',
+    label: 'Show Coordinates',
+    description: 'Display XYZ coordinates on all players’ HUD.',
+    category: 'player',
+    defaultValue: false,
+  },
+  {
+    key: 'pvp',
+    label: 'Player vs Player (PvP)',
+    description: 'Allow players to damage each other in survival.',
+    category: 'combat',
+    defaultValue: true,
+  },
+  {
+    key: 'mobgriefing',
+    label: 'Mob Griefing',
+    description: 'Allow creepers, endermen, and mobs to alter blocks.',
+    category: 'combat',
+    defaultValue: true,
+  },
+  {
+    key: 'tntexplodes',
+    label: 'TNT Explosions',
+    description: 'Allow ignited TNT blocks to detonate and break terrain.',
+    category: 'combat',
+    defaultValue: true,
+  },
+  {
+    key: 'dofiretick',
+    label: 'Fire Spread',
+    description: 'Allow fire to spread and burn flammable blocks.',
+    category: 'world',
+    defaultValue: true,
+  },
+  {
+    key: 'dodaylightcycle',
+    label: 'Daylight Cycle',
+    description: 'Advance sun and moon through day/night phases.',
+    category: 'world',
+    defaultValue: true,
+  },
+  {
+    key: 'doweathercycle',
+    label: 'Weather Cycle',
+    description: 'Cycle naturally between clear skies, rain, and storms.',
+    category: 'world',
+    defaultValue: true,
+  },
+  {
+    key: 'domobspawning',
+    label: 'Mob Spawning',
+    description: 'Allow natural hostile and passive mob spawning.',
+    category: 'world',
+    defaultValue: true,
+  },
+  {
+    key: 'naturalregeneration',
+    label: 'Natural Regeneration',
+    description: 'Regenerate health automatically when hunger is full.',
+    category: 'player',
+    defaultValue: true,
+  },
+  {
+    key: 'doimmediaterespawn',
+    label: 'Immediate Respawn',
+    description: 'Respawn players immediately without the death screen.',
+    category: 'player',
+    defaultValue: false,
+  },
+] as const;
+
 

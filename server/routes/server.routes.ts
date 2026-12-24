@@ -25,8 +25,7 @@ import { VersionCatalog } from '../versionCatalog.ts';
 import { getMaxArchiveBytes } from '../bedrock/limits.ts';
 import { normalizeWorldName, WorldManager, WorldManagerError } from '../bedrock/worldManager.ts';
 import { BedrockPackManager, BedrockPackManagerError, MAX_PACK_ARCHIVE_BYTES } from '../bedrock/packManager.ts';
-import type { BedrockSnapshotManager } from '../bedrock/snapshots.ts';
-import { SnapshotManagerError } from '../bedrock/snapshots.ts';
+import { SnapshotManagerError, tryCreateBeforeStopSnapshot, type BedrockSnapshotManager } from '../bedrock/snapshots.ts';
 import type { BedrockRecoveryManager } from '../bedrock/recovery.ts';
 import type { PlayerRoster } from '../bedrock/playerRoster.ts';
 import {
@@ -34,6 +33,11 @@ import {
   WelcomeMessageError,
   type WelcomeMessageManager,
 } from '../bedrock/welcomeMessage.ts';
+import {
+  createDefaultGamerulesSnapshot,
+  GamerulesError,
+  type BedrockGamerulesManager,
+} from '../bedrock/gamerules.ts';
 import type { BedrockNetworkMonitor } from '../networkProbe.ts';
 import type { MonitoringService, MonitoringSnapshot } from '../monitoring.ts';
 import type { AuditLog } from '../audit.ts';
@@ -259,6 +263,7 @@ export interface ServerRouteDependencies {
   localtonetRunner: LocaltonetRunner;
   moderation: ModerationStore;
   welcomeMessage?: WelcomeMessageManager;
+  gamerules?: BedrockGamerulesManager;
   mcApi?: McApiClient;
   getRuntimeMode: () => Promise<'real'>;
   /** Optional shared HMAC key so REST and WebSocket player IDs match. */
@@ -392,6 +397,7 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
           bans: [],
         },
         welcomeMessage: dependencies.welcomeMessage?.getSnapshot() ?? { ...DEFAULT_WELCOME_MESSAGE_SETTINGS },
+        gamerules: dependencies.gamerules?.getSnapshot() ?? createDefaultGamerulesSnapshot(),
         excludedSubsystems: {
           tunnels: false,
           chatbot: true,
@@ -1078,6 +1084,7 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
             intervalHours: snapshots.settings.intervalHours,
             retentionPerWorld: snapshots.settings.retentionPerWorld,
             maxStorageBytes: snapshots.settings.maxStorageBytes,
+            backupBeforeStop: snapshots.settings.backupBeforeStop,
             nextRunAt: diagnosticTimestamp(snapshots.settings.nextRunAt),
             lastRunAt: diagnosticTimestamp(snapshots.settings.lastRunAt),
             lastError: snapshots.settings.lastError ? '[DETAILS OMITTED]' : null,
@@ -1577,6 +1584,126 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
     response.json({ ok: true, playerName });
   });
 
+  router.post('/players/action', requireOperator, requireSameOrigin, async (request, response) => {
+    const principal = currentPrincipal(request, response, 'operator');
+    if (!principal) return;
+    const playerName = typeof request.body?.name === 'string' ? request.body.name.trim() : '';
+    const action = typeof request.body?.action === 'string' ? request.body.action.trim() : '';
+    if (!/^[A-Za-z0-9_ ]{2,20}$/.test(playerName)) {
+      response.status(400).json({ error: 'Invalid player gamertag.' });
+      return;
+    }
+    if (!dependencies.bedrockConsole.isRunning || !dependencies.bedrockConsole.isReady) {
+      response.status(409).json({ error: 'Server is not running.' });
+      return;
+    }
+
+    let detail = '';
+    if (action === 'gamemode') {
+      const gamemode = typeof request.body?.gamemode === 'string' ? request.body.gamemode.trim().toLowerCase() : '';
+      if (!['survival', 'creative', 'adventure'].includes(gamemode)) {
+        response.status(400).json({ error: 'Invalid gamemode. Choose survival, creative, or adventure.' });
+        return;
+      }
+      if (!dependencies.bedrockConsole.sendCommand(`gamemode ${gamemode} "${playerName}"`)) {
+        response.status(409).json({ error: 'Unable to send gamemode command to Bedrock stdin.' });
+        return;
+      }
+      detail = `Set gamemode of ${playerName} to ${gamemode}.`;
+    } else if (action === 'heal') {
+      const healed = dependencies.bedrockConsole.sendCommand(`effect "${playerName}" instant_health 1 10 true`);
+      const fed = dependencies.bedrockConsole.sendCommand(`effect "${playerName}" saturation 1 10 true`);
+      if (!healed || !fed) {
+        response.status(409).json({ error: 'Unable to send heal effects to Bedrock stdin.' });
+        return;
+      }
+      detail = `Healed and fed ${playerName}.`;
+    } else if (action === 'clear-effects') {
+      if (!dependencies.bedrockConsole.sendCommand(`effect "${playerName}" clear`)) {
+        response.status(409).json({ error: 'Unable to clear effects via Bedrock stdin.' });
+        return;
+      }
+      detail = `Cleared active effects on ${playerName}.`;
+    } else if (action === 'tp-player') {
+      const targetName = typeof request.body?.targetName === 'string' ? request.body.targetName.trim() : '';
+      if (!/^[A-Za-z0-9_ ]{2,20}$/.test(targetName) || targetName.toLowerCase() === playerName.toLowerCase()) {
+        response.status(400).json({ error: 'Choose another online player to teleport to.' });
+        return;
+      }
+      if (!dependencies.bedrockConsole.sendCommand(`tp "${playerName}" "${targetName}"`)) {
+        response.status(409).json({ error: 'Unable to teleport player via Bedrock stdin.' });
+        return;
+      }
+      detail = `Teleported ${playerName} to ${targetName}.`;
+    } else {
+      response.status(400).json({ error: 'Unsupported player quick action.' });
+      return;
+    }
+
+    await audit(request, 'player-quick-action', detail);
+    response.json({ ok: true, action, playerName });
+  });
+
+  router.get('/gamerules', (_request, response) => {
+    response.setHeader('Cache-Control', 'no-store');
+    response.json({
+      gamerules: dependencies.gamerules?.getSnapshot() ?? createDefaultGamerulesSnapshot(),
+    });
+  });
+
+  router.put('/gamerules', requireOperator, requireSameOrigin, async (request, response) => {
+    if (!dependencies.gamerules) {
+      response.status(503).json({ error: 'Gamerules service is unavailable.' });
+      return;
+    }
+    try {
+      const result = await dependencies.gamerules.updateRules(request.body);
+      await audit(
+        request,
+        'bedrock-gamerules-updated',
+        `Updated gamerules (${result.appliedKeys.length || result.snapshot.overriddenKeys.length} rules; ${result.appliedLive ? 'applied live' : 'saved for next start'}).`,
+      );
+      if (!currentPrincipal(request, response, 'operator')) return;
+      response.json({
+        saved: true,
+        gamerules: result.snapshot,
+        appliedLive: result.appliedLive,
+        appliedKeys: result.appliedKeys,
+      });
+    } catch (error) {
+      if (!currentPrincipal(request, response, 'operator')) return;
+      if (error instanceof GamerulesError) {
+        response.status(error.statusCode).json({ error: error.message });
+        return;
+      }
+      response.status(400).json({ error: visibleUnexpectedError(request, error, 'Invalid gamerule update.') });
+    }
+  });
+
+  router.post('/gamerules/sync', requireOperator, requireSameOrigin, async (request, response) => {
+    if (!dependencies.gamerules) {
+      response.status(503).json({ error: 'Gamerules service is unavailable.' });
+      return;
+    }
+    try {
+      const result = await dependencies.gamerules.syncFromRunningServer();
+      await audit(request, 'bedrock-gamerules-synced', `Synced ${result.syncedKeys.length} gamerules from running Bedrock server.`);
+      if (!currentPrincipal(request, response, 'operator')) return;
+      response.json({
+        synced: true,
+        gamerules: result.snapshot,
+        syncedKeys: result.syncedKeys,
+      });
+    } catch (error) {
+      if (!currentPrincipal(request, response, 'operator')) return;
+      if (error instanceof GamerulesError) {
+        response.status(error.statusCode).json({ error: error.message });
+        return;
+      }
+      response.status(502).json({ error: visibleUnexpectedError(request, error, 'Unable to read live gamerules from Bedrock.') });
+    }
+  });
+
   router.get('/welcome-message', (_request, response) => {
     response.setHeader('Cache-Control', 'no-store');
     response.json({
@@ -1766,12 +1893,23 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
 
   router.post('/stop', requireSameOrigin, exclusiveConfiguration(async (request, response) => {
     try {
+      const backupResult = await tryCreateBeforeStopSnapshot(
+        dependencies.snapshots,
+        dependencies.state,
+        dependencies.worldManager,
+        dependencies.bedrockConsole,
+      );
+      if (backupResult.snapshot) {
+        await audit(request, 'world-snapshot-created', `Auto-backup before stop created (${backupResult.snapshot.sizeBytes} bytes).`);
+      }
       await dependencies.pipeline.stop(() => dependencies.recovery.prepareManualStop());
       await audit(request, 'bedrock-stop-requested', 'Manual stop requested.');
       const principal = currentPrincipal(request, response);
       if (!principal) return;
       response.status(200).json({
         stopped: true,
+        backupSnapshot: backupResult.snapshot,
+        backupWarning: backupResult.warning,
         state: redactPanelStateForRole(dependencies.state.getSnapshot(), principal.role),
       });
     } catch (error) {
@@ -1795,12 +1933,27 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
     }
     try {
       const runtimeMode = await dependencies.getRuntimeMode();
+      const backupResult = await tryCreateBeforeStopSnapshot(
+        dependencies.snapshots,
+        dependencies.state,
+        dependencies.worldManager,
+        dependencies.bedrockConsole,
+      );
+      if (backupResult.snapshot) {
+        await audit(request, 'world-snapshot-created', `Auto-backup before restart created (${backupResult.snapshot.sizeBytes} bytes).`);
+      }
       await dependencies.pipeline.restartExisting();
       await audit(request, 'bedrock-restarted', `Server restarted (${runtimeMode}).`);
       const state = dependencies.state.getSnapshot();
       const principal = currentPrincipal(request, response, 'operator');
       if (!principal) return;
-      response.json({ restarted: true, runtimeMode, state: redactPanelStateForRole(state, principal.role) });
+      response.json({
+        restarted: true,
+        runtimeMode,
+        backupSnapshot: backupResult.snapshot,
+        backupWarning: backupResult.warning,
+        state: redactPanelStateForRole(state, principal.role),
+      });
     } catch (error) {
       await audit(request, 'bedrock-restart-failed', 'Manual restart failed.');
       if (!currentPrincipal(request, response, 'operator')) return;

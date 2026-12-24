@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Component, lazy, memo, Suspense, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react';
 import { motion } from 'motion/react';
 import { CommandPalette } from './components/CommandPalette.tsx';
@@ -10,10 +10,12 @@ import { SettingsModal } from './components/SettingsModal.tsx';
 import { SidebarNav } from './components/SidebarNav.tsx';
 import { TopHeader } from './components/TopHeader.tsx';
 import { AboutModal } from './components/AboutModal.tsx';
+import { NebulaLogoLoader } from './components/NebulaLogoLoader.tsx';
 import SwipeToast from './components/SwipeToast.jsx';
 import { MotionProvider, useNebulaMotion } from './motion/MotionProvider.tsx';
 import { getViewTransitionPreset } from './motion/motionPresets.ts';
 import { MOTION_TRANSITION } from './motion/motionTokens.ts';
+import { PANEL_TABS } from './state/panelSimulationCore.ts';
 import { usePanelSimulation } from './state/usePanelSimulation.ts';
 import type { PanelTabId } from './types/panel.ts';
 import { DemoLoginView } from './views/DemoLoginView.tsx';
@@ -31,12 +33,117 @@ const ConsoleView = lazy(() => import('./views/ConsoleView.tsx').then((module) =
 function TabLoadingFallback() {
   return (
     <div className="grid min-h-[45vh] place-items-center" role="status" aria-live="polite">
-      <div className="flex flex-col items-center gap-2 text-[#B8AED0]">
-        <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#8B5CF6]/30 border-t-[#69E5EA]" />
-        <span className="font-mono text-[11px] tracking-wide">Chargement de la vue…</span>
+      <div className="flex flex-col items-center gap-3 text-[#B8AED0]">
+        <NebulaLogoLoader size={40} label="Loading view" />
+        <span className="font-mono text-[11px] tracking-wide">Loading view…</span>
       </div>
     </div>
   );
+}
+
+const CHUNK_RELOAD_KEY = 'nc_chunk_reload_at';
+
+function isDynamicImportError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return /dynamically imported module|Failed to fetch dynamically imported module|Importing a module script failed/i.test(
+    error.message,
+  );
+}
+
+function trySingleReloadForStaleChunk(): boolean {
+  try {
+    const last = Number(window.sessionStorage.getItem(CHUNK_RELOAD_KEY) ?? '0');
+    const now = Date.now();
+    if (now - last < 10_000) return false;
+    window.sessionStorage.setItem(CHUNK_RELOAD_KEY, String(now));
+    window.location.reload();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+interface TabErrorBoundaryProps {
+  tabId: PanelTabId;
+  onGoOverview?: () => void;
+  children: ReactNode;
+}
+
+interface TabErrorBoundaryState {
+  error: Error | null;
+}
+
+class TabErrorBoundary extends Component<TabErrorBoundaryProps, TabErrorBoundaryState> {
+  state: TabErrorBoundaryState = { error: null };
+
+  static getDerivedStateFromError(error: Error): TabErrorBoundaryState {
+    return { error };
+  }
+
+  componentDidCatch(error: Error, _info: ErrorInfo) {
+    if (isDynamicImportError(error)) {
+      trySingleReloadForStaleChunk();
+    }
+  }
+
+  componentDidUpdate(prevProps: TabErrorBoundaryProps) {
+    if (prevProps.tabId !== this.props.tabId && this.state.error) {
+      this.setState({ error: null });
+    }
+  }
+
+  render() {
+    if (!this.state.error) return this.props.children;
+    const isChunkErr = isDynamicImportError(this.state.error);
+    return (
+      <div className="grid min-h-[45vh] place-items-center px-4" role="alert">
+        <div className="w-full max-w-md rounded-2xl border border-white/[0.09] bg-[#15111F]/92 p-6 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
+          <div className="mx-auto mb-3.5 grid h-11 w-11 place-items-center rounded-xl bg-[#FF8F92]/12 text-[#FF8F92] ring-1 ring-[#FF8F92]/25">
+            <AlertTriangle size={18} aria-hidden="true" />
+          </div>
+          <h2 className="text-sm font-semibold text-[#F3EEFC]">
+            {isChunkErr ? 'View failed to load' : 'Something went wrong in this view'}
+          </h2>
+          <p className="mt-1.5 text-xs leading-relaxed text-[#B8AED0]">
+            {isChunkErr
+              ? 'The dev server updated or interrupted the module download. Reload the page to fetch the latest view.'
+              : this.state.error.message || 'An unexpected error occurred while rendering this section.'}
+          </p>
+          <p className="mt-2 text-[11px] leading-relaxed text-[#A297BC]">
+            Try retrying this view first, or switch back to Overview while keeping your current session active.
+          </p>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="nether-btn nether-btn--primary"
+            >
+              Reload Page
+            </button>
+            <button
+              type="button"
+              onClick={() => this.setState({ error: null })}
+              className="nether-btn nether-btn--quiet"
+            >
+              Retry View
+            </button>
+            {this.props.onGoOverview && this.props.tabId !== 'overview' && (
+              <button
+                type="button"
+                onClick={() => {
+                  this.setState({ error: null });
+                  this.props.onGoOverview?.();
+                }}
+                className="nether-btn nether-btn--quiet"
+              >
+                Go to Overview
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
 }
 
 function toastColors(tone: 'success' | 'warning' | 'error' | 'info') {
@@ -142,18 +249,62 @@ function DashboardShell() {
         event.preventDefault();
         setMobileNavOpen(false);
         setPaletteOpen((open) => !open);
+        return;
+      }
+
+      if (!event.altKey || event.metaKey || event.ctrlKey) return;
+
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      const key = event.key.toLowerCase();
+      if (key >= '1' && key <= String(PANEL_TABS.length)) {
+        const nextTab = PANEL_TABS[Number(key) - 1];
+        if (nextTab) {
+          event.preventDefault();
+          setMobileNavOpen(false);
+          setPaletteOpen(false);
+          sim.setActiveTab(nextTab.id);
+        }
+        return;
+      }
+
+      if (key === 'p') {
+        event.preventDefault();
+        setMobileNavOpen(false);
+        setPaletteOpen(false);
+        setRosterOpen((open) => !open);
+      } else if (key === 's') {
+        event.preventDefault();
+        setMobileNavOpen(false);
+        setPaletteOpen(false);
+        setSettingsOpen((open) => !open);
+      } else if (key === 'd') {
+        event.preventDefault();
+        setMobileNavOpen(false);
+        setPaletteOpen(false);
+        sim.setActiveTab('diagnostics');
+        sim.rerunDiagnostics();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [sim.demoLocked]);
+  }, [sim.demoLocked, sim.rerunDiagnostics, sim.setActiveTab]);
 
   if (sim.backendChecking) {
     return (
       <div className="grid min-h-screen place-items-center bg-[#0B0912] text-[#B8AED0]">
-        <div className="flex flex-col items-center gap-3">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#8B5CF6]/30 border-t-[#69E5EA]" />
-          <span className="font-mono text-xs">Connecting to Nebula Craft…</span>
+        <div className="flex flex-col items-center gap-4">
+          <NebulaLogoLoader size={56} label="Connecting to Nebula Craft" />
+          <span className="font-mono text-xs tracking-wide">Connecting to Nebula Craft…</span>
         </div>
       </div>
     );
@@ -198,7 +349,9 @@ function DashboardShell() {
     if (!visitedTabs.has(tabId)) return null;
     return (
       <TabPanelContainer key={tabId} isActive={sim.activeTab === tabId} reducedMotion={reducedMotion}>
-        <Suspense fallback={<TabLoadingFallback />}>{view}</Suspense>
+        <TabErrorBoundary tabId={tabId} onGoOverview={() => sim.setActiveTab('overview')}>
+          <Suspense fallback={<TabLoadingFallback />}>{view}</Suspense>
+        </TabErrorBoundary>
       </TabPanelContainer>
     );
   };
@@ -270,6 +423,7 @@ function DashboardShell() {
             onStopServer={sim.stopServer}
             onRunProbe={() => sim.runNetworkProbe('tunnel')}
             onRerunDiagnostics={sim.rerunDiagnostics}
+            onMarkNotificationRead={sim.markNotificationRead}
             onMarkAllRead={sim.markAllNotificationsRead}
             onDismissNotification={sim.dismissNotification}
             onOpenSettings={() => setSettingsOpen(true)}
@@ -355,6 +509,7 @@ function DashboardShell() {
         onTogglePresence={sim.togglePlayerPresence}
         onKickPlayer={sim.kickPlayer}
         onWhisperPlayer={sim.whisperPlayer}
+        onPlayerAction={sim.runPlayerAction}
         onBanPlayer={sim.banPlayer}
         onCopyText={sim.copyText}
         onOpenConsole={() => sim.setActiveTab('console')}

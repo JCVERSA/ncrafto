@@ -39,31 +39,33 @@
 :root {
   color-scheme: dark;
 
-  /* Surface & canvas tokens */
+  /* Surface & canvas tokens — unified H 294–300° obsidian-plum ramp */
   --bg-void: #0B0912;
   --bg-secondary: #15111F;
   --surface-primary: #1C1728;
   --surface-elevated: #241A35;
   --surface-strong: #2C2140;
-  --surface-inset: #120E1B;
+  --surface-inset: #08060E;
 
   /* Border tokens — selective neutral hairlines & functional emphasis */
   --border-hairline: rgba(243, 238, 252, 0.055);
   --border-subtle: rgba(243, 238, 252, 0.10);
   --border-strong: rgba(167, 139, 250, 0.26);
 
-  /* Accent tokens */
+  /* Accent tokens — WCAG AA + APCA tuned */
   --portal-purple: #A78BFA;
-  --primary-purple: #8B5CF6;
+  --primary-purple: #7C3AED;
   --nether-magma: #FFB875;
   --nether-soul: #69E5EA;
   --nether-moss: #9BE6B0;
+  --nether-moss-solid: #1E6E46;
   --nether-danger: #FF8F92;
+  --nether-danger-solid: #C2414D;
 
-  /* Ink tokens */
+  /* Ink tokens — calibrated APCA Lc floors across all surfaces */
   --nether-text: #F3EEFC;
   --nether-muted: #B8AED0;
-  --nether-dim: #8D83A6;
+  --nether-dim: #A297BC;
 
   /* Typography & motion tokens (aligned with src/motion/motionTokens.ts) */
   --font-sans: 'Space Grotesk', system-ui, -apple-system, sans-serif;
@@ -159,27 +161,33 @@
   color: var(--nether-dim);
 }
 
-/* Single-elevation obsidian bevel surfaces & structural dividers */
+/* Zero-cost liquid glass surfaces: flat translucent tints + crisp inset specular rims */
 .nc-surface {
-  background: linear-gradient(180deg, rgba(36, 26, 53, 0.24) 0%, transparent 48%), var(--surface-primary);
+  background-color: rgba(28, 23, 40, 0.86);
+  border: 1px solid rgba(243, 238, 252, 0.08);
   border-radius: var(--radius-surface);
   box-shadow:
-    inset 0 1px 0 rgba(243, 238, 252, 0.06),
-    0 10px 26px -14px rgba(5, 3, 12, 0.65);
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 1px 0 0 rgba(243, 238, 252, 0.04),
+    0 10px 24px -14px rgba(5, 3, 12, 0.62);
 }
 
 .nc-surface--secondary {
-  background: linear-gradient(180deg, rgba(28, 23, 40, 0.35) 0%, transparent 52%), var(--bg-secondary);
+  background-color: rgba(21, 17, 31, 0.88);
+  border: 1px solid rgba(243, 238, 252, 0.07);
   border-radius: var(--radius-surface);
-  box-shadow: inset 0 1px 0 rgba(243, 238, 252, 0.045);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 1px 0 0 rgba(243, 238, 252, 0.03);
 }
 
 .nc-surface--elevated {
-  background: linear-gradient(180deg, rgba(167, 139, 250, 0.06) 0%, transparent 55%), var(--surface-elevated);
+  background-color: rgba(36, 26, 53, 0.9);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-surface);
   box-shadow:
-    inset 0 1px 0 rgba(243, 238, 252, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.13),
+    inset 1px 0 0 rgba(243, 238, 252, 0.05),
     0 14px 32px -14px rgba(4, 2, 10, 0.72);
 }
 
@@ -249,23 +257,29 @@
   width: 100%;
   border-collapse: collapse;
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 .nc-table th {
   padding: 10px 14px;
   text-align: left;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
   color: var(--nether-dim);
+  background-color: rgba(21, 17, 31, 0.65);
   border-bottom: 1px solid var(--border-subtle);
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.03);
   white-space: nowrap;
 }
 
 .nc-table td {
-  padding: 11px 14px;
+  padding: 12px 14px;
   border-bottom: 1px solid var(--border-hairline);
   color: var(--nether-muted);
   vertical-align: middle;
+  line-height: 1.45;
 }
 
 .nc-table tbody tr:last-child td {
@@ -278,7 +292,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .nc-table tbody tr:hover {
-    background-color: rgba(36, 26, 53, 0.45);
+    background-color: rgba(167, 139, 250, 0.06);
   }
 }
 
@@ -290,8 +304,35 @@
    ========================================================= */
 
 .nc-sidebar-aside {
-  background-color: var(--bg-secondary);
-  box-shadow: inset -1px 0 0 rgba(243, 238, 252, 0.06);
+  background-color: rgba(21, 17, 31, 0.94);
+  box-shadow:
+    inset -1px 0 0 rgba(243, 238, 252, 0.08),
+    inset 1px 0 0 rgba(255, 255, 255, 0.04);
+}
+
+/* Zero-cost liquid glass: flat translucent tint + crisp inset specular rims (no blur, no gradients) */
+.nc-liquid-glass-bar {
+  background-color: rgba(21, 17, 31, 0.82);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 -1px 0 rgba(243, 238, 252, 0.06);
+}
+
+.nc-liquid-glass-pane {
+  background-color: rgba(21, 17, 31, 0.78);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 1px 0 0 rgba(243, 238, 252, 0.05),
+    inset -1px 0 0 rgba(243, 238, 252, 0.06);
+}
+
+.nc-liquid-glass-footer {
+  background-color: rgba(28, 23, 40, 0.74);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 1px 0 0 rgba(243, 238, 252, 0.05),
+    inset -1px 0 0 rgba(243, 238, 252, 0.06),
+    inset 0 -1px 0 rgba(243, 238, 252, 0.04);
 }
 
 .nc-no-scrollbar,
@@ -637,85 +678,13 @@
   background: rgba(167, 139, 250, 0.42);
 }
 
-/* State-aware Nether atmosphere + ambient rune grid */
+/* Zero-cost static obsidian-plum backdrop (no radial gradients, no rune DOM grid) */
 .ncraft-atmosphere {
-  --nc-atmo-primary: rgba(139, 92, 246, 0.16);
-  --nc-atmo-secondary: rgba(155, 230, 176, 0.06);
-  --nc-atmo-warmth: rgba(255, 184, 117, 0.085);
   position: fixed;
   inset: 0;
   z-index: 0;
-  overflow: hidden;
+  background-color: var(--bg-void);
   pointer-events: none;
-}
-
-.ncraft-atmosphere[data-mood='magma'] {
-  --nc-atmo-primary: rgba(255, 184, 117, 0.17);
-  --nc-atmo-secondary: rgba(167, 139, 250, 0.09);
-  --nc-atmo-warmth: rgba(255, 143, 146, 0.06);
-}
-
-.ncraft-atmosphere[data-mood='danger'] {
-  --nc-atmo-primary: rgba(255, 143, 146, 0.16);
-  --nc-atmo-secondary: rgba(167, 139, 250, 0.06);
-  --nc-atmo-warmth: rgba(255, 184, 117, 0.07);
-}
-
-.ncraft-atmosphere[data-mood='idle'] {
-  --nc-atmo-primary: rgba(167, 139, 250, 0.08);
-  --nc-atmo-secondary: rgba(105, 229, 234, 0.04);
-  --nc-atmo-warmth: rgba(184, 174, 208, 0.035);
-}
-
-.ncraft-atmosphere__pool {
-  position: absolute;
-  inset: 0;
-  transition: opacity 420ms var(--ease-settle);
-}
-
-.ncraft-atmosphere__pool--primary {
-  background:
-    radial-gradient(46% 42% at 64% 10%, var(--nc-atmo-primary), transparent 68%),
-    radial-gradient(40% 38% at 90% 24%, var(--nc-atmo-secondary), transparent 70%);
-}
-
-.ncraft-atmosphere__pool--warmth {
-  background:
-    radial-gradient(46% 42% at 74% 88%, var(--nc-atmo-warmth), transparent 72%);
-}
-
-.ncraft-rune-field {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-  opacity: 0.21;
-  mask-image: radial-gradient(ellipse 58% 65% at 72% 24%, rgba(0, 0, 0, 0.85), transparent 76%);
-}
-.ncraft-rune-field--static {
-  opacity: 0.14;
-}
-.ncraft-rune-field__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
-  gap: 8px;
-  padding: 12px;
-  color: rgba(167, 139, 250, 0.12);
-  font: 11px var(--font-mono);
-  user-select: none;
-}
-.ncraft-rune-field__glyph {
-  display: grid;
-  place-items: center;
-  height: 36px;
-}
-.ncraft-rune-field__glyph--magma {
-  color: rgba(255, 184, 117, 0.30);
-  text-shadow: 0 0 8px rgba(255, 184, 117, 0.25);
-}
-.ncraft-rune-field__glyph--moss {
-  color: rgba(155, 230, 176, 0.24);
-  text-shadow: 0 0 8px rgba(155, 230, 176, 0.2);
 }
 
 /* Brand mark */
@@ -804,15 +773,6 @@
       box-shadow var(--duration-fast) var(--ease-settle),
       opacity var(--duration-fast) var(--ease-settle);
   }
-  .nether-btn::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(110deg, transparent 22%, rgba(255, 255, 255, 0.18) 48%, transparent 74%);
-    transform: translateX(-115%);
-    transition: transform 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
-    pointer-events: none;
-  }
   .nether-btn:disabled {
     cursor: not-allowed;
     opacity: 0.45;
@@ -822,31 +782,33 @@
   }
   .nether-btn--primary {
     color: #FFFFFF;
-    border-color: rgba(196, 181, 253, 0.42);
-    background: linear-gradient(180deg, #986BFF 0%, #8B5CF6 100%);
+    border-color: rgba(196, 181, 253, 0.36);
+    background-color: var(--primary-purple);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.24),
-      0 8px 20px -8px rgba(139, 92, 246, 0.65);
+      inset 0 1px 0 rgba(255, 255, 255, 0.22),
+      0 8px 18px -8px rgba(124, 58, 237, 0.55);
   }
   .nether-btn--moss {
     color: #081F12;
-    border-color: rgba(188, 244, 204, 0.5);
-    background: linear-gradient(180deg, #ABEEBD 0%, #90DFAA 100%);
+    border-color: rgba(188, 244, 204, 0.52);
+    background-color: var(--nether-moss);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.42),
-      0 8px 20px -9px rgba(155, 230, 176, 0.55);
+      inset 0 1px 0 rgba(255, 255, 255, 0.45),
+      0 8px 18px -9px rgba(155, 230, 176, 0.45);
   }
   .nether-btn--danger {
     color: #FFE5E6;
     border-color: rgba(255, 143, 146, 0.34);
-    background: linear-gradient(180deg, rgba(210, 68, 76, 0.28) 0%, rgba(176, 48, 56, 0.24) 100%);
-    box-shadow: inset 0 1px 0 rgba(255, 210, 212, 0.14);
+    background-color: rgba(194, 65, 77, 0.28);
+    box-shadow: inset 0 1px 0 rgba(255, 210, 212, 0.16);
   }
   .nether-btn--quiet {
     color: var(--nether-text);
-    border-color: rgba(167, 139, 250, 0.20);
-    background: linear-gradient(180deg, rgba(36, 26, 53, 0.52) 0%, transparent 100%), var(--surface-primary);
-    box-shadow: inset 0 1px 0 rgba(243, 238, 252, 0.08);
+    border-color: rgba(243, 238, 252, 0.12);
+    background-color: rgba(28, 23, 40, 0.84);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.1),
+      inset 1px 0 0 rgba(243, 238, 252, 0.04);
   }
   .nether-btn--tiny {
     min-height: 34px;
@@ -881,33 +843,30 @@
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .nether-btn:hover:not(:disabled)::after {
-      transform: translateX(115%);
-    }
     .nether-btn--primary:hover:not(:disabled) {
-      background: linear-gradient(180deg, #A37BFF 0%, #8E5FF8 100%);
-      border-color: rgba(212, 200, 255, 0.62);
+      background-color: #6D28D9;
+      border-color: rgba(212, 200, 255, 0.52);
       box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.3),
-        0 12px 26px -8px rgba(139, 92, 246, 0.78);
+        inset 0 1px 0 rgba(255, 255, 255, 0.28),
+        0 10px 22px -8px rgba(124, 58, 237, 0.65);
     }
     .nether-btn--moss:hover:not(:disabled) {
-      background: linear-gradient(180deg, #BAF4CA 0%, #9DE8B4 100%);
+      background-color: #AAF0BD;
       box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.5),
-        0 12px 24px -8px rgba(155, 230, 176, 0.65);
+        inset 0 1px 0 rgba(255, 255, 255, 0.52),
+        0 10px 22px -8px rgba(155, 230, 176, 0.55);
     }
     .nether-btn--danger:hover:not(:disabled) {
-      border-color: rgba(255, 143, 146, 0.52);
-      background: linear-gradient(180deg, rgba(220, 74, 82, 0.4) 0%, rgba(186, 52, 60, 0.34) 100%);
+      border-color: rgba(255, 143, 146, 0.5);
+      background-color: rgba(194, 65, 77, 0.4);
       box-shadow:
-        inset 0 1px 0 rgba(255, 210, 212, 0.18),
-        0 10px 22px -10px rgba(255, 143, 146, 0.45);
+        inset 0 1px 0 rgba(255, 210, 212, 0.2),
+        0 10px 20px -10px rgba(255, 143, 146, 0.4);
     }
     .nether-btn--quiet:hover:not(:disabled) {
       border-color: var(--border-strong);
-      background: linear-gradient(180deg, rgba(167, 139, 250, 0.11) 0%, transparent 100%), var(--surface-elevated);
-      box-shadow: inset 0 1px 0 rgba(243, 238, 252, 0.12);
+      background-color: rgba(36, 26, 53, 0.92);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
     }
     .icon-button:hover:not(:disabled) {
       color: var(--nether-text);
@@ -1257,9 +1216,10 @@
   padding: 8px 10px;
   border-radius: 10px;
   background: rgba(21, 17, 31, 0.96);
-  border: 1px solid rgba(167, 139, 250, 0.26);
-  box-shadow: 0 12px 28px rgba(4, 2, 10, 0.72);
-  backdrop-filter: blur(8px);
+  border: 1px solid rgba(243, 238, 252, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 12px 28px rgba(4, 2, 10, 0.72);
   pointer-events: none;
 }
 @media (max-width: 520px) {
@@ -1337,8 +1297,7 @@
   display: grid;
   place-items: center;
   padding: 18px;
-  background: rgba(7, 5, 13, 0.80);
-  backdrop-filter: blur(8px);
+  background: rgba(7, 5, 13, 0.86);
 }
 .ncraft-modal {
   position: relative;
@@ -1552,7 +1511,7 @@
 }
 .ncraft-rubber-segment {
   --rs-track: #15111F;
-  --rs-thumb: #8B5CF6;
+  --rs-thumb: #7C3AED;
   --rs-ink: #B8AED0;
   --rs-ink-active: #FFFFFF;
 }
@@ -1624,4 +1583,177 @@
   padding-top: 7px;
   padding-bottom: 7px;
 }
+
+/* =========================================================
+   LOGIN GATE — IMPECCABLE × DIMENSIONAL DRAWING × HAIRLINE
+   Scoped strictly to DemoLoginView so other views stay intact
+   ========================================================= */
+
+.nc-login-page {
+  --hairline-plate: #0F0B17;
+  --hairline-hi: #F3EEFC;
+  --hairline-edge: #A297BC;
+  --hairline-mid: #5A516F;
+  --hairline-lo: #2C2140;
+  --hairline-stroke: 0.95;
+  background-color: var(--bg-void);
+  color: var(--nether-text);
+}
+
+.nc-blueprint-canvas {
+  background-color: #0D0A14;
+  background-image:
+    linear-gradient(to right, rgba(243, 238, 252, 0.032) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(243, 238, 252, 0.032) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+.nc-blueprint-hatch {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(243, 238, 252, 0.048) 0,
+    rgba(243, 238, 252, 0.048) 1px,
+    transparent 1px,
+    transparent 7px
+  );
+}
+
+.nc-ascii-vignette {
+  background:
+    radial-gradient(ellipse 68% 54% at 50% 48%, rgba(124, 58, 237, 0.09) 0%, rgba(13, 10, 20, 0.14) 56%, rgba(11, 9, 18, 0.72) 100%),
+    linear-gradient(180deg, rgba(11, 9, 18, 0.42) 0%, transparent 18%, transparent 82%, rgba(11, 9, 18, 0.54) 100%);
+}
+
+.nc-blueprint-frame {
+  position: relative;
+  border: 1px dashed rgba(243, 238, 252, 0.18);
+  background-color: rgba(15, 11, 23, 0.9);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition: border-color 220ms ease, background-color 220ms ease;
+}
+
+.nc-blueprint-frame--denied {
+  border-color: rgba(255, 143, 146, 0.72);
+  background-color: #180C12;
+}
+
+.nc-blueprint-frame--granted {
+  border-color: rgba(155, 230, 176, 0.72);
+  background-color: #0B1512;
+}
+
+.nc-blueprint-frame .nc-blueprint-hatch {
+  transition: background-image 220ms ease;
+}
+
+.nc-blueprint-frame--denied .nc-blueprint-hatch {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 143, 146, 0.24) 0,
+    rgba(255, 143, 146, 0.24) 1px,
+    transparent 1px,
+    transparent 7px
+  );
+}
+
+.nc-blueprint-frame--granted .nc-blueprint-hatch {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(155, 230, 176, 0.24) 0,
+    rgba(155, 230, 176, 0.24) 1px,
+    transparent 1px,
+    transparent 7px
+  );
+}
+
+.nc-blueprint-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid rgba(243, 238, 252, 0.14);
+  border-radius: 8px;
+  background-color: var(--bg-void);
+  color: var(--nether-text);
+  font-size: 13px;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.nc-blueprint-input::placeholder {
+  color: #8A809D;
+}
+
+.nc-blueprint-input:hover:not(:disabled) {
+  border-color: rgba(243, 238, 252, 0.28);
+}
+
+.nc-blueprint-input:focus {
+  outline: none;
+  border-color: var(--nether-text);
+  box-shadow: 0 0 0 3px rgba(243, 238, 252, 0.12);
+}
+
+.nc-blueprint-input--denied,
+.nc-blueprint-input--denied:focus {
+  border-color: rgba(255, 143, 146, 0.85);
+  box-shadow: 0 0 0 3px rgba(255, 143, 146, 0.16);
+}
+
+.nc-blueprint-input--granted,
+.nc-blueprint-input--granted:focus {
+  border-color: rgba(155, 230, 176, 0.82);
+  box-shadow: 0 0 0 3px rgba(155, 230, 176, 0.16);
+}
+
+.nc-blueprint-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 18px;
+  border: 1px solid rgba(243, 238, 252, 0.92);
+  border-radius: 8px;
+  background-color: var(--nether-text);
+  color: var(--bg-void);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease, transform 100ms ease, opacity 140ms ease;
+}
+
+.nc-blueprint-submit:hover:not(:disabled) {
+  background-color: #FFFFFF;
+}
+
+.nc-blueprint-submit:active:not(:disabled) {
+  transform: scale(0.988);
+}
+
+.nc-blueprint-submit:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.nc-blueprint-submit--denied,
+.nc-blueprint-submit--denied:hover:not(:disabled),
+.nc-blueprint-submit--denied:disabled {
+  opacity: 1;
+  border-color: var(--nether-danger);
+  background-color: var(--nether-danger);
+  color: var(--bg-void);
+}
+
+.nc-blueprint-submit--granted,
+.nc-blueprint-submit--granted:hover:not(:disabled),
+.nc-blueprint-submit--granted:disabled {
+  opacity: 1;
+  border-color: var(--nether-moss);
+  background-color: var(--nether-moss);
+  color: var(--bg-void);
+}
+
+
 

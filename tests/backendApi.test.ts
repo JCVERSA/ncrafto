@@ -940,5 +940,370 @@ test('editable welcome message persists settings, enforces RBAC/validation, and 
   }
 });
 
+test('live Bedrock gamerules enforce RBAC, persist overrides, dispatch live commands, and sync from Bedrock output', async () => {
+  const { parseGameruleCommandOutput } = await import('../server/bedrock/gamerules.ts');
+  const parsedSample = parseGameruleCommandOutput([
+    'keepInventory = true, showCoordinates = false, pvp = false, mobGriefing = true, tntExplodes = false',
+  ]);
+  assert.equal(parsedSample.keepinventory, true);
+  assert.equal(parsedSample.showcoordinates, false);
+  assert.equal(parsedSample.pvp, false);
+  assert.equal(parsedSample.mobgriefing, true);
+  assert.equal(parsedSample.tntexplodes, false);
 
+  const srv = await startTestServer();
+  try {
+    const setup = await apiJson(`${srv.baseUrl}/api/auth/setup`, {
+      method: 'POST',
+      origin: srv.origin,
+      body: { password: 'owner-password-123' },
+    });
+    const ownerToken = String(setup.data.token);
 
+    const viewerUser = await apiJson(`${srv.baseUrl}/api/auth/users`, {
+      method: 'POST',
+      origin: srv.origin,
+      token: ownerToken,
+      body: { username: 'viewer1', password: 'viewer-password-123', role: 'viewer' },
+    });
+    assert.equal(viewerUser.status, 201);
+    const viewerLogin = await apiJson(`${srv.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      origin: srv.origin,
+      body: { username: 'viewer1', password: 'viewer-password-123' },
+    });
+    const viewerToken = String(viewerLogin.data.token);
+
+    // Viewer cannot mutate or sync gamerules
+    const viewerPut = await apiJson(`${srv.baseUrl}/api/server/gamerules`, {
+      method: 'PUT',
+      origin: srv.origin,
+      token: viewerToken,
+      body: { keepinventory: true },
+    });
+    assert.equal(viewerPut.status, 403);
+
+    const viewerSync = await apiJson(`${srv.baseUrl}/api/server/gamerules/sync`, {
+      method: 'POST',
+      origin: srv.origin,
+      token: viewerToken,
+    });
+    assert.equal(viewerSync.status, 403);
+
+    // Unsupported gamerule fails validation
+    const badPut = await apiJson(`${srv.baseUrl}/api/server/gamerules`, {
+      method: 'PUT',
+      origin: srv.origin,
+      token: ownerToken,
+      body: { notARule: true },
+    });
+    assert.equal(badPut.status, 400);
+
+    // Offline update saves overrides cleanly without sending live commands
+    const offlinePut = await apiJson(`${srv.baseUrl}/api/server/gamerules`, {
+      method: 'PUT',
+      origin: srv.origin,
+      token: ownerToken,
+      body: { keepinventory: true, showcoordinates: true },
+    });
+    assert.equal(offlinePut.status, 200);
+    assert.equal(offlinePut.data.appliedLive, false);
+    const offlineRules = (offlinePut.data.gamerules as { rules: Record<string, boolean> }).rules;
+    assert.equal(offlineRules.keepinventory, true);
+    assert.equal(offlineRules.showcoordinates, true);
+
+    // Live server dispatches gamerule command immediately and supports syncing
+    const sentCommands: string[] = [];
+    Object.defineProperty(srv.instance.bedrockConsole, 'isRunning', { value: true, configurable: true });
+    Object.defineProperty(srv.instance.bedrockConsole, 'isReady', { value: true, configurable: true });
+    srv.instance.bedrockConsole.sendCommand = (cmd: string) => {
+      sentCommands.push(cmd);
+      return true;
+    };
+    srv.instance.bedrockConsole.waitForCommandOutput = async () => [
+      'keepInventory = false, showCoordinates = true, pvp = true, mobGriefing = false',
+    ];
+
+    const livePut = await apiJson(`${srv.baseUrl}/api/server/gamerules`, {
+      method: 'PUT',
+      origin: srv.origin,
+      token: ownerToken,
+      body: { pvp: false },
+    });
+    assert.equal(livePut.status, 200);
+    assert.equal(livePut.data.appliedLive, true);
+    assert.deepEqual(sentCommands, ['gamerule pvp false']);
+
+    const syncRes = await apiJson(`${srv.baseUrl}/api/server/gamerules/sync`, {
+      method: 'POST',
+      origin: srv.origin,
+      token: ownerToken,
+    });
+    assert.equal(syncRes.status, 200);
+    assert.equal(syncRes.data.synced, true);
+    const syncedRules = (syncRes.data.gamerules as { rules: Record<string, boolean> }).rules;
+    assert.equal(syncedRules.keepinventory, false);
+    assert.equal(syncedRules.showcoordinates, true);
+    assert.equal(syncedRules.pvp, true);
+    assert.equal(syncedRules.mobgriefing, false);
+
+    // GET /status includes synced gamerules
+    const statusRes = await apiJson(`${srv.baseUrl}/api/server/status`, { token: ownerToken });
+    assert.equal((statusRes.data.gamerules as { rules: Record<string, boolean> }).rules.mobgriefing, false);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('backupBeforeStop persists with backward compatibility, appears in diagnostics, and captures pre-stop snapshot', async () => {
+  const { mkdir } = await import('node:fs/promises');
+  const srv = await startTestServer();
+  try {
+    const setup = await apiJson(`${srv.baseUrl}/api/auth/setup`, {
+      method: 'POST',
+      origin: srv.origin,
+      body: { password: 'owner-password-123' },
+    });
+    const ownerToken = String(setup.data.token);
+
+    // Enable backupBeforeStop
+    const enableRes = await apiJson(`${srv.baseUrl}/api/server/snapshots/settings`, {
+      method: 'PUT',
+      origin: srv.origin,
+      token: ownerToken,
+      body: {
+        enabled: true,
+        intervalHours: 6,
+        retentionPerWorld: 5,
+        maxStorageBytes: 2 * 1024 ** 3,
+        backupBeforeStop: true,
+      },
+    });
+    assert.equal(enableRes.status, 200);
+    assert.equal((enableRes.data.settings as { backupBeforeStop: boolean }).backupBeforeStop, true);
+
+    // Omitting backupBeforeStop preserves existing value for legacy callers
+    const legacyRes = await apiJson(`${srv.baseUrl}/api/server/snapshots/settings`, {
+      method: 'PUT',
+      origin: srv.origin,
+      token: ownerToken,
+      body: {
+        enabled: false,
+        intervalHours: 12,
+        retentionPerWorld: 5,
+        maxStorageBytes: 2 * 1024 ** 3,
+      },
+    });
+    assert.equal(legacyRes.status, 200);
+    assert.equal((legacyRes.data.settings as { backupBeforeStop: boolean }).backupBeforeStop, true);
+
+    // Diagnostics export reflects backupBeforeStop
+    const diagRes = await apiJson(`${srv.baseUrl}/api/server/diagnostics/export`, { token: ownerToken });
+    assert.equal(diagRes.status, 200);
+    assert.equal(
+      ((diagRes.data.snapshots as { settings: { backupBeforeStop: boolean } }).settings).backupBeforeStop,
+      true,
+    );
+
+    // Create an active world folder & simulate running BDS to verify POST /stop captures a before-stop snapshot
+    const worldFolder = 'PreStopWorld';
+    const worldDir = path.join(srv.instance.worldManager.worldsDirectory, worldFolder);
+    await mkdir(path.join(worldDir, 'db'), { recursive: true });
+    await writeFile(path.join(worldDir, 'levelname.txt'), 'PreStopWorld', 'utf8');
+    await writeFile(path.join(worldDir, 'level.dat'), 'BEDROCK-LEVEL-DAT', 'utf8');
+    await writeFile(path.join(worldDir, 'db', 'CURRENT'), 'MANIFEST-000001\n', 'utf8');
+    const levelSize = Buffer.byteLength('PreStopWorld', 'utf8');
+    const datSize = Buffer.byteLength('BEDROCK-LEVEL-DAT', 'utf8');
+    const currentSize = Buffer.byteLength('MANIFEST-000001\n', 'utf8');
+
+    const activeConfig = {
+      version: '1.21.131.1',
+      serverName: 'PreStop Test',
+      levelName: worldFolder,
+      gamemode: 'survival' as const,
+      difficulty: 'normal' as const,
+      maxPlayers: 10,
+      adminXuids: [],
+      seed: '',
+      viewDistance: 10,
+      allowCheats: false,
+      eulaAccepted: true,
+    };
+    await srv.instance.worldManager.ensureActiveWorld(activeConfig);
+    await srv.instance.state.setActiveConfig(activeConfig);
+    const matchedWorld = srv.instance.worldManager.findByVersionAndFolder('1.21.131.1', worldFolder);
+    assert.ok(matchedWorld);
+
+    await srv.instance.state.updateServer({ status: 'running', pid: process.pid });
+    Object.defineProperty(srv.instance.bedrockConsole, 'isRunning', { value: true, configurable: true });
+    Object.defineProperty(srv.instance.bedrockConsole, 'isReady', { value: true, configurable: true });
+    Object.defineProperty(srv.instance.bedrockConsole, 'pid', { value: process.pid, configurable: true });
+    srv.instance.bedrockConsole.sendCommand = () => true;
+    srv.instance.bedrockConsole.waitForCommandOutput = async () => [
+      'Data saved. Files are now ready to be copied.',
+      `${worldFolder}/levelname.txt:${levelSize}, ${worldFolder}/level.dat:${datSize}, ${worldFolder}/db/CURRENT:${currentSize}`,
+    ];
+    srv.instance.pipeline.stop = async (prepare) => {
+      await prepare?.();
+      await srv.instance.state.updateServer({ status: 'stopped', pid: null });
+    };
+
+    const stopRes = await apiJson(`${srv.baseUrl}/api/server/stop`, {
+      method: 'POST',
+      origin: srv.origin,
+      token: ownerToken,
+    });
+    assert.equal(stopRes.status, 200);
+    assert.equal(stopRes.data.stopped, true);
+    assert.equal(stopRes.data.backupWarning, null);
+    const snap = stopRes.data.backupSnapshot as { reason?: string; worldId?: string } | null;
+    assert.ok(snap);
+    assert.equal(snap.reason, 'before-stop');
+    assert.equal(snap.worldId, matchedWorld.id);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('player roster tracks sessionStartedAt and cumulative totalPlaytimeSeconds, and quick actions enforce RBAC/validation', async () => {
+  const srv = await startTestServer();
+  try {
+    const setup = await apiJson(`${srv.baseUrl}/api/auth/setup`, {
+      method: 'POST',
+      origin: srv.origin,
+      body: { password: 'owner-password-123' },
+    });
+    const ownerToken = String(setup.data.token);
+
+    const viewerUser = await apiJson(`${srv.baseUrl}/api/auth/users`, {
+      method: 'POST',
+      origin: srv.origin,
+      token: ownerToken,
+      body: { username: 'viewer1', password: 'viewer-password-123', role: 'viewer' },
+    });
+    assert.equal(viewerUser.status, 201);
+    const viewerLogin = await apiJson(`${srv.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      origin: srv.origin,
+      body: { username: 'viewer1', password: 'viewer-password-123' },
+    });
+    const viewerToken = String(viewerLogin.data.token);
+
+    // Connect two players & wait >1s so playtime seconds accrue
+    srv.instance.bedrockConsole.emit('player', {
+      action: 'connected',
+      playerKey: 'xuid:2535408392300798',
+      xuid: '2535408392300798',
+      name: 'Jcexans3575',
+    });
+    srv.instance.bedrockConsole.emit('player', {
+      action: 'connected',
+      playerKey: 'xuid:2535408392300799',
+      xuid: '2535408392300799',
+      name: 'AlexBedrock',
+    });
+    const initialRoster = srv.instance.players.list();
+    const p1Online = initialRoster.find((p) => p.name === 'Jcexans3575');
+    assert.ok(p1Online?.online);
+    assert.ok(p1Online?.sessionStartedAt);
+    assert.equal(p1Online?.totalPlaytimeSeconds, 0);
+
+    await new Promise((r) => setTimeout(r, 1150));
+
+    // Disconnect one player -> session clears & totalPlaytimeSeconds increments >= 1
+    srv.instance.bedrockConsole.emit('player', {
+      action: 'disconnected',
+      playerKey: 'xuid:2535408392300798',
+      xuid: '2535408392300798',
+      name: 'Jcexans3575',
+    });
+    const afterDisconnect = srv.instance.players.list().find((p) => p.name === 'Jcexans3575');
+    assert.equal(afterDisconnect?.online, false);
+    assert.equal(afterDisconnect?.sessionStartedAt, null);
+    assert.ok((afterDisconnect?.totalPlaytimeSeconds ?? 0) >= 1);
+
+    // markAllOffline credits the remaining online player
+    await srv.instance.players.markAllOffline();
+    const p2Offline = srv.instance.players.list().find((p) => p.name === 'AlexBedrock');
+    assert.equal(p2Offline?.online, false);
+    assert.equal(p2Offline?.sessionStartedAt, null);
+    assert.ok((p2Offline?.totalPlaytimeSeconds ?? 0) >= 1);
+
+    // Viewer rejected from player quick actions
+    const viewerAction = await apiJson(`${srv.baseUrl}/api/server/players/action`, {
+      method: 'POST',
+      origin: srv.origin,
+      token: viewerToken,
+      body: { name: 'Jcexans3575', action: 'heal' },
+    });
+    assert.equal(viewerAction.status, 403);
+
+    // Simulate ready console to test quick action command dispatch & validation
+    const sentCommands: string[] = [];
+    Object.defineProperty(srv.instance.bedrockConsole, 'isRunning', { value: true, configurable: true });
+    Object.defineProperty(srv.instance.bedrockConsole, 'isReady', { value: true, configurable: true });
+    srv.instance.bedrockConsole.sendCommand = (cmd: string) => {
+      sentCommands.push(cmd);
+      return true;
+    };
+
+    const gmRes = await apiJson(`${srv.baseUrl}/api/server/players/action`, {
+      method: 'POST',
+      origin: srv.origin,
+      token: ownerToken,
+      body: { name: 'Jcexans3575', action: 'gamemode', gamemode: 'creative' },
+    });
+    assert.equal(gmRes.status, 200);
+
+    const healRes = await apiJson(`${srv.baseUrl}/api/server/players/action`, {
+      method: 'POST',
+      origin: srv.origin,
+      token: ownerToken,
+      body: { name: 'Jcexans3575', action: 'heal' },
+    });
+    assert.equal(healRes.status, 200);
+
+    const clearRes = await apiJson(`${srv.baseUrl}/api/server/players/action`, {
+      method: 'POST',
+      origin: srv.origin,
+      token: ownerToken,
+      body: { name: 'Jcexans3575', action: 'clear-effects' },
+    });
+    assert.equal(clearRes.status, 200);
+
+    const tpRes = await apiJson(`${srv.baseUrl}/api/server/players/action`, {
+      method: 'POST',
+      origin: srv.origin,
+      token: ownerToken,
+      body: { name: 'Jcexans3575', action: 'tp-player', targetName: 'AlexBedrock' },
+    });
+    assert.equal(tpRes.status, 200);
+
+    assert.deepEqual(sentCommands, [
+      'gamemode creative "Jcexans3575"',
+      'effect "Jcexans3575" instant_health 1 10 true',
+      'effect "Jcexans3575" saturation 1 10 true',
+      'effect "Jcexans3575" clear',
+      'tp "Jcexans3575" "AlexBedrock"',
+    ]);
+
+    // Reject self-teleport & unsupported action
+    const selfTpRes = await apiJson(`${srv.baseUrl}/api/server/players/action`, {
+      method: 'POST',
+      origin: srv.origin,
+      token: ownerToken,
+      body: { name: 'Jcexans3575', action: 'tp-player', targetName: 'Jcexans3575' },
+    });
+    assert.equal(selfTpRes.status, 400);
+
+    const badActionRes = await apiJson(`${srv.baseUrl}/api/server/players/action`, {
+      method: 'POST',
+      origin: srv.origin,
+      token: ownerToken,
+      body: { name: 'Jcexans3575', action: 'op' },
+    });
+    assert.equal(badActionRes.status, 400);
+  } finally {
+    await srv.close();
+  }
+});

@@ -21,6 +21,7 @@ import {
   createInitialPlayers,
   createInitialSnapshots,
   createInitialWorlds,
+  DEFAULT_GAMERULES_SNAPSHOT,
   DEFAULT_MONITORING_SETTINGS,
   DEFAULT_RECOVERY_SETTINGS,
   DEFAULT_RESTART_SETTINGS,
@@ -34,6 +35,7 @@ import {
   computeOverallDiagnosticStatus,
   evaluateMonitoringAlerts,
   formatBytes,
+  formatCompactPlaytime,
   formatDuration,
   isValidDeployConfiguration,
   panelTabFromHash,
@@ -96,6 +98,8 @@ const { LiveUptime } = await import('../src/components/LiveUptime.tsx');
 const { NebulaSlider } = await import('../src/components/NebulaSlider.tsx');
 const { TelemetryMetricCell } = await import('../src/components/TelemetryMetricCell.tsx');
 const { DeployStageTrack } = await import('../src/components/DeployStageTrack.tsx');
+const { GamerulesCard } = await import('../src/components/GamerulesCard.tsx');
+const { PlayerRosterDrawer } = await import('../src/components/PlayerRosterDrawer.tsx');
 
 function createMockSim(role: PanelRole = 'owner'): PanelSimulation {
   const worlds = createInitialWorlds();
@@ -113,8 +117,8 @@ function createMockSim(role: PanelRole = 'owner'): PanelSimulation {
     bedrockBinaryInstalled: false,
     authError: null,
     authBusy: false,
-    loginBackend: async () => undefined,
-    setupOwner: async () => undefined,
+    loginBackend: async () => false,
+    setupOwner: async () => false,
     logoutBackend: async () => undefined,
 
     activeTab: 'overview',
@@ -224,6 +228,9 @@ function createMockSim(role: PanelRole = 'owner'): PanelSimulation {
     welcomeMessage: DEFAULT_WELCOME_MESSAGE,
     updateWelcomeMessage: async () => true,
     testWelcomeMessage: async () => true,
+    gamerules: DEFAULT_GAMERULES_SNAPSHOT,
+    updateGamerules: async () => true,
+    syncGamerulesFromServer: async () => true,
     players: createInitialPlayers(),
     onlinePlayersCount: createInitialPlayers().filter((p) => p.online).length,
     lookupBedrockPlayer: async () => ({
@@ -240,6 +247,7 @@ function createMockSim(role: PanelRole = 'owner'): PanelSimulation {
     togglePlayerPresence: noop,
     kickPlayer: noop,
     whisperPlayer: noop,
+    runPlayerAction: async () => true,
     allowlistEnabled: false,
     allowlistEntries: createInitialAllowlist(),
     banEntries: createInitialBans(),
@@ -255,6 +263,7 @@ function createMockSim(role: PanelRole = 'owner'): PanelSimulation {
 
     notifications: createInitialNotifications(),
     unreadNotificationCount: 1,
+    markNotificationRead: noop,
     markAllNotificationsRead: noop,
     dismissNotification: noop,
     preferences: {
@@ -338,6 +347,9 @@ test('DemoLoginView clearly marks Demo Mode without real credentials', () => {
   assert.match(html, /Demo Mode/i);
   assert.match(html, /Enter Demo Dashboard/);
   assert.doesNotMatch(html, /type="password"/);
+  assert.doesNotMatch(html, /aria-label="Schematic figure view"/);
+  assert.doesNotMatch(html, /03 \/ 03/);
+  assert.doesNotMatch(html, /01 \/ 03/);
 });
 
 test('All six dashboard views render cleanly and enforce role-based gating and redactions', () => {
@@ -849,6 +861,13 @@ test('LiveUptime, NebulaSlider, and GPU scaleX meters render isolated performant
   assert.match(stageHtml, /origin-left/);
   assert.match(stageHtml, /scaleX\(1\.0000\)/);
   assert.doesNotMatch(stageHtml, /transition-\[width\]/);
+  assert.match(stageHtml, /branched-menu/);
+  assert.match(stageHtml, /branched-menu__reach/);
+  assert.match(stageHtml, /Stage &amp; Verify/);
+  assert.match(stageHtml, /Swap &amp; Configure/);
+  assert.match(stageHtml, /Boot &amp; Health/);
+  assert.match(stageHtml, /3\/3/);
+  assert.match(stageHtml, /Instance online:/);
 });
 
 test('All 12 Uiverse components render cleanly across views with real Nebula Craft bindings and MIT attributions', async () => {
@@ -1013,10 +1032,12 @@ test('All 12 Uiverse components render cleanly across views with real Nebula Cra
     renderToStaticMarkup(h(AnimatedLaunchButton, { state: 'launched', onClick: () => undefined })),
     /data-state="launched"/,
   );
-  assert.match(
-    renderToStaticMarkup(h(MotionProvider, null, h(ExpandableUtilityMenu, { sim: ownerSim }))),
-    /Workspace Utility Deck/,
+  const utilMenuHtml = renderToStaticMarkup(
+    h(MotionProvider, null, h(ExpandableUtilityMenu, { sim: ownerSim })),
   );
+  assert.match(utilMenuHtml, /Workspace Utility Deck/);
+  assert.match(utilMenuHtml, /Operator Notes/);
+  assert.match(utilMenuHtml, /Recent Alerts \(/);
   assert.match(
     renderToStaticMarkup(h(InteractiveThreeCards, { sim: ownerSim })),
     /Bedrock Engine/,
@@ -1135,5 +1156,67 @@ test('parseServerPropertiesText applies edited properties cleanly and rejects in
   assert.equal(invalid.ok, false);
 });
 
+test('Live Bedrock gamerules, auto-backup before stop, playtime stats, and player quick actions render cleanly', () => {
+  const ownerSim = createMockSim('owner');
 
+  assert.equal(formatCompactPlaytime(45), '45s');
+  assert.equal(formatCompactPlaytime(185), '3m');
+  assert.equal(formatCompactPlaytime(8100), '2h 15m');
+  assert.equal(formatCompactPlaytime(93600), '1d 2h');
 
+  const opsHtml = renderToStaticMarkup(h(DialogProvider, null, h(OperationsView, { sim: ownerSim })));
+  assert.match(opsHtml, /Backup before stop/);
+  assert.match(opsHtml, /Live Bedrock Gamerules/);
+  assert.match(opsHtml, /Keep Inventory/);
+  assert.match(opsHtml, /Show Coordinates/);
+
+  const worldsHtml = renderToStaticMarkup(h(DialogProvider, null, h(WorldsView, { sim: ownerSim })));
+  assert.match(worldsHtml, /Gamerules/);
+
+  const customRulesHtml = renderToStaticMarkup(
+    h(
+      GamerulesCard,
+      {
+        sim: {
+          ...ownerSim,
+          gamerules: {
+            ...DEFAULT_GAMERULES_SNAPSHOT,
+            rules: { ...DEFAULT_GAMERULES_SNAPSHOT.rules, keepinventory: true },
+            overrides: { keepinventory: true },
+            overriddenKeys: ['keepinventory'],
+          },
+        },
+      },
+    ),
+  );
+  assert.match(customRulesHtml, /Live Console Ready/);
+  assert.match(customRulesHtml, /Sync from Server/);
+  assert.match(customRulesHtml, /Custom/);
+
+  const rosterHtml = renderToStaticMarkup(
+    h(
+      MotionProvider,
+      null,
+      h(PlayerRosterDrawer, {
+        open: true,
+        onClose: () => undefined,
+        players: ownerSim.players,
+        maxPlayers: 10,
+        serverStatus: 'running',
+        role: 'owner',
+        canOperate: true,
+        canAdmin: true,
+        activeWorldName: 'Aetheria',
+        onToggleOp: () => undefined,
+        onKickPlayer: () => undefined,
+        onWhisperPlayer: () => undefined,
+        onPlayerAction: async () => true,
+        onCopyText: async () => undefined,
+        onOpenConsole: () => undefined,
+      }),
+    ),
+  );
+  assert.match(rosterHtml, /Session /);
+  assert.match(rosterHtml, /Total /);
+  assert.match(rosterHtml, />Actions</);
+});

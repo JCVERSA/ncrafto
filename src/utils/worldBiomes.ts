@@ -24,7 +24,7 @@ const BIOME_THEMES: Record<WorldBiomeId, WorldBiomeTheme> = {
     ringColor: 'rgba(155, 230, 176, 0.28)',
     sheenColor: 'rgba(155, 230, 176, 0.14)',
     washGradient: 'radial-gradient(280px 140px at 0% 0%, rgba(155, 230, 176, 0.12), transparent 72%)',
-    fallbackGradient: 'linear-gradient(145deg, #1d3528 0%, #152130 65%, #120e1b 100%)',
+    fallbackGradient: 'linear-gradient(145deg, #1d3528 0%, #152130 65%, #08060E 100%)',
     imageScaleClass: 'scale-[1.03]',
   },
   crimson: {
@@ -35,7 +35,7 @@ const BIOME_THEMES: Record<WorldBiomeId, WorldBiomeTheme> = {
     ringColor: 'rgba(255, 184, 117, 0.30)',
     sheenColor: 'rgba(255, 143, 102, 0.15)',
     washGradient: 'radial-gradient(280px 140px at 0% 0%, rgba(255, 143, 102, 0.13), transparent 72%)',
-    fallbackGradient: 'linear-gradient(145deg, #3c1b22 0%, #2b1828 65%, #120e1b 100%)',
+    fallbackGradient: 'linear-gradient(145deg, #3c1b22 0%, #2b1828 65%, #08060E 100%)',
     // Zoom past the soft rounded corner framing baked into the generated JPEG
     imageScaleClass: 'scale-[1.16]',
   },
@@ -47,7 +47,7 @@ const BIOME_THEMES: Record<WorldBiomeId, WorldBiomeTheme> = {
     ringColor: 'rgba(105, 229, 234, 0.28)',
     sheenColor: 'rgba(105, 229, 234, 0.14)',
     washGradient: 'radial-gradient(280px 140px at 0% 0%, rgba(105, 229, 234, 0.11), transparent 72%)',
-    fallbackGradient: 'linear-gradient(145deg, #172736 0%, #1d162e 65%, #120e1b 100%)',
+    fallbackGradient: 'linear-gradient(145deg, #172736 0%, #1d162e 65%, #08060E 100%)',
     imageScaleClass: 'scale-[1.04]',
   },
   archive: {
@@ -58,7 +58,7 @@ const BIOME_THEMES: Record<WorldBiomeId, WorldBiomeTheme> = {
     ringColor: 'rgba(216, 185, 138, 0.26)',
     sheenColor: 'rgba(216, 185, 138, 0.11)',
     washGradient: 'radial-gradient(280px 140px at 0% 0%, rgba(216, 185, 138, 0.10), transparent 72%)',
-    fallbackGradient: 'linear-gradient(145deg, #2f2820 0%, #1e1c28 65%, #120e1b 100%)',
+    fallbackGradient: 'linear-gradient(145deg, #2f2820 0%, #1e1c28 65%, #08060E 100%)',
     imageScaleClass: 'scale-[1.03]',
   },
 };

@@ -17,7 +17,7 @@
   grid-template-columns: 1fr;
   gap: 10px;
   border-radius: 14px;
-  background-color: #120e1b;
+  background-color: #08060E;
   border: 1px solid rgba(243, 238, 252, 0.06);
   padding: 10px;
   overflow: hidden;
@@ -110,18 +110,18 @@
   height: 16px;
   padding: 0 4px;
   border-radius: 999px;
-  background-color: #8b5cf6;
+  background-color: var(--primary-purple, #7c3aed);
   color: #ffffff;
   font-family: var(--font-mono, 'JetBrains Mono', monospace);
   font-size: 9px;
   font-weight: 700;
   line-height: 16px;
   text-align: center;
-  border: 2px solid #120e1b;
+  border: 2px solid #08060E;
 }
 
 .uiv-util-rail__dot--moss {
-  background-color: #16a34a;
+  background-color: var(--nether-moss-solid, #1e6e46);
 }
 
 .uiv-util-drawer {

@@ -43,6 +43,22 @@ export class PlayerRoster extends EventEmitter {
           || typeof record.firstSeenAt !== 'string' || Number.isNaN(Date.parse(record.firstSeenAt))
           || typeof record.lastSeenAt !== 'string' || Number.isNaN(Date.parse(record.lastSeenAt))) continue;
         const xuid = typeof record.xuid === 'string' && /^\d{1,20}$/.test(record.xuid) ? record.xuid : null;
+        const storedTotal = typeof record.totalPlaytimeSeconds === 'number'
+          && Number.isFinite(record.totalPlaytimeSeconds)
+          && record.totalPlaytimeSeconds >= 0
+          ? Math.floor(record.totalPlaytimeSeconds)
+          : 0;
+        const storedSessionStart = typeof record.sessionStartedAt === 'string'
+          && !Number.isNaN(Date.parse(record.sessionStartedAt))
+          ? record.sessionStartedAt
+          : null;
+        let creditedSeconds = storedTotal;
+        if (record.online === true && storedSessionStart) {
+          const elapsed = Math.floor((Date.parse(record.lastSeenAt) - Date.parse(storedSessionStart)) / 1000);
+          if (Number.isFinite(elapsed) && elapsed > 0) {
+            creditedSeconds += elapsed;
+          }
+        }
         const player: ManagedPlayer = {
           id: record.id.slice(0, 128),
           xuid,
@@ -52,6 +68,8 @@ export class PlayerRoster extends EventEmitter {
           // Panel startup is not a player event. Preserve the last observation
           // instead of inventing a new last-seen time for a stale online flag.
           lastSeenAt: record.lastSeenAt,
+          sessionStartedAt: null,
+          totalPlaytimeSeconds: creditedSeconds,
         };
         this.players.set(player.id, player);
       }
@@ -73,11 +91,26 @@ export class PlayerRoster extends EventEmitter {
 
   markAllOffline(): Promise<void> {
     let changed = false;
+    const nowMs = Date.now();
     for (const [id, player] of this.players) {
-      if (!player.online) continue;
+      if (!player.online && !player.sessionStartedAt) continue;
       changed = true;
+      let totalPlaytimeSeconds = typeof player.totalPlaytimeSeconds === 'number' && Number.isFinite(player.totalPlaytimeSeconds)
+        ? Math.max(0, Math.floor(player.totalPlaytimeSeconds))
+        : 0;
+      if (player.online && player.sessionStartedAt) {
+        const startedMs = Date.parse(player.sessionStartedAt);
+        if (!Number.isNaN(startedMs) && nowMs > startedMs) {
+          totalPlaytimeSeconds += Math.floor((nowMs - startedMs) / 1000);
+        }
+      }
       // A process exit ends the observed session, but is not a player log.
-      this.players.set(id, { ...player, online: false });
+      this.players.set(id, {
+        ...player,
+        online: false,
+        sessionStartedAt: null,
+        totalPlaytimeSeconds,
+      });
     }
     if (changed) this.emit('change');
     return changed ? this.persist() : Promise.resolve();
@@ -90,8 +123,24 @@ export class PlayerRoster extends EventEmitter {
 
   private recordEvent(event: PlayerLifecycleDetails): void {
     const id = event.playerKey.slice(0, 128);
-    const now = new Date().toISOString();
+    const nowMs = Date.now();
+    const now = new Date(nowMs).toISOString();
     const current = this.players.get(id);
+    const baseTotal = typeof current?.totalPlaytimeSeconds === 'number' && Number.isFinite(current.totalPlaytimeSeconds)
+      ? Math.max(0, Math.floor(current.totalPlaytimeSeconds))
+      : 0;
+
+    let sessionStartedAt: string | null = null;
+    let totalPlaytimeSeconds = baseTotal;
+    if (event.action === 'connected') {
+      sessionStartedAt = current?.online && current.sessionStartedAt ? current.sessionStartedAt : now;
+    } else if (current?.online && current.sessionStartedAt) {
+      const startedMs = Date.parse(current.sessionStartedAt);
+      if (!Number.isNaN(startedMs) && nowMs > startedMs) {
+        totalPlaytimeSeconds += Math.floor((nowMs - startedMs) / 1000);
+      }
+    }
+
     this.players.set(id, {
       id,
       xuid: event.xuid,
@@ -99,6 +148,8 @@ export class PlayerRoster extends EventEmitter {
       online: event.action === 'connected',
       firstSeenAt: current?.firstSeenAt ?? now,
       lastSeenAt: now,
+      sessionStartedAt,
+      totalPlaytimeSeconds,
     });
     if (this.players.size > MAX_PLAYERS) {
       const stale = [...this.players.values()]

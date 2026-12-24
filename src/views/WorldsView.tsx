@@ -30,6 +30,7 @@ import { BdsVersionBadge } from '../components/BdsVersionBadge.tsx';
 import { ConnectedTabs } from '../components/ConnectedTabs.tsx';
 import { CopyableEndpoint } from '../components/CopyableEndpoint.tsx';
 import { useDialogs } from '../components/DialogProvider.tsx';
+import { GamerulesCard } from '../components/GamerulesCard.tsx';
 import { GlideSelect } from '../components/GlideSelect.tsx';
 import { NebulaEmptyState } from '../components/NebulaEmptyState.tsx';
 import { PageHeader } from '../components/PageHeader.tsx';
@@ -40,7 +41,7 @@ import { getWorldBiome } from '../utils/worldBiomes.ts';
 import { toGroupedBdsOptions } from '../data/bdsVersions.ts';
 import SwipeRow from '../components/SwipeRow.jsx';
 
-type InspectorTab = 'overview' | 'properties' | 'packs' | 'technical';
+type InspectorTab = 'overview' | 'properties' | 'rules' | 'packs' | 'technical';
 type WorldSort = 'lastModified' | 'name' | 'size' | 'recentlyAdded';
 type ActivityFilter = 'all' | 'active' | 'inactive';
 type PackFilter = 'all' | 'resource' | 'behavior';
@@ -259,7 +260,7 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
                 <span style={{ color: getWorldBiome(world).accentHex }}>
                   {getWorldBiome(world).label}
                 </span>
-                <span aria-hidden="true" className="text-[#8D83A6]">·</span>
+                <span aria-hidden="true" className="text-[#A297BC]">·</span>
                 <CopyableEndpoint
                   value={`worlds/${world.folder}`}
                   ariaLabel={`Copy path worlds/${world.folder}`}
@@ -302,6 +303,7 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
           tabs={[
             { value: 'overview', label: 'Overview' },
             { value: 'properties', label: 'Properties' },
+            { value: 'rules', label: 'Gamerules' },
             { value: 'packs', label: `Packs (${selectedPacks.length})` },
             { value: 'technical', label: 'Technical' },
           ]}
@@ -401,28 +403,33 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
             {inspectorTab === 'properties' && (
               <dl className="grid divide-y divide-white/[0.04] text-xs">
                 <div className="flex justify-between gap-3 py-2.5">
-                  <dt className="text-[#8D83A6]">Generation Seed</dt>
+                  <dt className="text-[#A297BC]">Generation Seed</dt>
                   <dd className="font-mono text-[#F3EEFC]">
                     {sim.capabilities.isViewer ? 'Redacted · viewer' : world.seed ?? 'Unknown'}
                   </dd>
                 </div>
                 <div className="flex justify-between gap-3 py-2.5">
-                  <dt className="text-[#8D83A6]">Gamemode</dt>
+                  <dt className="text-[#A297BC]">Gamemode</dt>
                   <dd className="font-mono capitalize text-[#F3EEFC]">{world.configuration?.gamemode ?? 'survival'}</dd>
                 </div>
                 <div className="flex justify-between gap-3 py-2.5">
-                  <dt className="text-[#8D83A6]">Difficulty</dt>
+                  <dt className="text-[#A297BC]">Difficulty</dt>
                   <dd className="font-mono capitalize text-[#F3EEFC]">{world.configuration?.difficulty ?? 'normal'}</dd>
                 </div>
                 <div className="flex justify-between gap-3 py-2.5">
-                  <dt className="text-[#8D83A6]">Max Players</dt>
+                  <dt className="text-[#A297BC]">Max Players</dt>
                   <dd className="font-mono tabular-nums text-[#F3EEFC]">{world.configuration?.maxPlayers ?? 10}</dd>
                 </div>
                 <div className="flex justify-between gap-3 py-2.5">
-                  <dt className="text-[#8D83A6]">View Distance</dt>
+                  <dt className="text-[#A297BC]">View Distance</dt>
                   <dd className="font-mono tabular-nums text-[#F3EEFC]">{world.configuration?.viewDistance ?? 10} chunks</dd>
                 </div>
               </dl>
+            )}
+
+            {/* Gamerules Tab */}
+            {inspectorTab === 'rules' && (
+              <GamerulesCard sim={sim} embedded idPrefix="worlds-rules" />
             )}
 
             {/* Packs Tab */}
@@ -479,7 +486,7 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
                                 <span className="font-mono text-[11px] text-[#69E5EA]">v{pack.version.join('.')}</span>
                               </div>
                               <p className="mt-0.5 text-xs text-[#B8AED0]">{pack.description}</p>
-                              <p className="mt-0.5 font-mono text-[10px] text-[#8D83A6] truncate">UUID {pack.uuid}</p>
+                              <p className="mt-0.5 font-mono text-[10px] text-[#A297BC] truncate">UUID {pack.uuid}</p>
                             </div>
                             <button
                               type="button"
@@ -542,7 +549,7 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
                                 <span className="font-mono text-[11px] text-[#FFB875]">v{pack.version.join('.')}</span>
                               </div>
                               <p className="mt-0.5 text-xs text-[#B8AED0]">{pack.description}</p>
-                              <p className="mt-0.5 font-mono text-[10px] text-[#8D83A6] truncate">UUID {pack.uuid}</p>
+                              <p className="mt-0.5 font-mono text-[10px] text-[#A297BC] truncate">UUID {pack.uuid}</p>
                             </div>
                             <button
                               type="button"
@@ -568,31 +575,31 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
             {inspectorTab === 'technical' && (
               <dl className="grid divide-y divide-white/[0.04] text-xs">
                 <div className="flex justify-between gap-3 py-2.5">
-                  <dt className="text-[#8D83A6]">Folder Slug</dt>
+                  <dt className="text-[#A297BC]">Folder Slug</dt>
                   <dd className="font-mono text-[#F3EEFC]">{world.folder}</dd>
                 </div>
                 <div className="flex justify-between gap-3 py-2.5">
-                  <dt className="text-[#8D83A6]">Origin</dt>
+                  <dt className="text-[#A297BC]">Origin</dt>
                   <dd className="font-mono capitalize text-[#F3EEFC]">{world.source}</dd>
                 </div>
                 <div className="flex justify-between gap-3 py-2.5">
-                  <dt className="text-[#8D83A6]">LevelDB Chunks</dt>
+                  <dt className="text-[#A297BC]">LevelDB Chunks</dt>
                   <dd className="font-mono tabular-nums text-[#F3EEFC]">{formatBytes(world.dbSizeBytes)}</dd>
                 </div>
                 <div className="flex justify-between gap-3 py-2.5">
-                  <dt className="text-[#8D83A6]">Pack Assets</dt>
+                  <dt className="text-[#A297BC]">Pack Assets</dt>
                   <dd className="font-mono tabular-nums text-[#F3EEFC]">{formatBytes(world.packsSizeBytes)}</dd>
                 </div>
                 <div className="flex justify-between gap-3 py-2.5">
-                  <dt className="text-[#8D83A6]">Snapshots Linked</dt>
+                  <dt className="text-[#A297BC]">Snapshots Linked</dt>
                   <dd className="font-mono tabular-nums text-[#F3EEFC]">{world.backupCount}</dd>
                 </div>
                 <div className="flex justify-between gap-3 py-2.5">
-                  <dt className="text-[#8D83A6]">Added</dt>
+                  <dt className="text-[#A297BC]">Added</dt>
                   <dd className="font-mono tabular-nums text-[#F3EEFC]">{formatTimestamp(world.createdAt)}</dd>
                 </div>
                 <div className="flex justify-between gap-3 py-2.5">
-                  <dt className="text-[#8D83A6]">Last Modified</dt>
+                  <dt className="text-[#A297BC]">Last Modified</dt>
                   <dd className="font-mono tabular-nums text-[#F3EEFC]">{formatTimestamp(world.lastModifiedAt)}</dd>
                 </div>
               </dl>
@@ -609,7 +616,7 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
         title={
           <>
             World Library{' '}
-            <span className="font-mono text-base font-normal text-[#8D83A6] tabular-nums">
+            <span className="font-mono text-base font-normal text-[#A297BC] tabular-nums">
               ({filteredWorlds.length} / {sim.worlds.length})
             </span>
           </>
@@ -644,7 +651,7 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
       {/* Multi-Facet Filter Bar */}
       <section aria-label="Filter worlds" className="flex flex-wrap items-center gap-2.5">
         <div className="relative flex-1 min-w-[200px]">
-          <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#8D83A6]" />
+          <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#A297BC]" />
           <input
             type="search"
             aria-label="Search worlds"
@@ -903,10 +910,10 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
                             {isActive ? (
                               <span className="shrink-0 whitespace-nowrap font-mono text-[11px] font-semibold text-[#9BE6B0]">· Active</span>
                             ) : (
-                              <span className="shrink-0 whitespace-nowrap font-mono text-[11px] text-[#8D83A6]">· Inactive</span>
+                              <span className="shrink-0 whitespace-nowrap font-mono text-[11px] text-[#A297BC]">· Inactive</span>
                             )}
                           </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-[#8D83A6]">
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-[#A297BC]">
                             <span style={{ color: getWorldBiome(world).accentHex }}>
                               {getWorldBiome(world).label}
                             </span>
@@ -980,7 +987,7 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
               >
                 <ArrowLeft size={14} /> World Library
               </button>
-              <span className="truncate font-mono text-xs text-[#8D83A6]">{selectedWorld.name}</span>
+              <span className="truncate font-mono text-xs text-[#A297BC]">{selectedWorld.name}</span>
             </div>
             <div className="-mt-3 rounded-b-2xl bg-[#1C1728] p-4">
               {renderInspectorBody(selectedWorld, `${NEBULA_LAYOUT_IDS.worldInspectorTab}-mobile`)}

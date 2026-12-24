@@ -36,7 +36,7 @@ function EmptyMotif({ motif }: { motif: NonNullable<NebulaEmptyStateProps['motif
     return (
       <svg width="42" height="42" viewBox="0 0 44 44" fill="none" className="text-[#69E5EA]" aria-hidden="true">
         <rect x="7" y="10" width="30" height="8" rx="3" stroke="currentColor" strokeOpacity="0.4" strokeWidth="1.5" fill="#15111F" />
-        <path d="M10 18H34V32C34 33.6569 32.6569 35 31 35H13C11.3431 35 10 33.6569 10 32V18Z" stroke="currentColor" strokeOpacity="0.3" strokeWidth="1.5" fill="#120E1B" />
+        <path d="M10 18H34V32C34 33.6569 32.6569 35 31 35H13C11.3431 35 10 33.6569 10 32V18Z" stroke="currentColor" strokeOpacity="0.3" strokeWidth="1.5" fill="#08060E" />
         <path d="M18 24H26" stroke="#A78BFA" strokeWidth="1.8" strokeLinecap="round" />
       </svg>
     );
@@ -71,21 +71,12 @@ export function NebulaEmptyState({
         compact ? 'py-7 px-4 gap-2.5' : 'py-10 px-6 gap-3'
       }`}
     >
-      <div className="relative grid place-items-center">
-        <div
-          className="pointer-events-none absolute -inset-3 rounded-full opacity-70"
-          style={{
-            background: 'radial-gradient(circle, rgba(167, 139, 250, 0.14) 0%, transparent 70%)',
-          }}
-          aria-hidden="true"
-        />
-        <div className="relative">
-          <EmptyMotif motif={motif} />
-        </div>
+      <div className="grid h-14 w-14 place-items-center rounded-2xl border border-white/[0.09] bg-[#15111F]/86 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
+        <EmptyMotif motif={motif} />
       </div>
       <div className="space-y-1 max-w-sm">
         <p className="text-sm font-semibold text-[#F3EEFC]">{title}</p>
-        <p className="text-xs leading-relaxed text-[#8D83A6]">{description}</p>
+        <p className="text-xs leading-relaxed text-[#A297BC]">{description}</p>
       </div>
       {actionLabel && onAction && (
         <motion.button

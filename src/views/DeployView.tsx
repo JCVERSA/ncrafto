@@ -236,7 +236,7 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
               </div>
             }
             headerMeta={
-              <span className="hidden sm:inline font-mono text-xs text-[#8D83A6] truncate max-w-[160px]">
+              <span className="hidden sm:inline font-mono text-xs text-[#A297BC] truncate max-w-[160px]">
                 {activeWorldSummary}
               </span>
             }
@@ -257,12 +257,12 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
                   }}
                   className={`rounded-xl p-3.5 text-left transition-colors ${
                     sim.worldSelection.mode === 'existing'
-                      ? 'bg-[#241A35] ring-1 ring-[#8B5CF6]/70'
-                      : 'bg-[#120E1B] hover:bg-[#1C1728]'
+                      ? 'bg-[#241A35] ring-1 ring-[#7C3AED]/70'
+                      : 'bg-[#08060E] hover:bg-[#1C1728]'
                   }`}
                 >
                   <div className="text-sm font-semibold text-[#F3EEFC]">Resume Existing World</div>
-                  <div className="mt-0.5 text-xs text-[#8D83A6]">
+                  <div className="mt-0.5 text-xs text-[#A297BC]">
                     {matchingReadyWorlds.length} ready world(s) on BDS {config.version}
                   </div>
                 </button>
@@ -278,12 +278,12 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
                   }}
                   className={`rounded-xl p-3.5 text-left transition-colors ${
                     sim.worldSelection.mode === 'new'
-                      ? 'bg-[#241A35] ring-1 ring-[#8B5CF6]/70'
-                      : 'bg-[#120E1B] hover:bg-[#1C1728]'
+                      ? 'bg-[#241A35] ring-1 ring-[#7C3AED]/70'
+                      : 'bg-[#08060E] hover:bg-[#1C1728]'
                   }`}
                 >
                   <div className="text-sm font-semibold text-[#F3EEFC]">Create New World</div>
-                  <div className="mt-0.5 text-xs text-[#8D83A6]">
+                  <div className="mt-0.5 text-xs text-[#A297BC]">
                     Keeps existing worlds untouched in worlds/
                   </div>
                 </button>
@@ -313,13 +313,13 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
                             className={`flex items-center gap-3 rounded-xl p-3 text-left transition-colors ${
                               selected
                                 ? 'bg-[#9BE6B0]/10 ring-1 ring-[#9BE6B0]/45 text-[#F3EEFC]'
-                                : 'bg-[#120E1B] text-[#B8AED0] hover:bg-[#1C1728]'
+                                : 'bg-[#08060E] text-[#B8AED0] hover:bg-[#1C1728]'
                             }`}
                           >
                             <WorldThumbnail world={world} size="sm" />
                             <div className="min-w-0">
                               <div className="truncate text-xs font-bold text-[#F3EEFC]">{world.name}</div>
-                              <div className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-[#8D83A6]">
+                              <div className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-[#A297BC]">
                                 <span style={{ color: getWorldBiome(world).accentHex }}>
                                   {getWorldBiome(world).label}
                                 </span>
@@ -375,7 +375,7 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
               </div>
             }
             headerMeta={
-              <span className="hidden sm:inline font-mono text-xs capitalize text-[#8D83A6]">
+              <span className="hidden sm:inline font-mono text-xs capitalize text-[#A297BC]">
                 {config.gamemode} · {config.difficulty}
               </span>
             }
@@ -474,8 +474,8 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
                     ]}
                     value={config.allowCheats ? 'on' : 'off'}
                     disabled={locked}
-                    chipColor="#120E1B"
-                    activeColor="#8B5CF6"
+                    chipColor="#08060E"
+                    activeColor="#7C3AED"
                     textColor="#B8AED0"
                     activeTextColor="#FFFFFF"
                     size="md"
@@ -523,7 +523,7 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
               </div>
             }
             headerMeta={
-              <span className="hidden sm:inline font-mono text-xs tabular-nums text-[#8D83A6]">
+              <span className="hidden sm:inline font-mono text-xs tabular-nums text-[#A297BC]">
                 {sim.capabilities.isViewer ? 'Redacted' : `${config.adminXuids.filter((x) => x.trim()).length} admin(s)`}
               </span>
             }
@@ -571,7 +571,7 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
 
                   return (
                     <div key={index} className="flex items-center gap-2">
-                      <span className="w-6 text-center font-mono text-xs text-[#8D83A6] tabular-nums">#{index + 1}</span>
+                      <span className="w-6 text-center font-mono text-xs text-[#A297BC] tabular-nums">#{index + 1}</span>
                       {sim.backendConnected && avatarKey && (
                         <BedrockAvatar
                           name={matchedPlayer?.name ?? trimmedEntry}
@@ -655,7 +655,7 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
               )}
 
               {!sim.capabilities.isViewer && (
-                <p className="text-[11px] text-[#8D83A6]">
+                <p className="text-[11px] text-[#A297BC]">
                   Enter a 16-digit Xbox XUID or a Bedrock gamertag — gamertags resolve automatically via mc-api.io when you Save or Deploy.
                 </p>
               )}
@@ -680,7 +680,7 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
               </div>
             }
             headerMeta={
-              <span className="hidden sm:inline font-mono text-xs tabular-nums text-[#8D83A6]">
+              <span className="hidden sm:inline font-mono text-xs tabular-nums text-[#A297BC]">
                 Sim {config.advanced.simulationDistance} · {config.advanced.levelType}
               </span>
             }
@@ -772,7 +772,7 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
                 >
                   Require clients to download active texture packs
                 </SpringCheck>
-                <span className="font-mono text-[11px] text-[#8D83A6]">allow-list=false (panel managed)</span>
+                <span className="font-mono text-[11px] text-[#A297BC]">allow-list=false (panel managed)</span>
               </div>
             </div>
           </ConnectedExpandable>
@@ -795,27 +795,27 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
 
               <dl className="grid divide-y divide-white/[0.04] text-xs min-w-0">
                 <div className="flex items-baseline justify-between gap-3 py-2 min-w-0">
-                  <dt className="text-[#8D83A6] shrink-0">BDS Version</dt>
+                  <dt className="text-[#A297BC] shrink-0">BDS Version</dt>
                   <dd className="font-mono font-semibold text-[#F3EEFC] truncate min-w-0 text-right">{config.version}</dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-3 py-2 min-w-0">
-                  <dt className="text-[#8D83A6] shrink-0">World</dt>
+                  <dt className="text-[#A297BC] shrink-0">World</dt>
                   <dd className="font-mono text-[#A78BFA] truncate min-w-0 text-right">
                     {sim.worldSelection.mode === 'new' ? `New (${config.levelName})` : `worlds/${config.levelName}`}
                   </dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-3 py-2 min-w-0">
-                  <dt className="text-[#8D83A6] shrink-0">Mode &amp; Difficulty</dt>
+                  <dt className="text-[#A297BC] shrink-0">Mode &amp; Difficulty</dt>
                   <dd className="font-mono capitalize text-[#F3EEFC] truncate min-w-0 text-right">
                     {config.gamemode} · {config.difficulty}
                   </dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-3 py-2 min-w-0">
-                  <dt className="text-[#8D83A6] shrink-0">Player Limit</dt>
+                  <dt className="text-[#A297BC] shrink-0">Player Limit</dt>
                   <dd className="font-mono tabular-nums text-[#F3EEFC] shrink-0">{config.maxPlayers} slots</dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-3 py-2 min-w-0">
-                  <dt className="text-[#8D83A6] shrink-0">Administrators</dt>
+                  <dt className="text-[#A297BC] shrink-0">Administrators</dt>
                   <dd className="font-mono tabular-nums text-[#F3EEFC] shrink-0">
                     {sim.capabilities.isViewer ? 'Redacted' : `${config.adminXuids.filter((x) => x.trim()).length} XUID(s)`}
                   </dd>
@@ -823,9 +823,9 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
               </dl>
 
               {/* Connection Address & Animated Copy Button */}
-              <div className="rounded-xl bg-[#120E1B] px-3.5 py-3 flex items-center justify-between gap-3 min-w-0">
+              <div className="rounded-xl bg-[#08060E] px-3.5 py-3 flex items-center justify-between gap-3 min-w-0">
                 <div className="min-w-0 flex-1">
-                  <div className="text-[11px] font-semibold text-[#8D83A6]">
+                  <div className="text-[11px] font-semibold text-[#A297BC]">
                     Server Connection Address
                   </div>
                   <div className="mt-0.5 truncate font-mono text-xs font-semibold text-[#69E5EA]">
@@ -957,20 +957,20 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
         >
           <div className="grid gap-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="rounded-xl bg-[#120E1B] px-3.5 py-2.5">
-                <div className="text-[11px] text-[#8D83A6]">Relay Endpoint</div>
+              <div className="rounded-xl bg-[#08060E] px-3.5 py-2.5">
+                <div className="text-[11px] text-[#A297BC]">Relay Endpoint</div>
                 <div className="mt-0.5 truncate font-mono text-xs font-semibold text-[#69E5EA]">
                   {connectionEndpoint}
                 </div>
               </div>
-              <div className="rounded-xl bg-[#120E1B] px-3.5 py-2.5">
-                <div className="text-[11px] text-[#8D83A6]">Target World</div>
+              <div className="rounded-xl bg-[#08060E] px-3.5 py-2.5">
+                <div className="text-[11px] text-[#A297BC]">Target World</div>
                 <div className="mt-0.5 truncate font-mono text-xs font-semibold text-[#A78BFA]">
                   worlds/{config.levelName}
                 </div>
               </div>
-              <div className="rounded-xl bg-[#120E1B] px-3.5 py-2.5">
-                <div className="text-[11px] text-[#8D83A6]">Operators</div>
+              <div className="rounded-xl bg-[#08060E] px-3.5 py-2.5">
+                <div className="text-[11px] text-[#A297BC]">Operators</div>
                 <div className="mt-0.5 font-mono text-xs font-semibold text-[#9BE6B0]">
                   {sim.capabilities.isViewer ? 'Redacted' : `${config.adminXuids.filter((x) => x.trim()).length} ops`}
                 </div>
@@ -978,11 +978,11 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
             </div>
 
             <div className="overflow-hidden rounded-xl bg-[#08060E] ring-1 ring-white/[0.06]">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] bg-[#120E1B] px-3.5 py-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] bg-[#08060E] px-3.5 py-2">
                 <div className="flex items-center gap-2 text-[11px]">
                   <span className="font-mono font-semibold text-[#F3EEFC]">server.properties</span>
-                  <span className="text-[#8D83A6]">·</span>
-                  <span className="text-[#8D83A6]">
+                  <span className="text-[#A297BC]">·</span>
+                  <span className="text-[#A297BC]">
                     {editingProperties ? 'Text editor mode' : 'Preview'}
                   </span>
                 </div>
@@ -1043,7 +1043,7 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
                             : 'Draft properties confirmed with no changes.',
                         );
                       }}
-                      className="inline-flex h-7 items-center gap-1 rounded-md border border-[#A78BFA]/45 bg-[#8B5CF6] px-2.5 text-[11px] font-semibold text-white hover:bg-[#9B72FF] disabled:opacity-45 transition-colors"
+                      className="inline-flex h-7 items-center gap-1 rounded-md border border-[#A78BFA]/45 bg-[#7C3AED] px-2.5 text-[11px] font-semibold text-white hover:bg-[#9B72FF] disabled:opacity-45 transition-colors"
                     >
                       <Check size={12} aria-hidden="true" />
                       Apply

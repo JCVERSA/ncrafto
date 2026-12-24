@@ -12,9 +12,10 @@ import { BedrockMetricsSampler } from './bedrock/processMetrics.ts';
 import { PlayerRoster } from './bedrock/playerRoster.ts';
 import { BedrockRecoveryManager } from './bedrock/recovery.ts';
 import { BedrockRestartScheduler } from './bedrock/scheduler.ts';
-import { BedrockSnapshotManager } from './bedrock/snapshots.ts';
+import { BedrockSnapshotManager, tryCreateBeforeStopSnapshot } from './bedrock/snapshots.ts';
 import { WorldManager } from './bedrock/worldManager.ts';
 import { WelcomeMessageManager } from './bedrock/welcomeMessage.ts';
+import { BedrockGamerulesManager } from './bedrock/gamerules.ts';
 import { ModerationStore } from './moderation.ts';
 import { MonitoringService } from './monitoring.ts';
 import { BedrockNetworkMonitor } from './networkProbe.ts';
@@ -54,6 +55,7 @@ export interface NebulaServerInstance {
   recovery: BedrockRecoveryManager;
   players: PlayerRoster;
   welcomeMessage: WelcomeMessageManager;
+  gamerules: BedrockGamerulesManager;
   moderation: ModerationStore;
   monitoring: MonitoringService;
   scheduler: BedrockRestartScheduler;
@@ -128,7 +130,6 @@ export async function createNebulaServer(options: NebulaServerOptions = {}): Pro
   const audit = new AuditLog(dataDirectory);
   await audit.initialize();
 
-  const scheduler = new BedrockRestartScheduler(state, bedrockConsole, pipeline);
   const metricsSampler = new BedrockMetricsSampler(state);
   const snapshots = new BedrockSnapshotManager(
     dataDirectory,
@@ -139,6 +140,13 @@ export async function createNebulaServer(options: NebulaServerOptions = {}): Pro
   );
   await snapshots.initialize();
 
+  const scheduler = new BedrockRestartScheduler(state, bedrockConsole, pipeline, process.env, async () => {
+    const result = await tryCreateBeforeStopSnapshot(snapshots, state, worldManager, bedrockConsole);
+    if (result.snapshot) {
+      await audit.record(null, 'world-snapshot-created', `Auto-backup before scheduled restart created (${result.snapshot.sizeBytes} bytes).`).catch(() => undefined);
+    }
+  });
+
   const recovery = new BedrockRecoveryManager(dataDirectory, state, bedrockConsole, pipeline);
   await recovery.initialize();
 
@@ -147,6 +155,9 @@ export async function createNebulaServer(options: NebulaServerOptions = {}): Pro
 
   const welcomeMessage = new WelcomeMessageManager(dataDirectory, bedrockConsole, state);
   await welcomeMessage.initialize();
+
+  const gamerules = new BedrockGamerulesManager(dataDirectory, bedrockConsole, state);
+  await gamerules.initialize();
 
   const moderation = new ModerationStore(dataDirectory, bedrockConsole);
   await moderation.initialize();
@@ -247,6 +258,7 @@ export async function createNebulaServer(options: NebulaServerOptions = {}): Pro
     recovery,
     players,
     welcomeMessage,
+    gamerules,
     network,
     monitoring,
     audit,
@@ -359,6 +371,7 @@ export async function createNebulaServer(options: NebulaServerOptions = {}): Pro
       monitoring.shutdown().catch(() => undefined),
       players.shutdown().catch(() => undefined),
       welcomeMessage.shutdown().catch(() => undefined),
+      gamerules.shutdown().catch(() => undefined),
       metricsSampler.shutdown().catch(() => undefined),
       portwarpRunner.shutdown().catch(() => undefined),
       playitRunner.shutdown().catch(() => undefined),
@@ -383,6 +396,7 @@ export async function createNebulaServer(options: NebulaServerOptions = {}): Pro
     recovery,
     players,
     welcomeMessage,
+    gamerules,
     moderation,
     monitoring,
     scheduler,

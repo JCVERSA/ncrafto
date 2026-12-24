@@ -132,9 +132,8 @@
   height: 26px;
   padding: 0 10px 0 8px;
   border-radius: 13px;
-  background: color-mix(in srgb, var(--rf-bg) 72%, transparent);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: color-mix(in srgb, var(--rf-bg) 92%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 0 1px rgba(243, 238, 252, 0.12);
   opacity: 1;
   transform: translateY(0);
   pointer-events: none;
@@ -176,7 +175,6 @@
 @keyframes refine-frame-label {
   from {
     opacity: 0;
-    filter: blur(2px);
   }
 }
 

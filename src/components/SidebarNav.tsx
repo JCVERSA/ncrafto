@@ -156,7 +156,7 @@ export const SidebarNav = memo(function SidebarNav({
                 <div className="text-[14px] font-bold tracking-tight text-[#F3EEFC] truncate" translate="no">
                   Nebula Craft
                 </div>
-                <div className="text-[11px] leading-tight text-[#8D83A6] truncate">
+                <div className="text-[11px] leading-tight text-[#A297BC] truncate">
                   Bedrock Control Deck
                 </div>
               </div>
@@ -168,7 +168,7 @@ export const SidebarNav = memo(function SidebarNav({
               title="Collapse sidebar"
               aria-label="Collapse sidebar"
               aria-expanded="true"
-              className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-[#8D83A6] hover:bg-[#1C1728] hover:text-[#F3EEFC] cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A78BFA]/70"
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-[#A297BC] hover:bg-[#1C1728] hover:text-[#F3EEFC] cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A78BFA]/70"
             >
               <PanelLeftClose size={15} />
             </button>
@@ -178,7 +178,7 @@ export const SidebarNav = memo(function SidebarNav({
 
       {/* Scrollable Grouped Navigation + Signature Active Instance Status */}
       <div
-        className={`nc-sidebar-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden ${
+        className={`nc-sidebar-scroll nc-liquid-glass-pane min-h-0 flex-1 overflow-y-auto overflow-x-hidden ${
           collapsed ? 'pl-2 pr-0 py-3' : 'pl-3 pr-0 py-3'
         } flex flex-col justify-between gap-3`}
       >
@@ -201,7 +201,7 @@ export const SidebarNav = memo(function SidebarNav({
           {RESOLVED_NAV_GROUPS.map((group, groupIdx) => (
             <div key={group.id} className="flex flex-col gap-0.5">
               {!collapsed ? (
-                <div className="px-3 pr-6 pb-1 text-[11px] font-medium text-[#8D83A6] whitespace-nowrap">
+                <div className="px-3 pr-6 pb-1 text-[11px] font-medium text-[#A297BC] whitespace-nowrap">
                   {group.label}
                 </div>
               ) : (
@@ -282,7 +282,7 @@ export const SidebarNav = memo(function SidebarNav({
                         )}
                         <span
                           className={`relative z-10 grid h-6 w-6 shrink-0 place-items-center rounded-md transition-colors duration-150 ${
-                            active ? 'text-[#A78BFA]' : 'text-[#8D83A6] group-hover:text-[#A78BFA]'
+                            active ? 'text-[#A78BFA]' : 'text-[#A297BC] group-hover:text-[#A78BFA]'
                           }`}
                         >
                           <HugeiconsIcon icon={tab.icon} size={16} strokeWidth={1.9} />
@@ -326,7 +326,7 @@ export const SidebarNav = memo(function SidebarNav({
                           ? 'bg-[#FFB875]'
                           : statusInfo.tone === 'danger'
                             ? 'bg-[#FF8F92]'
-                            : 'bg-[#8D83A6]'
+                            : 'bg-[#A297BC]'
                     }`}
                     aria-hidden="true"
                   />
@@ -340,7 +340,7 @@ export const SidebarNav = memo(function SidebarNav({
               className="w-full rounded-xl bg-[#1C1728]/85 ring-1 ring-white/[0.06] p-2.5 text-left hover:bg-[#241A35]/85 transition-colors space-y-2"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-medium text-[#8D83A6] whitespace-nowrap">Active Instance</span>
+                <span className="text-[11px] font-medium text-[#A297BC] whitespace-nowrap">Active Instance</span>
                 <NebulaStatus
                   label={statusInfo.shortLabel}
                   tone={statusInfo.tone}
@@ -365,7 +365,7 @@ export const SidebarNav = memo(function SidebarNav({
       </div>
 
       {/* Bottom Utility Area: Settings, About, and Demo Profile */}
-      <div className={`shrink-0 border-t border-white/[0.06] flex flex-col gap-2 ${collapsed ? 'p-2.5' : 'p-3'}`}>
+      <div className={`nc-liquid-glass-footer shrink-0 border-t border-white/[0.08] flex flex-col gap-2 ${collapsed ? 'p-2.5' : 'p-3'}`}>
         <div className={`flex ${collapsed ? 'flex-col items-center gap-1' : 'items-center gap-1.5'}`}>
           <CollapsedTooltip enabled={collapsed} label="Settings" secondary="Interface preferences">
             {(tooltipProps) => (
@@ -378,7 +378,7 @@ export const SidebarNav = memo(function SidebarNav({
                   collapsed ? 'justify-center w-10 h-9' : 'flex-1 gap-2 px-2.5 h-8'
                 } rounded-lg text-xs font-medium text-[#B8AED0] hover:bg-[#1C1728] hover:text-[#F3EEFC] transition-colors whitespace-nowrap`}
               >
-                <SlidersHorizontal size={14} className="shrink-0 text-[#8D83A6]" />
+                <SlidersHorizontal size={14} className="shrink-0 text-[#A297BC]" />
                 {!collapsed && <span>Settings</span>}
               </button>
             )}
@@ -395,7 +395,7 @@ export const SidebarNav = memo(function SidebarNav({
                   collapsed ? 'justify-center w-10 h-9' : 'flex-1 gap-2 px-2.5 h-8'
                 } rounded-lg text-xs font-medium text-[#B8AED0] hover:bg-[#1C1728] hover:text-[#F3EEFC] transition-colors whitespace-nowrap`}
               >
-                <HugeiconsIcon icon={InformationCircleIcon} size={15} className="shrink-0 text-[#8D83A6]" />
+                <HugeiconsIcon icon={InformationCircleIcon} size={15} className="shrink-0 text-[#A297BC]" />
                 {!collapsed && <span>About</span>}
               </button>
             )}

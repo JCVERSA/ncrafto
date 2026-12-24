@@ -286,13 +286,13 @@ export function InteractiveCalendarCard({ sim }: { sim: PanelSimulation }) {
           <div className="mt-3 border-t border-white/[0.06] pt-3">
             <div className="flex items-center justify-between text-xs">
               <span className="font-mono font-semibold text-[#A78BFA]">{selectedKey}</span>
-              <span className="text-[11px] text-[#8D83A6] tabular-nums">
+              <span className="text-[11px] text-[#A297BC] tabular-nums">
                 {selectedEvents.length} event(s)
               </span>
             </div>
 
             {selectedEvents.length === 0 ? (
-              <p className="mt-1.5 text-xs text-[#8D83A6]">
+              <p className="mt-1.5 text-xs text-[#A297BC]">
                 No snapshots or logged operations on this date. Select today or a marked day.
               </p>
             ) : (
@@ -300,7 +300,7 @@ export function InteractiveCalendarCard({ sim }: { sim: PanelSimulation }) {
                 {selectedEvents.slice(0, 4).map((item) => (
                   <li
                     key={item.id}
-                    className="flex items-center justify-between gap-2 rounded-lg bg-[#120E1B] px-2.5 py-1.5 text-xs"
+                    className="flex items-center justify-between gap-2 rounded-lg bg-[#08060E] px-2.5 py-1.5 text-xs"
                   >
                     <span className="truncate font-medium text-[#F3EEFC]">{item.title}</span>
                     <span className="shrink-0 font-mono text-[10px] text-[#69E5EA]">

@@ -227,7 +227,7 @@ export const BedrockMetricsChart = memo(function BedrockMetricsChart({
 
         <div className="flex items-center gap-5 shrink-0">
           <div className="text-left sm:text-right">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#8D83A6]">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#A297BC]">
               <Cpu size={12} className="text-[#FFB875]" aria-hidden="true" />
               CPU {hoveredSample ? '(hover)' : measurementIsFresh ? '(live)' : '(last)'}
             </span>
@@ -237,7 +237,7 @@ export const BedrockMetricsChart = memo(function BedrockMetricsChart({
           </div>
           <div className="h-9 w-px bg-white/[0.07]" aria-hidden="true" />
           <div className="text-left sm:text-right">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#8D83A6]">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#A297BC]">
               <MemoryStick size={12} className="text-[#A78BFA]" aria-hidden="true" />
               RAM {hoveredSample ? '(hover)' : measurementIsFresh ? '(live)' : '(last)'}
             </span>
@@ -272,7 +272,7 @@ export const BedrockMetricsChart = memo(function BedrockMetricsChart({
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-[#8D83A6] tabular-nums">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-[#A297BC] tabular-nums">
             {cpuStats.peak !== null && (
               <span>
                 CPU peak <strong className="font-semibold text-[#FFB875]">{cpuStats.peak.toFixed(1)}%</strong>
@@ -447,7 +447,7 @@ export const BedrockMetricsChart = memo(function BedrockMetricsChart({
                               : 'translate(-50%, 0)',
                       }}
                     >
-                      <div className="font-mono text-[10.5px] text-[#8D83A6] tabular-nums">
+                      <div className="font-mono text-[10.5px] text-[#A297BC] tabular-nums">
                         {sampleTimeLabel(hoveredSample.timestamp, showSeconds)}
                       </div>
                       <div className="mt-1 grid gap-0.5 font-mono text-[11px] tabular-nums">
@@ -503,7 +503,7 @@ export const BedrockMetricsChart = memo(function BedrockMetricsChart({
             header={
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-[#F3EEFC]">Inspect telemetry sample table</span>
-                <span className="font-mono text-[11px] tabular-nums text-[#8D83A6]">{visibleSamples.length} samples</span>
+                <span className="font-mono text-[11px] tabular-nums text-[#A297BC]">{visibleSamples.length} samples</span>
               </div>
             }
           >

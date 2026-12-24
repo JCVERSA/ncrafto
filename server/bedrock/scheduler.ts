@@ -135,16 +135,19 @@ export class BedrockRestartScheduler {
   private readonly state: StateStore;
   private readonly bedrockConsole: BedrockConsole;
   private readonly pipeline: DeployPipeline;
+  private readonly beforeRestart?: () => Promise<void>;
 
   constructor(
     state: StateStore,
     bedrockConsole: BedrockConsole,
     pipeline: DeployPipeline,
     environment: NodeJS.ProcessEnv = process.env,
+    beforeRestart?: () => Promise<void>,
   ) {
     this.state = state;
     this.bedrockConsole = bedrockConsole;
     this.pipeline = pipeline;
+    this.beforeRestart = beforeRestart;
     this.options = readOptions(environment);
     if (this.options.enabled) {
       try {
@@ -273,6 +276,11 @@ export class BedrockRestartScheduler {
     this.countdownEndsAt = null;
     this.phase = 'restarting';
     try {
+      if (this.beforeRestart) {
+        await this.beforeRestart().catch((error) => {
+          console.warn(`[scheduler] Pre-restart hook failed: ${(error as Error).message}`);
+        });
+      }
       await this.pipeline.restartExisting();
       const server = this.state.getSnapshot().server;
       if (server.status !== 'running') {

@@ -13,7 +13,7 @@
   max-width: 100%;
   padding: 6px 12px;
   border-radius: 10px;
-  background-color: #120e1b;
+  background-color: #08060E;
   border: 1px solid rgba(167, 139, 250, 0.16);
   font-family: var(--font-mono, 'JetBrains Mono', monospace);
   font-size: 12px;
@@ -22,7 +22,7 @@
 }
 
 .uiv-wordload__prefix {
-  color: #8d83a6;
+  color: #A297BC;
   white-space: nowrap;
 }
 

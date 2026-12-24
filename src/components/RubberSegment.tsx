@@ -29,7 +29,7 @@ export function RubberSegment<T extends string>({
   size = 'lg',
   equalSlots = true,
   fullWidth = true,
-  thumbColor = '#8B5CF6',
+  thumbColor = '#7C3AED',
   className = '',
 }: RubberSegmentProps<T>) {
   return (

@@ -25,7 +25,7 @@
 }
 
 .uiv-min-sw[aria-checked='true'] {
-  background-color: #16a34a;
+  background-color: var(--nether-moss-solid, #1e6e46);
   border-color: rgba(155, 230, 176, 0.55);
 }
 

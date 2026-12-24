@@ -248,7 +248,7 @@ export function AllowlistBanManager({ sim }: { sim: PanelSimulation }) {
             </div>
             <div
               className={`font-mono text-[11px] ${
-                sim.allowlistEnabled ? 'text-[#9BE6B0]' : 'text-[#8D83A6]'
+                sim.allowlistEnabled ? 'text-[#9BE6B0]' : 'text-[#A297BC]'
               }`}
             >
               {sim.allowlistEnabled ? 'Enforced · XUID verified' : 'Open join · off'}
@@ -296,7 +296,7 @@ export function AllowlistBanManager({ sim }: { sim: PanelSimulation }) {
           <Search
             size={14}
             aria-hidden="true"
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#8D83A6]"
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#A297BC]"
           />
           <input
             type="text"
@@ -446,7 +446,7 @@ export function AllowlistBanManager({ sim }: { sim: PanelSimulation }) {
                                 type="button"
                                 aria-label={`Copy ${entry.name} XUID`}
                                 onClick={() => handleCopyXuid(entry.id, entry.name, entry.xuid)}
-                                className="grid h-6 w-6 place-items-center rounded-md text-[#8D83A6] hover:bg-[#1C1728] hover:text-[#F3EEFC] transition-colors"
+                                className="grid h-6 w-6 place-items-center rounded-md text-[#A297BC] hover:bg-[#1C1728] hover:text-[#F3EEFC] transition-colors"
                               >
                                 {copiedId === entry.id ? (
                                   <Check size={12} className="text-[#9BE6B0]" />
@@ -457,10 +457,10 @@ export function AllowlistBanManager({ sim }: { sim: PanelSimulation }) {
                             )}
                           </div>
                         </td>
-                        <td className="text-xs text-[#8D83A6]">
+                        <td className="text-xs text-[#A297BC]">
                           {entry.note || '—'}
                         </td>
-                        <td className="font-mono text-xs text-[#8D83A6] tabular-nums whitespace-nowrap">
+                        <td className="font-mono text-xs text-[#A297BC] tabular-nums whitespace-nowrap">
                           {formatTimestamp(entry.addedAt)}
                         </td>
                         <td className="text-right whitespace-nowrap">
@@ -495,7 +495,7 @@ export function AllowlistBanManager({ sim }: { sim: PanelSimulation }) {
                 <span className="text-xs font-semibold text-[#F3EEFC]">Issue Temporary or Permanent Ban</span>
                 {canAdmin && sim.players.length > 0 && (
                   <div className="flex items-center gap-2">
-                    <span className="text-[11px] text-[#8D83A6]">Quick fill:</span>
+                    <span className="text-[11px] text-[#A297BC]">Quick fill:</span>
                     <AnimatedFilterSelect
                       ariaLabel="Select player to prefill ban form"
                       value=""
@@ -642,7 +642,7 @@ export function AllowlistBanManager({ sim }: { sim: PanelSimulation }) {
                                 <div className="font-semibold text-[#F3EEFC] whitespace-nowrap">
                                   {entry.name}
                                 </div>
-                                <div className="text-[11px] text-[#8D83A6] whitespace-nowrap">
+                                <div className="text-[11px] text-[#A297BC] whitespace-nowrap">
                                   by {entry.createdBy}
                                 </div>
                               </div>
@@ -651,7 +651,7 @@ export function AllowlistBanManager({ sim }: { sim: PanelSimulation }) {
                           <td className="text-xs text-[#B8AED0] max-w-[260px]">
                             {entry.reason}
                           </td>
-                          <td className="font-mono text-xs text-[#8D83A6] tabular-nums whitespace-nowrap">
+                          <td className="font-mono text-xs text-[#A297BC] tabular-nums whitespace-nowrap">
                             <div className="inline-flex items-center gap-1.5">
                               <span>{isViewer ? 'Redacted · viewer' : (entry.xuid || 'Unlinked')}</span>
                               {!isViewer && entry.xuid && (
@@ -659,7 +659,7 @@ export function AllowlistBanManager({ sim }: { sim: PanelSimulation }) {
                                   type="button"
                                   aria-label={`Copy ${entry.name} XUID`}
                                   onClick={() => handleCopyXuid(entry.id, entry.name, entry.xuid)}
-                                  className="grid h-6 w-6 place-items-center rounded-md text-[#8D83A6] hover:bg-[#1C1728] hover:text-[#F3EEFC] transition-colors"
+                                  className="grid h-6 w-6 place-items-center rounded-md text-[#A297BC] hover:bg-[#1C1728] hover:text-[#F3EEFC] transition-colors"
                                 >
                                   {copiedId === entry.id ? (
                                     <Check size={12} className="text-[#9BE6B0]" />
@@ -676,7 +676,7 @@ export function AllowlistBanManager({ sim }: { sim: PanelSimulation }) {
                                 expiry.permanent
                                   ? 'text-[#FF8F92]'
                                   : expiry.expired
-                                    ? 'text-[#8D83A6]'
+                                    ? 'text-[#A297BC]'
                                     : 'text-[#FFB875]'
                               }`}
                             >

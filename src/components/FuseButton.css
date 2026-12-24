@@ -1,7 +1,7 @@
 .fuse-button {
   --fb-ink: #f5f5f5;
   --fb-bg: #27272a;
-  --fb-fuse: #f5a524;
+  --fb-fuse: var(--nether-magma, #ffb875);
   --fb-fuse-h: 1.5px;
   --fb-radius: 22px;
   --fb-fade: 200ms;

@@ -22,7 +22,7 @@ export function XuidConverter({ onCopy }: XuidConverterProps) {
       header={
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-[#F3EEFC]">Local XUID Converter</span>
-          <span className="font-mono text-[11px] text-[#8D83A6]">Decimal ↔ Hexadecimal</span>
+          <span className="font-mono text-[11px] text-[#A297BC]">Decimal ↔ Hexadecimal</span>
         </div>
       }
     >

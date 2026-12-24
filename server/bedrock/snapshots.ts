@@ -84,9 +84,15 @@ async function assertNoSymlinkInPath(directory: string): Promise<void> {
 function validateSettings(value: unknown, fallback?: SnapshotIndex['settings']): SnapshotIndex['settings'] {
   if (!isRecord(value)) {
     if (fallback) return fallback;
-    return { enabled: false, intervalHours: 24, retentionPerWorld: 3, maxStorageBytes: DEFAULT_MAX_STORAGE_BYTES };
+    return {
+      enabled: false,
+      intervalHours: 24,
+      retentionPerWorld: 3,
+      maxStorageBytes: DEFAULT_MAX_STORAGE_BYTES,
+      backupBeforeStop: false,
+    };
   }
-  const { enabled, intervalHours, retentionPerWorld, maxStorageBytes } = value;
+  const { enabled, intervalHours, retentionPerWorld, maxStorageBytes, backupBeforeStop } = value;
   if (typeof enabled !== 'boolean') throw new SnapshotManagerError('Le réglage snapshots.enabled doit être booléen.');
   if (!Number.isInteger(intervalHours) || Number(intervalHours) < 1 || Number(intervalHours) > 168) {
     throw new SnapshotManagerError('L’intervalle de sauvegarde doit être compris entre 1 et 168 heures.');
@@ -97,11 +103,15 @@ function validateSettings(value: unknown, fallback?: SnapshotIndex['settings']):
   if (!Number.isSafeInteger(maxStorageBytes) || Number(maxStorageBytes) < 512 * 1024 ** 2 || Number(maxStorageBytes) > 1024 ** 4) {
     throw new SnapshotManagerError('Le plafond de stockage doit être compris entre 512 Mio et 1 Tio.');
   }
+  if (backupBeforeStop !== undefined && typeof backupBeforeStop !== 'boolean') {
+    throw new SnapshotManagerError('Le réglage snapshots.backupBeforeStop doit être booléen.');
+  }
   return {
     enabled,
     intervalHours: Number(intervalHours),
     retentionPerWorld: Number(retentionPerWorld),
     maxStorageBytes: Number(maxStorageBytes),
+    backupBeforeStop: backupBeforeStop !== undefined ? backupBeforeStop : (fallback?.backupBeforeStop ?? false),
   };
 }
 
@@ -384,7 +394,7 @@ export class BedrockSnapshotManager {
         if (!isRecord(value) || !isUuid(value.id) || !isUuid(value.worldId)
           || typeof value.worldName !== 'string' || value.worldName.length > 80
           || typeof value.createdAt !== 'string' || Number.isNaN(Date.parse(value.createdAt))
-          || !['manual', 'scheduled', 'before-deploy', 'before-restore'].includes(String(value.reason))) {
+          || !['manual', 'scheduled', 'before-deploy', 'before-restore', 'before-stop'].includes(String(value.reason))) {
           throw new SnapshotManagerError(`Métadonnée de snapshot #${index + 1} invalide.`, 409);
         }
         const archivePath = this.archivePath(value.id);
@@ -460,7 +470,7 @@ export class BedrockSnapshotManager {
   }
 
   async updateSettings(input: unknown): Promise<SnapshotManagerSnapshot> {
-    const next = validateSettings(input);
+    const next = validateSettings(input, this.settings);
     const previous = this.settings;
     this.settings = next;
     try {
@@ -918,3 +928,36 @@ async function ensureRegularArchive(archivePath: string): Promise<void> {
   });
   if (!info?.isFile() || info.isSymbolicLink()) throw new SnapshotManagerError('L’archive à restaurer est absente ou non sûre.', 404);
 }
+
+export async function tryCreateBeforeStopSnapshot(
+  snapshots: BedrockSnapshotManager,
+  state: StateStore,
+  worldManager: WorldManager,
+  bedrockConsole: BedrockConsole,
+): Promise<{ snapshot: WorldSnapshot | null; warning: string | null }> {
+  const settings = snapshots.getSnapshot().settings;
+  if (!settings.backupBeforeStop) {
+    return { snapshot: null, warning: null };
+  }
+  const panelState = state.getSnapshot();
+  if (!bedrockConsole.isRunning || !bedrockConsole.isReady || panelState.server.status !== 'running') {
+    return { snapshot: null, warning: null };
+  }
+  const activeConfig = panelState.activeConfig;
+  if (!activeConfig) {
+    return { snapshot: null, warning: null };
+  }
+  const activeWorld = worldManager.findByVersionAndFolder(activeConfig.version, activeConfig.levelName);
+  if (!activeWorld) {
+    return { snapshot: null, warning: 'Active world was not found in registry; skipped pre-stop backup.' };
+  }
+  try {
+    const snapshot = await snapshots.createSnapshot(activeWorld.id, 'before-stop');
+    return { snapshot, warning: null };
+  } catch (error) {
+    const message = error instanceof Error && error.message ? error.message : 'Auto-backup before stop failed.';
+    console.warn(`[snapshots] Pre-stop backup failed for world ${activeWorld.id}: ${message}`);
+    return { snapshot: null, warning: message };
+  }
+}
+

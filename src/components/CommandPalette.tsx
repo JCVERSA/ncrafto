@@ -39,6 +39,7 @@ interface PaletteItem {
   hint: string;
   keywords: string;
   icon: ReactNode;
+  shortcut?: string;
   disabled?: boolean;
   onSelect: () => void;
 }
@@ -84,12 +85,13 @@ export function CommandPalette({
 
   const items = useMemo<PaletteItem[]>(() => {
     if (!open) return [];
-    const navItems: PaletteItem[] = PANEL_TABS.map((tab) => ({
+    const navItems: PaletteItem[] = PANEL_TABS.map((tab, index) => ({
       id: `nav-${tab.id}`,
       group: 'Navigation',
       label: `Go to ${tab.label}`,
       hint: tab.description,
       keywords: `${tab.label} ${tab.shortLabel} ${tab.description}`,
+      shortcut: `Alt+${index + 1}`,
       icon: tab.id === 'console' ? <Terminal size={15} /> : tab.id === 'worlds' ? <Globe size={15} /> : <Server size={15} />,
       onSelect: () => setActiveTab(tab.id),
     }));
@@ -132,6 +134,7 @@ export function CommandPalette({
         label: 'Run Diagnostics Sweep',
         hint: 'Run live subsystem checks & refresh report',
         keywords: 'diagnostics health checks sweep',
+        shortcut: 'Alt+D',
         icon: <Wrench size={14} className="text-[#69E5EA]" />,
         onSelect: () => {
           setActiveTab('diagnostics');
@@ -176,6 +179,7 @@ export function CommandPalette({
         label: 'Open Interface Settings',
         hint: 'Console scroll, metric seconds, sidebar width',
         keywords: 'settings preferences modal',
+        shortcut: 'Alt+S',
         icon: <SlidersHorizontal size={14} />,
         onSelect: onOpenSettings,
       },
@@ -346,7 +350,7 @@ export function CommandPalette({
         <motion.div
           role="presentation"
           {...getModalBackdropPreset(reducedMotion)}
-          className="fixed inset-0 z-[95] flex items-start justify-center bg-[#07050D]/80 px-4 pt-[12vh] backdrop-blur-md"
+          className="fixed inset-0 z-[95] flex items-start justify-center bg-[#07050D]/88 px-4 pt-[12vh]"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) onClose();
           }}
@@ -356,7 +360,7 @@ export function CommandPalette({
             aria-modal="true"
             aria-label="Nebula Craft command palette"
             {...getModalPanelPreset(reducedMotion)}
-            className="w-full max-w-[560px] overflow-hidden rounded-2xl border border-white/[0.11] bg-[#15111F] shadow-2xl"
+            className="w-full max-w-[560px] overflow-hidden rounded-2xl border border-white/[0.11] bg-[#15111F]/94 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_24px_48px_-12px_rgba(4,2,10,0.72)]"
             onMouseDown={(event) => event.stopPropagation()}
             onKeyDown={(event) => {
               if (event.key === 'Escape') {
@@ -387,9 +391,9 @@ export function CommandPalette({
                 placeholder="Jump to view, world, role, or server action…"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="w-full bg-transparent text-sm text-[#F3EEFC] placeholder:text-[#8D83A6] focus:outline-none"
+                className="w-full bg-transparent text-sm text-[#F3EEFC] placeholder:text-[#A297BC] focus:outline-none"
               />
-              <kbd className="hidden sm:inline-flex shrink-0 items-center rounded bg-[#1C1728] px-1.5 py-0.5 font-mono text-[10px] text-[#8D83A6]">
+              <kbd className="hidden sm:inline-flex shrink-0 items-center rounded bg-[#1C1728] px-1.5 py-0.5 font-mono text-[10px] text-[#A297BC]">
                 ESC
               </kbd>
             </div>
@@ -438,7 +442,7 @@ export function CommandPalette({
                   return (
                     <div key={item.id}>
                       {showHeader && (
-                        <div className="relative z-10 px-2.5 pt-2 pb-1 text-[11px] font-semibold text-[#8D83A6]">
+                        <div className="relative z-10 px-2.5 pt-2 pb-1 text-[11px] font-semibold text-[#A297BC]">
                           {item.group}
                         </div>
                       )}
@@ -462,12 +466,25 @@ export function CommandPalette({
                           </span>
                           <div className="min-w-0">
                             <div className="truncate text-xs font-semibold">{item.label}</div>
-                            <div className="truncate text-[11px] text-[#8D83A6]">{item.hint}</div>
+                            <div className="truncate text-[11px] text-[#A297BC]">{item.hint}</div>
                           </div>
                         </div>
-                        <span className="relative z-10 font-mono text-[10px] text-[#8D83A6] shrink-0">
-                          {item.disabled ? 'Locked' : active ? 'Enter' : ''}
-                        </span>
+                        <div className="relative z-10 flex items-center gap-2 shrink-0">
+                          {item.disabled ? (
+                            <span className="font-mono text-[10px] text-[#A297BC]">Locked</span>
+                          ) : (
+                            <>
+                              {item.shortcut && (
+                                <kbd className="hidden sm:inline-flex items-center rounded border border-white/[0.08] bg-[#1C1728]/90 px-1.5 py-0.5 font-mono text-[10px] text-[#B8AED0]">
+                                  {item.shortcut}
+                                </kbd>
+                              )}
+                              {active && !item.shortcut && (
+                                <span className="font-mono text-[10px] text-[#A297BC]">Enter</span>
+                              )}
+                            </>
+                          )}
+                        </div>
                       </button>
                     </div>
                   );
@@ -476,12 +493,12 @@ export function CommandPalette({
             </div>
 
             {/* Footer hints */}
-            <div className="flex items-center justify-between border-t border-white/[0.06] bg-[#120E1B] px-4 py-2 text-[11px] text-[#8D83A6]">
-              <span className="inline-flex items-center gap-1.5">
-                <Command size={12} className="text-[#A78BFA]" />
-                Bedrock control deck commands
+            <div className="flex items-center justify-between gap-2 border-t border-white/[0.06] bg-[#0B0912]/90 px-4 py-2 text-[11px] text-[#A297BC]">
+              <span className="inline-flex items-center gap-1.5 truncate">
+                <Command size={12} className="shrink-0 text-[#A78BFA]" />
+                <span className="truncate">Alt+1–6 tabs · Alt+P roster</span>
               </span>
-              <span className="font-mono">↑↓ navigate · ↵ run</span>
+              <span className="font-mono shrink-0">↑↓ navigate · ↵ run</span>
             </div>
           </motion.div>
         </motion.div>

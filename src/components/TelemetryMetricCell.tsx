@@ -66,7 +66,7 @@ export function TelemetryMetricCell({
       <div className="flex items-baseline justify-between gap-2">
         <span className="nc-meta truncate">{label}</span>
         {targetLabel && (
-          <span className="font-mono text-[11px] tabular-nums text-[#8D83A6] shrink-0">
+          <span className="font-mono text-[11px] tabular-nums text-[#A297BC] shrink-0">
             {targetLabel}
           </span>
         )}
@@ -75,7 +75,7 @@ export function TelemetryMetricCell({
       <p className={`mt-1.5 font-mono text-[22px] leading-tight font-bold tabular-nums ${ACCENT_VALUE_CLASS[accent]}`}>
         {value}
         {unit !== undefined && (
-          <span className="ml-1 text-xs font-medium text-[#8D83A6]">{unit}</span>
+          <span className="ml-1 text-xs font-medium text-[#A297BC]">{unit}</span>
         )}
       </p>
 
@@ -103,7 +103,7 @@ export function TelemetryMetricCell({
               />
             )}
           </div>
-          {meta && <div className="font-mono text-[11px] tabular-nums text-[#8D83A6] truncate">{meta}</div>}
+          {meta && <div className="font-mono text-[11px] tabular-nums text-[#A297BC] truncate">{meta}</div>}
         </div>
       ) : (
         meta && <p className="mt-2 font-mono text-[11px] tabular-nums text-[#B8AED0] truncate">{meta}</p>

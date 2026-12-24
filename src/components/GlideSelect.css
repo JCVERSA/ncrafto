@@ -313,7 +313,7 @@
 
 .glide-select__search-icon {
   flex-shrink: 0;
-  color: #8d83a6;
+  color: #A297BC;
 }
 
 .glide-select__search-input {
@@ -329,7 +329,7 @@
 }
 
 .glide-select__search-input::placeholder {
-  color: #8d83a6;
+  color: #A297BC;
 }
 
 .glide-select__search-clear {
@@ -343,7 +343,7 @@
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: #8d83a6;
+  color: #A297BC;
   cursor: pointer;
   transition: background-color 140ms ease, color 140ms ease;
 }
@@ -360,7 +360,7 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  color: #8d83a6;
+  color: #A297BC;
   white-space: nowrap;
 }
 
@@ -414,7 +414,7 @@
 
 .glide-select__group-sep,
 .glide-select__group-count {
-  color: #8d83a6;
+  color: #A297BC;
   font-weight: 400;
 }
 
@@ -429,7 +429,7 @@
 .glide-select__empty-text {
   margin: 0;
   font-size: 13px;
-  color: #8d83a6;
+  color: #A297BC;
 }
 
 .glide-select__clear-empty {

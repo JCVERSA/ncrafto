@@ -2,12 +2,17 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Ban,
   Check,
+  Clock,
   Copy,
+  Heart,
   MessageSquare,
+  Navigation,
   Search,
   Send,
   Shield,
   ShieldOff,
+  Sliders,
+  Sparkles,
   Terminal,
   User,
   UserMinus,
@@ -15,8 +20,8 @@ import {
   X,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import type { BanDurationPreset, ManagedPlayer, PanelRole, ServerLifecycle } from '../types/panel.ts';
-import { formatTimestamp } from '../state/panelSimulationCore.ts';
+import type { BanDurationPreset, GameMode, ManagedPlayer, PanelRole, PlayerActionPayload, ServerLifecycle } from '../types/panel.ts';
+import { formatCompactPlaytime, formatTimestamp } from '../state/panelSimulationCore.ts';
 import { useNebulaMotion } from '../motion/MotionProvider.tsx';
 import { getInteractiveButtonProps } from '../motion/motionPresets.ts';
 import { BedrockAvatar } from './BedrockAvatar.tsx';
@@ -39,6 +44,7 @@ interface PlayerRosterDrawerProps {
   onTogglePresence?: (playerId: string) => void;
   onKickPlayer: (playerId: string) => void;
   onWhisperPlayer: (playerId: string, message: string) => void;
+  onPlayerAction?: (playerId: string, payload: PlayerActionPayload) => Promise<boolean> | void;
   onBanPlayer?: (params: { name: string; xuid: string; reason: string; duration: BanDurationPreset }) => { ok: boolean; error?: string };
   onCopyText: (value: string, label: string) => void | Promise<void>;
   onOpenConsole: () => void;
@@ -46,11 +52,11 @@ interface PlayerRosterDrawerProps {
 }
 
 const AVATAR_PALETTES = [
-  { bg: 'from-[#2F214C] to-[#1A142B]', ring: 'rgba(167, 139, 250, 0.35)', text: '#DDD6FE' },
-  { bg: 'from-[#1B372B] to-[#12201C]', ring: 'rgba(155, 230, 176, 0.32)', text: '#BBF7D0' },
-  { bg: 'from-[#19343D] to-[#112028]', ring: 'rgba(105, 229, 234, 0.32)', text: '#A5F3FC' },
-  { bg: 'from-[#3C251C] to-[#231515]', ring: 'rgba(255, 184, 117, 0.34)', text: '#FED7AA' },
-  { bg: 'from-[#381C2C] to-[#1F1220]', ring: 'rgba(255, 143, 146, 0.32)', text: '#FECDD3' },
+  { bg: 'bg-[#241A35]', ring: 'rgba(167, 139, 250, 0.35)', text: '#DDD6FE' },
+  { bg: 'bg-[#15251D]', ring: 'rgba(155, 230, 176, 0.32)', text: '#BBF7D0' },
+  { bg: 'bg-[#13222B]', ring: 'rgba(105, 229, 234, 0.32)', text: '#A5F3FC' },
+  { bg: 'bg-[#2D1E18]', ring: 'rgba(255, 184, 117, 0.34)', text: '#FED7AA' },
+  { bg: 'bg-[#2B1722]', ring: 'rgba(255, 143, 146, 0.32)', text: '#FECDD3' },
 ];
 
 export function getPlayerAvatarPalette(name: string) {
@@ -67,7 +73,7 @@ export function getPlayerInitials(name: string): string {
 }
 
 function pingPresentation(pingMs: number | null) {
-  if (pingMs === null) return { color: 'text-[#8D83A6]', barClass: 'bg-white/[0.12]', bars: 0 };
+  if (pingMs === null) return { color: 'text-[#A297BC]', barClass: 'bg-white/[0.12]', bars: 0 };
   if (pingMs < 40) return { color: 'text-[#9BE6B0]', barClass: 'bg-[#9BE6B0]', bars: 3 };
   if (pingMs < 80) return { color: 'text-[#FFB875]', barClass: 'bg-[#FFB875]', bars: 2 };
   return { color: 'text-[#FF8F92]', barClass: 'bg-[#FF8F92]', bars: 1 };
@@ -106,6 +112,7 @@ export function PlayerRosterDrawer({
   onTogglePresence: _onTogglePresence,
   onKickPlayer,
   onWhisperPlayer,
+  onPlayerAction,
   onBanPlayer,
   onCopyText,
   onOpenConsole,
@@ -116,18 +123,33 @@ export function PlayerRosterDrawer({
   const [query, setQuery] = useState('');
   const [whisperTargetId, setWhisperTargetId] = useState<string | null>(null);
   const [whisperText, setWhisperText] = useState('');
+  const [actionsTargetId, setActionsTargetId] = useState<string | null>(null);
+  const [tpTargetByPlayer, setTpTargetByPlayer] = useState<Record<string, string>>({});
+  const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [banTargetId, setBanTargetId] = useState<string | null>(null);
   const [banReason, setBanReason] = useState('');
   const [banDuration, setBanDuration] = useState<BanDurationPreset>('24h');
   const [expandedSkinPlayerId, setExpandedSkinPlayerId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const isViewer = role === 'viewer';
   const serverRunning = serverStatus === 'running';
-  const onlineCount = serverRunning ? players.filter((p) => p.online).length : 0;
+  const onlinePlayers = useMemo(
+    () => (serverRunning ? players.filter((p) => p.online) : []),
+    [players, serverRunning],
+  );
+  const onlineCount = onlinePlayers.length;
   const opCount = players.filter((p) => p.isOperator).length;
-  const offlineCount = players.length - (serverRunning ? players.filter((p) => p.online).length : 0);
+  const offlineCount = players.length - onlineCount;
+
+  useEffect(() => {
+    if (!open || !serverRunning || typeof window === 'undefined') return undefined;
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1_000);
+    return () => window.clearInterval(timer);
+  }, [open, serverRunning]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -198,6 +220,16 @@ export function PlayerRosterDrawer({
     }
   };
 
+  const triggerQuickAction = async (player: ManagedPlayer, payload: PlayerActionPayload, busyTag: string) => {
+    if (!onPlayerAction || actionBusy) return;
+    setActionBusy(`${player.id}:${busyTag}`);
+    try {
+      await onPlayerAction(player.id, payload);
+    } finally {
+      setActionBusy(null);
+    }
+  };
+
   return (
     <AnimatePresence>
       {open && (
@@ -214,7 +246,7 @@ export function PlayerRosterDrawer({
             exit={{ opacity: 0 }}
             transition={{ duration: reducedMotion ? 0.01 : 0.18 }}
             onClick={onClose}
-            className="absolute inset-0 bg-[#06040D]/72 backdrop-blur-xs"
+            className="absolute inset-0 bg-[#06040D]/84"
             aria-hidden="true"
           />
 
@@ -228,7 +260,7 @@ export function PlayerRosterDrawer({
                 ? { duration: 0.08 }
                 : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }
             }
-            className="relative z-10 flex h-full w-full max-w-[420px] flex-col border-l border-white/[0.08] bg-[#120E1B] text-[#F3EEFC] shadow-2xl"
+            className="relative z-10 flex h-full w-full max-w-[420px] flex-col border-l border-white/[0.08] bg-[#08060E] text-[#F3EEFC] shadow-2xl"
           >
             {/* Header */}
             <div className="flex items-start justify-between gap-3 border-b border-white/[0.06] px-5 py-4">
@@ -237,8 +269,8 @@ export function PlayerRosterDrawer({
                   <Users size={16} className="text-[#A78BFA] shrink-0" aria-hidden="true" />
                   <h2 className="text-sm font-bold tracking-tight text-[#F3EEFC]">Player Roster</h2>
                 </div>
-                <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-[#8D83A6] tabular-nums">
-                  <span className={serverRunning ? 'text-[#9BE6B0] font-medium' : 'text-[#8D83A6]'}>
+                <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-[#A297BC] tabular-nums">
+                  <span className={serverRunning ? 'text-[#9BE6B0] font-medium' : 'text-[#A297BC]'}>
                     {onlineCount} / {maxPlayers} online
                   </span>
                   <span aria-hidden="true">·</span>
@@ -263,7 +295,7 @@ export function PlayerRosterDrawer({
                 <Search
                   size={14}
                   aria-hidden="true"
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#8D83A6]"
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#A297BC]"
                 />
                 <input
                   type="text"
@@ -327,9 +359,22 @@ export function PlayerRosterDrawer({
                     const isOnline = serverRunning && player.online;
                     const palette = getPlayerAvatarPalette(player.name);
                     const whisperOpen = whisperTargetId === player.id;
+                    const actionsOpen = actionsTargetId === player.id;
                     const banOpen = banTargetId === player.id;
                     const skinOpen = expandedSkinPlayerId === player.id;
                     const isCopied = copiedId === player.id;
+                    const sessionStartedMs = isOnline && player.sessionStartedAt ? Date.parse(player.sessionStartedAt) : Number.NaN;
+                    const sessionSeconds = isOnline && !Number.isNaN(sessionStartedMs)
+                      ? Math.max(0, Math.floor((nowMs - sessionStartedMs) / 1000))
+                      : 0;
+                    const baseTotalSeconds = typeof player.totalPlaytimeSeconds === 'number' && Number.isFinite(player.totalPlaytimeSeconds)
+                      ? Math.max(0, Math.floor(player.totalPlaytimeSeconds))
+                      : 0;
+                    const liveTotalSeconds = baseTotalSeconds + sessionSeconds;
+                    const otherOnlinePlayers = onlinePlayers.filter((candidate) => candidate.id !== player.id);
+                    const selectedTpTarget = tpTargetByPlayer[player.id] && otherOnlinePlayers.some((c) => c.name === tpTargetByPlayer[player.id])
+                      ? tpTargetByPlayer[player.id]!
+                      : (otherOnlinePlayers[0]?.name ?? '');
 
                     return (
                       <li key={player.id} className="py-3.5 first:pt-1">
@@ -343,12 +388,12 @@ export function PlayerRosterDrawer({
                             sizeClass={`h-10 w-10 ${isOnline ? '' : 'opacity-70'}`}
                             pixelSize={64}
                             roundedClass="rounded-[13px]"
-                            fallbackClassName={`bg-gradient-to-br ${palette.bg} font-mono text-xs font-bold ring-1 ring-white/15`}
+                            fallbackClassName={`${palette.bg} font-mono text-xs font-bold ring-1 ring-white/15`}
                             badge={
                               player.isOperator ? (
                                 <span
                                   title="Operator"
-                                  className="absolute -bottom-1 -right-1 grid h-4 w-4 place-items-center rounded-md bg-[#2C2140] text-[#A78BFA] ring-2 ring-[#120E1B]"
+                                  className="absolute -bottom-1 -right-1 grid h-4 w-4 place-items-center rounded-md bg-[#2C2140] text-[#A78BFA] ring-2 ring-[#08060E]"
                                 >
                                   <Shield size={9} aria-hidden="true" />
                                 </span>
@@ -365,8 +410,8 @@ export function PlayerRosterDrawer({
                               <PingMeter pingMs={isOnline ? player.pingMs : null} />
                             </div>
 
-                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-[#8D83A6]">
-                              <span className={isOnline ? 'text-[#9BE6B0]' : 'text-[#8D83A6]'}>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-[#A297BC]">
+                              <span className={isOnline ? 'text-[#9BE6B0]' : 'text-[#A297BC]'}>
                                 {isOnline ? 'Online' : 'Offline'}
                               </span>
                               <span aria-hidden="true">·</span>
@@ -381,8 +426,19 @@ export function PlayerRosterDrawer({
                               )}
                             </div>
 
+                            <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] text-[#A297BC]">
+                              <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                                <Clock size={10} className={isOnline ? 'text-[#69E5EA]' : 'text-[#A297BC]'} aria-hidden="true" />
+                                {isOnline ? `Session ${formatCompactPlaytime(sessionSeconds)}` : 'Total playtime'}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-mono tabular-nums text-[#B8AED0]">
+                                {isOnline ? `Total ${formatCompactPlaytime(liveTotalSeconds)}` : formatCompactPlaytime(liveTotalSeconds)}
+                              </span>
+                            </div>
+
                             <div className="mt-1.5 flex items-center gap-2">
-                              <span className="truncate font-mono text-[11px] text-[#8D83A6] tabular-nums">
+                              <span className="truncate font-mono text-[11px] text-[#A297BC] tabular-nums">
                                 XUID {isViewer ? '••••••••••••' : player.xuid}
                               </span>
                               {!isViewer && (
@@ -476,6 +532,24 @@ export function PlayerRosterDrawer({
                                   Ban
                                 </button>
                               )}
+                              {isOnline && canOperate && onPlayerAction && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActionsTargetId((curr) => (curr === player.id ? null : player.id));
+                                    setWhisperTargetId(null);
+                                  }}
+                                  className={`inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                                    actionsOpen
+                                      ? 'bg-[#69E5EA]/20 text-[#A5F3FC]'
+                                      : 'bg-[#1C1728] text-[#B8AED0] hover:bg-[#241A35] hover:text-[#F3EEFC]'
+                                  }`}
+                                >
+                                  <Sliders size={11} aria-hidden="true" />
+                                  Actions
+                                </button>
+                              )}
+
                               {backendConnected && (
                                 <button
                                   type="button"
@@ -491,6 +565,86 @@ export function PlayerRosterDrawer({
                                 </button>
                               )}
                             </div>
+
+                            {/* Quick Player Actions (Gamemode, Heal, Clear FX, TP) */}
+                            <AnimatePresence initial={false}>
+                              {actionsOpen && isOnline && canOperate && onPlayerAction && (
+                                <motion.div
+                                  initial={reducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                                  animate={{ opacity: 1, height: 'auto' }}
+                                  exit={reducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                                  transition={{ duration: reducedMotion ? 0.01 : 0.18 }}
+                                  className="mt-2.5 space-y-2.5 overflow-hidden rounded-xl bg-[#181326] p-3 ring-1 ring-white/[0.06]"
+                                >
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="text-[11px] font-semibold text-[#B8AED0]">Gamemode</span>
+                                    <div className="flex items-center gap-1">
+                                      {(['survival', 'creative', 'adventure'] as GameMode[]).map((gm) => (
+                                        <button
+                                          key={gm}
+                                          type="button"
+                                          disabled={actionBusy !== null}
+                                          onClick={() => { void triggerQuickAction(player, { action: 'gamemode', gamemode: gm }, gm); }}
+                                          className="rounded-md bg-[#08060E] px-2 py-1 text-[10.5px] font-medium capitalize text-[#CEC6E2] hover:bg-[#241A35] hover:text-[#F3EEFC] disabled:opacity-50 transition-colors"
+                                        >
+                                          {gm}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </div>
+
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      disabled={actionBusy !== null}
+                                      onClick={() => { void triggerQuickAction(player, { action: 'heal' }, 'heal'); }}
+                                      className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#9BE6B0]/12 px-2.5 text-[11px] font-medium text-[#9BE6B0] hover:bg-[#9BE6B0]/22 disabled:opacity-50 transition-colors"
+                                    >
+                                      <Heart size={11} aria-hidden="true" />
+                                      Heal &amp; Feed
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={actionBusy !== null}
+                                      onClick={() => { void triggerQuickAction(player, { action: 'clear-effects' }, 'clear'); }}
+                                      className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#08060E] px-2.5 text-[11px] font-medium text-[#B8AED0] hover:bg-[#241A35] hover:text-[#F3EEFC] disabled:opacity-50 transition-colors"
+                                    >
+                                      <Sparkles size={11} aria-hidden="true" />
+                                      Clear Effects
+                                    </button>
+                                  </div>
+
+                                  {otherOnlinePlayers.length > 0 && (
+                                    <div className="flex items-center gap-2 pt-1 border-t border-white/[0.05]">
+                                      <select
+                                        aria-label={`Teleport ${player.name} to player`}
+                                        value={selectedTpTarget}
+                                        onChange={(e) => setTpTargetByPlayer((prev) => ({ ...prev, [player.id]: e.target.value }))}
+                                        className="nether-input !py-1 !px-2 text-xs flex-1"
+                                      >
+                                        {otherOnlinePlayers.map((target) => (
+                                          <option key={target.id} value={target.name}>
+                                            TP to {target.name}
+                                          </option>
+                                        ))}
+                                      </select>
+                                      <button
+                                        type="button"
+                                        disabled={!selectedTpTarget || actionBusy !== null}
+                                        onClick={() => {
+                                          if (!selectedTpTarget) return;
+                                          void triggerQuickAction(player, { action: 'tp-player', targetName: selectedTpTarget }, 'tp');
+                                        }}
+                                        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-[#69E5EA]/15 px-2.5 text-[11px] font-semibold text-[#69E5EA] hover:bg-[#69E5EA]/25 disabled:opacity-50 transition-colors"
+                                      >
+                                        <Navigation size={11} aria-hidden="true" />
+                                        Teleport
+                                      </button>
+                                    </div>
+                                  )}
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
 
                             {/* Expandable 3D Skin Bust Preview */}
                             <AnimatePresence initial={false}>
@@ -513,7 +667,7 @@ export function PlayerRosterDrawer({
                                   />
                                   <div className="min-w-0 text-xs">
                                     <div className="font-semibold text-[#F3EEFC] truncate">{player.name}</div>
-                                    <div className="mt-0.5 text-[11px] text-[#8D83A6]">
+                                    <div className="mt-0.5 text-[11px] text-[#A297BC]">
                                       Bedrock skin bust via mc-api.io
                                     </div>
                                     <div className="mt-1 font-mono text-[10.5px] text-[#69E5EA]">
@@ -556,7 +710,7 @@ export function PlayerRosterDrawer({
                                           className={`rounded-md px-2 py-1 font-mono text-[10.5px] transition-colors ${
                                             banDuration === preset
                                               ? 'bg-[#FF8F92]/25 text-[#FFE4E6]'
-                                              : 'bg-[#120E1B] text-[#8D83A6] hover:text-[#F3EEFC]'
+                                              : 'bg-[#08060E] text-[#A297BC] hover:text-[#F3EEFC]'
                                           }`}
                                         >
                                           {preset === 'permanent' ? 'Perm' : preset}
@@ -600,7 +754,7 @@ export function PlayerRosterDrawer({
                                   <button
                                     type="submit"
                                     disabled={!whisperText.trim()}
-                                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-[#8B5CF6] px-2.5 text-[11px] font-semibold text-white hover:bg-[#7C3AED] disabled:opacity-45 transition-colors whitespace-nowrap"
+                                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-[#7C3AED] px-2.5 text-[11px] font-semibold text-white hover:bg-[#7C3AED] disabled:opacity-45 transition-colors whitespace-nowrap"
                                   >
                                     <Send size={11} aria-hidden="true" />
                                     Send
@@ -631,7 +785,7 @@ export function PlayerRosterDrawer({
                   Allowlist &amp; Bans &rarr;
                 </button>
               ) : (
-                <span className="text-[11px] text-[#8D83A6]">
+                <span className="text-[11px] text-[#A297BC]">
                   {isViewer ? 'Viewer mode · read-only roster' : 'Actions log to Bedrock Console'}
                 </span>
               )}

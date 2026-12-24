@@ -100,7 +100,7 @@
 }
 
 .nc-identity-deck[data-tone='idle'] .nc-identity-deck__notch-dot {
-  background-color: #8d83a6;
+  background-color: #A297BC;
   box-shadow: none;
 }
 
@@ -128,18 +128,16 @@
   right: 0;
 }
 
-/* Top clickable bar (accordion header row) */
+/* Top clickable bar (accordion header row) — flat zero-cost liquid glass */
 .nc-identity-deck__main {
   position: relative;
   z-index: 1;
   padding: 12px 20px 18px;
-  background:
-    radial-gradient(260px 125px at 56px 42%, var(--nc-deck-glow), transparent 72%),
-    radial-gradient(220px 110px at 88% 10%, var(--nc-deck-glow-secondary), transparent 75%);
+  background-color: rgba(21, 17, 31, 0.88);
   box-shadow:
     inset 0 1px 0 var(--nc-deck-glow-edge),
-    inset 0 14px 28px -20px var(--nc-deck-glow);
-  transition: box-shadow 220ms cubic-bezier(0.23, 1, 0.32, 1);
+    inset 1px 0 0 rgba(243, 238, 252, 0.04);
+  transition: box-shadow 180ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .nc-identity-deck__header-bar {
@@ -213,12 +211,77 @@
   border-top: 1px solid rgba(243, 238, 252, 0.08);
 }
 
+.nc-identity-deck__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.nc-identity-deck__actions .nether-btn {
+  min-height: 40px;
+  padding: 0 16px;
+  justify-content: center;
+  transition:
+    background-color var(--duration-fast, 140ms) var(--ease-settle, ease),
+    border-color var(--duration-fast, 140ms) var(--ease-settle, ease),
+    box-shadow var(--duration-fast, 140ms) var(--ease-settle, ease),
+    opacity var(--duration-fast, 140ms) var(--ease-settle, ease);
+}
+
+.nc-identity-deck__actions .nether-btn:active:not(:disabled) {
+  transform: none;
+}
+
+.nc-identity-deck__actions .nether-btn--primary {
+  background-color: #7c3aed;
+  border-color: rgba(196, 181, 253, 0.38);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 8px 18px -8px rgba(124, 58, 237, 0.56);
+}
+
 .nc-identity-deck__actions .nether-btn--quiet svg {
   color: #a78bfa;
 }
 
 .nc-identity-deck__actions .nether-btn--danger svg {
   color: #ff8f92;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .nc-identity-deck__actions .nether-btn--primary:hover:not(:disabled) {
+    background-color: #6d28d9;
+    border-color: rgba(212, 200, 255, 0.52);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.28),
+      0 10px 22px -8px rgba(124, 58, 237, 0.68);
+  }
+}
+
+@media (min-width: 1024px) {
+  .nc-identity-deck__actions {
+    justify-content: flex-end;
+    flex: 0 1 auto;
+  }
+}
+
+@media (max-width: 639px) {
+  .nc-identity-deck__actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .nc-identity-deck__actions .nether-btn {
+    width: 100%;
+    padding: 0 12px;
+  }
+
+  .nc-identity-deck__action-wide-mobile {
+    grid-column: 1 / -1;
+  }
 }
 
 /* Joined footer strip */

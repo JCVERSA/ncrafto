@@ -136,28 +136,28 @@ export function AnimatedFilterSelect<T extends string>({
         } items-center justify-between gap-2 rounded-[10px] border px-3 text-[13px] transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A78BFA]/70 disabled:cursor-not-allowed disabled:opacity-50 ${
           open || isFiltered
             ? 'border-[#A78BFA]/45 bg-[#1C1728] text-[#F3EEFC]'
-            : 'border-white/[0.10] bg-[#120E1B] text-[#F3EEFC] hover:border-white/[0.18] hover:bg-[#171223]'
+            : 'border-white/[0.10] bg-[#08060E] text-[#F3EEFC] hover:border-white/[0.18] hover:bg-[#171223]'
         }`}
       >
         <span className="inline-flex min-w-0 items-center gap-2">
           {icon && (
             <span
               className={`shrink-0 transition-transform duration-200 ${
-                open ? 'scale-105 text-[#A78BFA]' : isFiltered ? 'text-[#A78BFA]' : 'text-[#8D83A6] group-hover:text-[#A78BFA]'
+                open ? 'scale-105 text-[#A78BFA]' : isFiltered ? 'text-[#A78BFA]' : 'text-[#A297BC] group-hover:text-[#A78BFA]'
               }`}
               aria-hidden="true"
             >
               {icon}
             </span>
           )}
-          {prefix && <span className="text-xs text-[#8D83A6]">{prefix}</span>}
+          {prefix && <span className="text-xs text-[#A297BC]">{prefix}</span>}
           <span className="truncate font-medium">{selectedOption?.label}</span>
         </span>
 
         <ChevronDown
           size={14}
           aria-hidden="true"
-          className={`shrink-0 text-[#8D83A6] transition-transform duration-200 ${
+          className={`shrink-0 text-[#A297BC] transition-transform duration-200 ${
             open ? 'rotate-180 text-[#A78BFA]' : ''
           }`}
         />
