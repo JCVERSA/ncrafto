@@ -37,6 +37,7 @@ import {
   formatBytes,
   formatCompactPlaytime,
   formatDuration,
+  isBdsVersionOlder,
   isValidDeployConfiguration,
   panelTabFromHash,
   parseServerPropertiesText,
@@ -159,6 +160,7 @@ function createMockSim(role: PanelRole = 'owner'): PanelSimulation {
 
     renameWorld: noop,
     assignWorldVersion: noop,
+    migrateWorldVersion: noop,
     deleteWorld: noop,
     importSimulatedWorld: () => worlds[0],
     importWorldArchive: async () => true,
@@ -367,6 +369,34 @@ test('deploy of an existing world routes to start, switch, or version-first inst
   assert.ok(
     hook.indexOf('resolveExistingWorldDeployAction(target, activeConfig)') < hook.indexOf("'/api/server/deploy'"),
     'the existing-world decision must run before the deploy request',
+  );
+});
+
+test('world migration is offered only forward, and the panel wires it to the confirmed endpoint', async () => {
+  // A world can follow a newer installed build, never an older one.
+  assert.equal(isBdsVersionOlder('1.20.80.05', '1.21.131.1'), true);
+  assert.equal(isBdsVersionOlder('1.21.131.1', '1.20.80.05'), false);
+  assert.equal(isBdsVersionOlder('1.21.131.1', '1.21.131.1'), false);
+  assert.equal(isBdsVersionOlder('1.9.0', '1.10.0'), true);
+  assert.equal(isBdsVersionOlder('not-a-version', '1.21.131.1'), false);
+
+  const worldsView = await readFile(path.resolve('src/views/WorldsView.tsx'), 'utf8');
+  assert.match(worldsView, /sim\.migrateWorldVersion\(world\.id, sim\.activeConfig\.version\)/);
+  assert.match(worldsView, /isBdsVersionOlder\(world\.version, sim\.activeConfig\.version\)/);
+
+  const hook = await readFile(path.resolve('src/state/usePanelSimulation.ts'), 'utf8');
+  assert.match(hook, /\/api\/server\/worlds\/\$\{encodeURIComponent\(worldId\)\}\/upgrade/);
+  assert.match(hook, /confirm: 'UPGRADE_BEDROCK_WORLD'/);
+
+  const routes = await readFile(path.resolve('server/routes/server.routes.ts'), 'utf8');
+  assert.match(routes, /request\.body\?\.confirm !== 'UPGRADE_BEDROCK_WORLD'/);
+  // "Start this world" reuses the switch journal instead of booting whatever is active.
+  assert.match(routes, /pipeline\.switchWorld\(requestedWorldId\)/);
+  assert.match(routes, /request\.body\?\.worldId/);
+  // The safety snapshot must precede the manifest change.
+  assert.ok(
+    routes.indexOf('snapshots.createSnapshot(plan.id') < routes.indexOf('applyVersionUpgrade(plan.id'),
+    'a snapshot must be taken before the world is re-pointed',
   );
 });
 

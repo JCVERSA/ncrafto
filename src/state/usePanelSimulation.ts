@@ -1265,7 +1265,7 @@ export function usePanelSimulation() {
         }
         if (action === 'deploy-version-first') {
           notify('error', 'BDS version required first', target?.version
-            ? `"${target.name}" targets BDS ${target.version}, but the installed version is ${activeConfig?.version ?? 'none'}. Deploy BDS ${target.version} with "Create New World", then switch to this world in Worlds.`
+            ? `"${target.name}" targets BDS ${target.version}, but the installed version is ${activeConfig.version}. Migrate it from Worlds (its card offers "Migrate to ${activeConfig.version}"), or deploy BDS ${target.version} first.`
             : `"${target?.name ?? 'This world'}" has no BDS version yet. Assign one in Worlds before deploying.`);
           return;
         }
@@ -1390,6 +1390,31 @@ export function usePanelSimulation() {
     setWorlds((prev) => prev.map((w) => (w.id === worldId ? { ...w, name: clean, updatedAt: nowIso } : w)));
     recordActivity('worlds', 'Renamed world', `Renamed world ${worldId} to "${clean}".`);
     notify('success', 'World renamed', `"${clean}" updated in simulated library.`);
+  }, [backendConnected, capabilities.canOperate, notify, recordActivity, refreshBackendState]);
+
+  const migrateWorldVersion = useCallback((worldId: string, toVersion: string) => {
+    if (!capabilities.canOperate) {
+      notify('error', 'Action restricted', 'Operator role or higher required.');
+      return;
+    }
+    if (!backendConnected) {
+      const nowIso = new Date().toISOString();
+      setWorlds((prev) => prev.map((w) => (w.id === worldId ? { ...w, version: toVersion, updatedAt: nowIso } : w)));
+      recordActivity('worlds', 'Migrated world build', `World ${worldId} re-pointed to BDS ${toVersion} (simulated).`);
+      notify('success', 'World migrated', `Simulated: world now targets BDS ${toVersion}.`);
+      return;
+    }
+    void apiRequest(`/api/server/worlds/${encodeURIComponent(worldId)}/upgrade`, {
+      method: 'POST',
+      body: { confirm: 'UPGRADE_BEDROCK_WORLD' },
+    }).then((res) => {
+      if (!res.ok) {
+        notify('error', 'Migration failed', res.error);
+        return;
+      }
+      notify('success', 'World migrated', `World now targets BDS ${toVersion}. A safety snapshot was taken; open Worlds → Switch World to load it.`);
+      void refreshBackendState();
+    });
   }, [backendConnected, capabilities.canOperate, notify, recordActivity, refreshBackendState]);
 
   const assignWorldVersion = useCallback((worldId: string, version: string) => {
@@ -2950,6 +2975,7 @@ export function usePanelSimulation() {
     // Worlds
     renameWorld,
     assignWorldVersion,
+    migrateWorldVersion,
     deleteWorld,
     importSimulatedWorld,
     importWorldArchive,

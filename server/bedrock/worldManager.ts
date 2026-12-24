@@ -32,6 +32,26 @@ interface WorldManifest {
   worlds: StoredWorld[];
 }
 
+/**
+ * Numeric comparison of BDS builds ("1.20.80.05" is older than "1.21.131.1").
+ * Worlds may only move forward: an older build cannot reopen a world that a
+ * newer one has already loaded.
+ */
+export function compareBdsVersions(left: string, right: string): number {
+  if (!WORLD_VERSION_PATTERN.test(left) || !WORLD_VERSION_PATTERN.test(right)) {
+    throw new WorldManagerError('Version BDS invalide.', 409);
+  }
+  const parse = (value: string) => value.split('.').map((part) => Number.parseInt(part, 10));
+  const a = parse(left);
+  const b = parse(right);
+  const length = Math.max(a.length, b.length);
+  for (let index = 0; index < length; index += 1) {
+    const difference = (a[index] ?? 0) - (b[index] ?? 0);
+    if (difference !== 0) return difference > 0 ? 1 : -1;
+  }
+  return 0;
+}
+
 export class WorldManagerError extends Error {
   readonly statusCode: number;
   constructor(message: string, statusCode = 400) {
@@ -733,6 +753,60 @@ export class WorldManager {
       this.records = this.records.filter((candidate) => candidate.id !== record.id);
       await this.writeManifest();
       return { ...record };
+    });
+  }
+
+  /**
+   * Read-only half of a deliberate world migration: the caller takes a snapshot,
+   * then applies it with `applyVersionUpgrade`. Refuses downgrades, unassigned or
+   * incomplete worlds, and worlds already on the installed build.
+   */
+  async prepareVersionUpgrade(id: string, active: DeployConfiguration): Promise<{ id: string; name: string; folder: string; fromVersion: string; toVersion: string }> {
+    if (this.isBusy) throw new WorldManagerError('Une autre opération protège actuellement les mondes.', 409);
+    return this.withExclusiveOperation(async () => {
+      const record = this.getRecord(id);
+      if (!record.version) throw new WorldManagerError('Ce monde n’a pas encore de version BDS : associe-lui une version avant de migrer.', 409);
+      if (record.version === active.version) throw new WorldManagerError('Ce monde cible déjà la version BDS installée.', 409);
+      if (!WORLD_VERSION_PATTERN.test(active.version)) throw new WorldManagerError('La version installée n’est pas une version BDS sûre.', 409);
+      if (compareBdsVersions(active.version, record.version) < 0) {
+        throw new WorldManagerError(`La version installée (${active.version}) est plus ancienne que celle du monde (${record.version}). La rétrogradation d’un monde n’est pas prise en charge : réinstalle BDS ${record.version} pour l’ouvrir.`, 409);
+      }
+      await assertNoSymlinkInPath(this.serverDirectory);
+      const root = path.join(this.worldsDirectory, record.folder);
+      if (!await isWorldDirectory(root)) throw new WorldManagerError('Ce monde est absent ou incomplet : level.dat et db sont nécessaires pour migrer.', 409);
+      await assertNoUnsafeEntries(root);
+      return { id: record.id, name: record.name, folder: record.folder, fromVersion: record.version, toVersion: active.version };
+    });
+  }
+
+  /**
+   * Re-point a registered world at the installed build. Bedrock upgrades the
+   * world files itself on the next start; the manifest is the only thing the
+   * panel owns, so this stays a metadata change guarded by a snapshot.
+   */
+  async applyVersionUpgrade(id: string, expected: { fromVersion: string; toVersion: string }): Promise<{ id: string; name: string; folder: string; version: string; fromVersion: string; toVersion: string }> {
+    return this.withMutation(async () => {
+      const record = this.getRecord(id);
+      if (record.version !== expected.fromVersion) throw new WorldManagerError('La version du monde a changé pendant l’opération ; recommence.', 409);
+      if (!WORLD_VERSION_PATTERN.test(expected.toVersion)) throw new WorldManagerError('Version BDS invalide.', 409);
+      const clash = this.records.some((candidate) => candidate.id !== record.id
+        && candidate.version === expected.toVersion
+        && candidate.name.toLocaleLowerCase() === record.name.toLocaleLowerCase());
+      if (clash) throw new WorldManagerError(`Un autre monde porte déjà le nom « ${record.name} » sur BDS ${expected.toVersion} : renomme ce monde avant de migrer.`, 409);
+      record.version = expected.toVersion;
+      if (record.configuration) {
+        record.configuration = { ...record.configuration, version: expected.toVersion, levelName: record.folder };
+      }
+      record.updatedAt = new Date().toISOString();
+      await this.writeManifest();
+      return {
+        id: record.id,
+        name: record.name,
+        folder: record.folder,
+        version: record.version!,
+        fromVersion: expected.fromVersion,
+        toVersion: expected.toVersion,
+      };
     });
   }
 

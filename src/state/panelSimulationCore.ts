@@ -104,6 +104,24 @@ export function isValidAdminEntry(value: string): boolean {
  * API so the panel can start an already-installed world, point at the switch
  * flow, or send the user to deploy the missing BDS version first.
  */
+/**
+ * True when `left` is an older BDS build than `right` ("1.20.80.05" < "1.21.131.1").
+ * Used to decide whether a world can be migrated forward to the installed build:
+ * an older build can never reopen a world a newer one has loaded.
+ */
+export function isBdsVersionOlder(left: string, right: string): boolean {
+  const parse = (value: string) => value.split('.').map((part) => Number.parseInt(part, 10));
+  const a = parse(left);
+  const b = parse(right);
+  if (a.some((part) => !Number.isFinite(part)) || b.some((part) => !Number.isFinite(part))) return false;
+  const length = Math.max(a.length, b.length);
+  for (let index = 0; index < length; index += 1) {
+    const difference = (a[index] ?? 0) - (b[index] ?? 0);
+    if (difference !== 0) return difference < 0;
+  }
+  return false;
+}
+
 export type ExistingWorldDeployAction = 'start' | 'switch' | 'deploy-version-first' | 'unavailable';
 
 export function resolveExistingWorldDeployAction(

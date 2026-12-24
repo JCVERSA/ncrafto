@@ -1283,6 +1283,53 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
     }
   });
 
+  // A world stays usable across BDS updates only through an explicit, snapshot-backed
+  // migration: an older build can never reopen a world a newer one has loaded.
+  router.post('/worlds/:id/upgrade', requireOperator, requireSameOrigin, exclusiveConfiguration(async (request, response) => {
+    if (request.body?.confirm !== 'UPGRADE_BEDROCK_WORLD') {
+      response.status(400).json({ error: 'Confirme explicitement la migration du monde vers la version installée.' });
+      return;
+    }
+    const unavailable = stoppedForWorldMutation(dependencies);
+    if (unavailable) {
+      response.status(409).json({ error: unavailable });
+      return;
+    }
+    const active = dependencies.state.getSnapshot().activeConfig;
+    if (!active) {
+      response.status(409).json({ error: 'Aucune version Bedrock installée ne peut accueillir ce monde.' });
+      return;
+    }
+    try {
+      const plan = await dependencies.worldManager.prepareVersionUpgrade(request.params.id, active);
+      // The snapshot is the only way back once Bedrock rewrites the world files.
+      const snapshot = await dependencies.snapshots.createSnapshot(plan.id, 'manual');
+      const world = await dependencies.worldManager.applyVersionUpgrade(plan.id, {
+        fromVersion: plan.fromVersion,
+        toVersion: plan.toVersion,
+      });
+      await audit(request, 'world-version-migrated', `Monde « ${world.name} » migré de BDS ${plan.fromVersion} vers ${plan.toVersion} (snapshot ${snapshot.id}).`);
+      if (!currentPrincipal(request, response)) return;
+      response.json({
+        upgraded: true,
+        fromVersion: plan.fromVersion,
+        toVersion: plan.toVersion,
+        snapshotId: snapshot.id,
+        world,
+      });
+    } catch (error) {
+      if (error instanceof SnapshotManagerError) {
+        response.status(error.statusCode).json({ error: visibleUnexpectedError(request, error, 'La sauvegarde de sécurité a échoué : le monde n’a pas été migré.') });
+        return;
+      }
+      if (error instanceof WorldManagerError) {
+        response.status(error.statusCode).json({ error: error.message });
+        return;
+      }
+      response.status(500).json({ error: visibleUnexpectedError(request, error, 'Échec de la migration du monde.') });
+    }
+  }));
+
   router.delete('/worlds/:id', requireAdmin, requireSameOrigin, exclusiveConfiguration(async (request, response) => {
     const unavailable = stoppedForWorldMutation(dependencies);
     if (unavailable) {
@@ -1858,11 +1905,28 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
     }
   }));
 
-  router.post('/start', requireSameOrigin, exclusiveConfiguration(async (_request, response) => {
+  router.post('/start', requireSameOrigin, exclusiveConfiguration(async (request, response) => {
     try {
       if (dependencies.pipeline.isRunning || dependencies.pipeline.isShuttingDown) throw new DeployInProgressError();
       if (dependencies.bedrockConsole.isRunning || dependencies.state.getSnapshot().server.status === 'running') {
         response.status(409).json({ error: 'Bedrock is already running.' });
+        return;
+      }
+      // "Start this world" must never quietly boot the previously active one: the
+      // same build can host several worlds, so delegate to the journaled switch.
+      const requestedWorldId = typeof request.body?.worldId === 'string' ? request.body.worldId.trim() : '';
+      if (requestedWorldId) {
+        if (!currentPrincipal(request, response, 'operator')) return;
+        const world = await dependencies.pipeline.switchWorld(requestedWorldId);
+        const principal = currentPrincipal(request, response);
+        if (!principal) return;
+        await audit(request, 'bedrock-start-requested', `Start requested on world « ${world.name} » (BDS ${world.version}).`);
+        response.status(202).json({
+          accepted: true,
+          switched: true,
+          world,
+          state: redactPanelStateForRole(dependencies.state.getSnapshot(), principal.role),
+        });
         return;
       }
       const runtimeMode = await dependencies.getRuntimeMode();
@@ -1874,8 +1938,8 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
       await dependencies.worldManager.ensureActiveWorld(activeConfig);
       await dependencies.recovery.prepareManualStart();
       dependencies.pipeline.startExisting();
-      await audit(_request, 'bedrock-start-requested', `Manual start requested (${runtimeMode}).`);
-      const principal = currentPrincipal(_request, response);
+      await audit(request, 'bedrock-start-requested', `Manual start requested (${runtimeMode}).`);
+      const principal = currentPrincipal(request, response);
       if (!principal) return;
       response.status(202).json({
         accepted: true,
@@ -1883,11 +1947,20 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
         state: redactPanelStateForRole(dependencies.state.getSnapshot(), principal.role),
       });
     } catch (error) {
-      if (error instanceof DeployInProgressError || error instanceof ServerNotInstalledError || error instanceof WorldManagerError) {
+      if (error instanceof WorldSwitchRecoveryError) {
+        response.status(409).json({ error: error.message, recoveryRequired: true });
+        return;
+      }
+      if (error instanceof DeployInProgressError || error instanceof ServerNotInstalledError || error instanceof WorldManagerError
+        || error instanceof ConfigurationError || error instanceof CurrentWorldPreflightError) {
         response.status(error instanceof WorldManagerError ? error.statusCode : 409).json({ error: error.message });
         return;
       }
-      response.status(500).json({ error: visibleUnexpectedError(_request, error, 'Start request failed.') });
+      if (error instanceof BedrockStartTimeoutError || error instanceof BedrockStopTimeoutError) {
+        response.status(504).json({ error: 'Start not confirmed. Check the server state before retrying.' });
+        return;
+      }
+      response.status(500).json({ error: visibleUnexpectedError(request, error, 'Start request failed.') });
     }
   }));
 

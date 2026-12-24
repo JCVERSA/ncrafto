@@ -314,7 +314,7 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
                       ? `Targets the installed BDS ${config.version}. Activate it from Worlds → Switch World; Deploy only creates a new world.`
                       : existingWorldAction === 'deploy-version-first'
                         ? selectedExistingWorld?.version
-                          ? `Targets BDS ${selectedExistingWorld.version} — deploy that version with "Create New World", then switch to it in Worlds.`
+                          ? `Targets BDS ${selectedExistingWorld.version}, installed is ${config.version}. Migrate it from its card in Worlds ("Migrate to ${config.version}") or deploy BDS ${selectedExistingWorld.version} first.`
                           : 'No BDS version assigned to this world yet — set one in Worlds before deploying.'
                         : 'This world is no longer available — refresh the list.'}
                 </p>

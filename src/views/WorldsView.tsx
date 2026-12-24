@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowUpCircle,
   ArrowUpDown,
   Download,
   Edit3,
@@ -16,7 +17,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { PanelSimulation } from '../state/usePanelSimulation.ts';
-import { canToggleBedrockPack, formatBytes, formatTimestamp } from '../state/panelSimulationCore.ts';
+import { canToggleBedrockPack, formatBytes, formatTimestamp, isBdsVersionOlder } from '../state/panelSimulationCore.ts';
 import type { Difficulty, GameMode, ManagedWorld } from '../types/panel.ts';
 import { useNebulaMotion } from '../motion/MotionProvider.tsx';
 import {
@@ -366,6 +367,38 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
                     </button>
                   </div>
                 </div>
+
+                {world.version && world.version !== sim.activeConfig.version && world.status === 'ready' && (
+                  <div className="rounded-xl border border-[#FFB875]/25 bg-[#FFB875]/8 px-3.5 py-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#FFB875]">
+                        Registered on BDS {world.version}
+                      </span>
+                      <BdsVersionBadge version={sim.activeConfig.version} compact />
+                    </div>
+                    {isBdsVersionOlder(world.version, sim.activeConfig.version) ? (
+                      <>
+                        <p className="mt-1 text-[11px] text-[#D9C3E8]">
+                          The installed build {sim.activeConfig.version} is newer. Migrating re-points this world at it after a
+                          safety snapshot; Bedrock upgrades the world files on the next start and the older build can no longer open it.
+                        </p>
+                        <button
+                          type="button"
+                          disabled={!sim.capabilities.canOperate || sim.serverStatus === 'running' || sim.serverStatus === 'starting' || sim.serverStatus === 'stopping'}
+                          onClick={() => sim.migrateWorldVersion(world.id, sim.activeConfig.version)}
+                          className="nether-btn nether-btn--quiet mt-2.5 w-full"
+                        >
+                          <ArrowUpCircle size={14} /> Migrate to {sim.activeConfig.version}
+                        </button>
+                      </>
+                    ) : (
+                      <p className="mt-1 text-[11px] text-[#D9C3E8]">
+                        The installed build {sim.activeConfig.version} is older than this world. Reinstall BDS {world.version} to open it;
+                        a world is never downgraded.
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 <div className="flex flex-wrap gap-2.5 pt-3 border-t border-white/[0.06]">
                   <button

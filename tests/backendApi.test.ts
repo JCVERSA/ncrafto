@@ -285,6 +285,77 @@ test('real n-craft backend handles health, first-run owner claim, 160-build cata
   }
 });
 
+test('world migration endpoint requires same-origin, an operator token, and an installed BDS build', async () => {
+  const srv = await startTestServer('');
+  try {
+    const claim = await apiJson(`${srv.baseUrl}/api/auth/setup`, {
+      method: 'POST',
+      origin: srv.origin,
+      body: { password: 'owner-password-12345' },
+    });
+    assert.equal(claim.status, 201);
+    const ownerToken = String(claim.data.token);
+    const worldId = '00000000-0000-4000-8000-000000000000';
+    const upgradeUrl = `${srv.baseUrl}/api/server/worlds/${worldId}/upgrade`;
+
+    // Anonymous callers never reach the world manager.
+    const anonymous = await apiJson(upgradeUrl, {
+      method: 'POST',
+      origin: srv.origin,
+      body: { confirm: 'UPGRADE_BEDROCK_WORLD' },
+    });
+    assert.ok([401, 403].includes(anonymous.status), `expected an auth refusal, got ${anonymous.status}`);
+
+    // A cross-site page cannot migrate a world with the operator's session.
+    const crossSite = await apiJson(upgradeUrl, {
+      method: 'POST',
+      origin: 'https://evil.example.com',
+      token: ownerToken,
+      headers: { 'Sec-Fetch-Site': 'cross-site' },
+      body: { confirm: 'UPGRADE_BEDROCK_WORLD' },
+    });
+    assert.equal(crossSite.status, 403);
+
+    // The destructive step needs the explicit token, not just a click.
+    const missingConfirm = await apiJson(upgradeUrl, {
+      method: 'POST',
+      origin: srv.origin,
+      token: ownerToken,
+      body: {},
+    });
+    assert.equal(missingConfirm.status, 400);
+
+    // Nothing installed yet: refuse instead of touching the world manifest.
+    const noInstall = await apiJson(upgradeUrl, {
+      method: 'POST',
+      origin: srv.origin,
+      token: ownerToken,
+      body: { confirm: 'UPGRADE_BEDROCK_WORLD' },
+    });
+    assert.equal(noInstall.status, 409);
+    assert.match(String(noInstall.data.error), /Aucune version Bedrock installée/);
+
+    // "Start this world" is a journaled switch, not a silent start of the old world.
+    const startOtherWorld = await apiJson(`${srv.baseUrl}/api/server/start`, {
+      method: 'POST',
+      origin: srv.origin,
+      token: ownerToken,
+      body: { worldId },
+    });
+    assert.equal(startOtherWorld.status, 409);
+    assert.match(String(startOtherWorld.data.error), /No Bedrock server is installed/);
+
+    const startAnonymous = await apiJson(`${srv.baseUrl}/api/server/start`, {
+      method: 'POST',
+      origin: srv.origin,
+      body: { worldId },
+    });
+    assert.ok([401, 403].includes(startAnonymous.status), `expected an auth refusal, got ${startAnonymous.status}`);
+  } finally {
+    await srv.close();
+  }
+});
+
 test('PANEL_TOKEN overrides first-run setup claim', async () => {
   const token = 'this-is-a-secure-panel-token-over-32-bytes-long!!';
   const srv = await startTestServer(token);
