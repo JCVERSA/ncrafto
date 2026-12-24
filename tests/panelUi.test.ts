@@ -1456,7 +1456,7 @@ test('Live Map v2.0 renders cleanly and validates 4x4 terrain, chat pins, 1.21 b
             worldFolder: 'Aetheria',
             installed: true,
             active: true,
-            version: '2.1.0',
+            version: '2.2.0',
             folderName: 'nebula_map_bridge',
           },
         },
@@ -1464,7 +1464,7 @@ test('Live Map v2.0 renders cleanly and validates 4x4 terrain, chat pins, 1.21 b
     ),
   );
   assert.match(installedMapHtml, /Update Pack/);
-  assert.match(installedMapHtml, /Active v2\.1\.0/);
+  assert.match(installedMapHtml, /Active v2\.2\.0/);
 
   const parsedPlayers = parseLiveMapLine(
     '[2026-12-24 11:20:00:123 INFO] NC_MAP:{"k":"p","v":"2.0.0","d":[{"n":"Steve","x":12.5,"y":70,"z":-44.2,"dim":"overworld","r":90,"h":20,"mh":20}]}',
@@ -1632,13 +1632,17 @@ test('Live Map v2.0 renders cleanly and validates 4x4 terrain, chat pins, 1.21 b
     const afterInstall = await installCompanionPackToWorld(tempWorldDir, { sampleRadius: 64, maxEntities: 90 });
     assert.equal(afterInstall.installed, true);
     assert.equal(afterInstall.active, true);
-    assert.equal(afterInstall.version, '2.1.0');
+    assert.equal(afterInstall.version, '2.2.0');
 
-    // Companion pack v2.1.0 includes @minecraft/server-ui 1.3.0 & UserBusy-safe Bedrock forms
+    // Companion pack v2.2.0 targets Bedrock 1.20.40+ & 1.21+ (@minecraft/server 1.6.0 & @minecraft/server-ui 1.1.0)
     const defaultPack = buildCompanionPackFiles({ sampleRadius: 80, maxEntities: 120 });
+    const header = defaultPack.manifest.header as { min_engine_version?: number[] };
+    assert.deepEqual(header.min_engine_version, [1, 20, 40]);
     const deps = (defaultPack.manifest.dependencies ?? []) as Array<{ module_name: string; version: string }>;
-    assert.ok(deps.some((d) => d.module_name === '@minecraft/server' && d.version === '1.14.0'));
-    assert.ok(deps.some((d) => d.module_name === '@minecraft/server-ui' && d.version === '1.3.0'));
+    assert.ok(deps.some((d) => d.module_name === '@minecraft/server' && d.version === '1.6.0'));
+    assert.ok(deps.some((d) => d.module_name === '@minecraft/server-ui' && d.version === '1.1.0'));
+    assert.match(defaultPack.scriptSource, /getBlockFromRay/);
+    assert.match(defaultPack.scriptSource, /inferBiomeFromSurface/);
     assert.match(defaultPack.scriptSource, /ActionFormData/);
     assert.match(defaultPack.scriptSource, /ModalFormData/);
     assert.match(defaultPack.scriptSource, /UserBusy/);

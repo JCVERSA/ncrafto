@@ -1822,7 +1822,7 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
             )}
           </div>
           <p className="text-[11px] text-[#A297BC]">
-            Companion pack v2.1.0 includes native Bedrock forms (<span className="font-mono text-[#F3EEFC]">@minecraft/server-ui</span>) via <span className="font-mono text-[#F3EEFC]">!map</span> / <span className="font-mono text-[#F3EEFC]">!gui</span> or optional Sneak + Trigger Item (enable <span className="text-[#F3EEFC]">Give item on join</span> to auto-grant on spawn if missing), plus 4x4 terrain relief and death markers. Click <span className="text-[#F3EEFC]">Update Pack</span> after changing pack settings.
+            Companion pack v2.2.0 (Bedrock 1.20.40+ &amp; 1.21+) includes native Bedrock forms (<span className="font-mono text-[#F3EEFC]">@minecraft/server-ui</span>) via <span className="font-mono text-[#F3EEFC]">!map</span> / <span className="font-mono text-[#F3EEFC]">!gui</span> or optional Sneak + Trigger Item (enable <span className="text-[#F3EEFC]">Give item on join</span> to auto-grant on spawn if missing), plus 4x4 terrain relief and death markers. Click <span className="text-[#F3EEFC]">Update Pack</span> after changing pack settings.
           </p>
         </section>
       )}

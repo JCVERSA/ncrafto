@@ -475,7 +475,7 @@ export function createInitialDemoLiveMap(players: ManagedPlayer[]): LiveMapSnaps
     bridgeConnected: true,
     lastPacketAt: nowIso,
     packetCount: 184,
-    packVersion: '2.1.0',
+    packVersion: '2.2.0',
     players: demoPlayers,
     entities: demoEntities,
     structures: demoStructures,

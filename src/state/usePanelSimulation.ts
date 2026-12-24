@@ -4071,7 +4071,7 @@ export function usePanelSimulation() {
         worldFolder: activeWorld?.folder ?? activeConfig.levelName,
         installed: true,
         active: true,
-        version: '2.1.0',
+        version: '2.2.0',
       }));
       notify('success', 'Companion pack active', 'Demo world updated with Live Map Bridge.');
       return true;

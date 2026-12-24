@@ -23,8 +23,8 @@ import type {
 } from '../types/backend.ts';
 
 export const LIVE_MAP_PREFIX = 'NC_MAP:';
-export const COMPANION_PACK_VERSION = '2.1.0';
-export const COMPANION_PACK_VERSION_TUPLE: [number, number, number] = [2, 1, 0];
+export const COMPANION_PACK_VERSION = '2.2.0';
+export const COMPANION_PACK_VERSION_TUPLE: [number, number, number] = [2, 2, 0];
 export const COMPANION_PACK_UUID = '8e7a2b51-4a9e-4c6f-9c12-1b7d3e9f4a01';
 export const COMPANION_PACK_MODULE_UUID = '8e7a2b51-4a9e-4c6f-9c12-1b7d3e9f4a02';
 export const COMPANION_PACK_FOLDER = 'nebula_map_bridge';
@@ -935,10 +935,10 @@ export function buildCompanionPackFiles(options?: CompanionPackBuildOptions): {
     format_version: 2,
     header: {
       name: 'Nebula Craft Live Map Bridge',
-      description: 'Read-only telemetry + native Bedrock UI (@minecraft/server-ui) for Nebula Craft Live Map (players, mobs, 4x4 relief + biomes, GUI markers, deaths).',
+      description: 'Read-only telemetry + native Bedrock UI (@minecraft/server-ui) for Nebula Craft Live Map (1.20.40+ / 1.21+, players, mobs, 4x4 relief + biomes, GUI markers, deaths).',
       uuid: COMPANION_PACK_UUID,
       version: [...COMPANION_PACK_VERSION_TUPLE],
-      min_engine_version: [1, 20, 80],
+      min_engine_version: [1, 20, 40],
     },
     modules: [
       {
@@ -953,11 +953,11 @@ export function buildCompanionPackFiles(options?: CompanionPackBuildOptions): {
     dependencies: [
       {
         module_name: '@minecraft/server',
-        version: '1.14.0',
+        version: '1.6.0',
       },
       {
         module_name: '@minecraft/server-ui',
-        version: '1.3.0',
+        version: '1.1.0',
       },
     ],
   };
@@ -1104,14 +1104,91 @@ system.runInterval(() => {
   } catch {}
 }, 80);
 
-// 3. 4x4 terrain relief + surface block + real biome scanner via non-blocking system.runJob()
+// 3. 4x4 terrain relief + surface block + biome scanner (1.20.40+ raycast fallback & 1.21+ native getTopmostBlock)
 const seenChunks = new Set();
 let terrainJobRunning = false;
+
+function inferBiomeFromSurface(blockId, dim) {
+  const s = String(blockId || "").toLowerCase().replace("minecraft:", "");
+  if (dim === "nether") {
+    if (s.includes("warped")) return "warped_forest";
+    if (s.includes("crimson")) return "crimson_forest";
+    if (s.includes("basalt") || s.includes("blackstone")) return "basalt_deltas";
+    if (s.includes("soul")) return "soul_sand_valley";
+    return "nether_wastes";
+  }
+  if (dim === "the_end") return "the_end";
+  if (s.includes("red_sand") || s.includes("terracotta")) return "badlands";
+  if (s.includes("sand")) return "desert";
+  if (s.includes("snow") || s.includes("ice") || s.includes("frozen")) return "snowy_plains";
+  if (s.includes("mycelium")) return "mushroom_fields";
+  if (s.includes("cherry")) return "cherry_grove";
+  if (s.includes("mangrove") || s.includes("mud")) return "mangrove_swamp";
+  if (s.includes("spruce") || s.includes("podzol")) return "taiga";
+  if (s.includes("jungle") || s.includes("bamboo")) return "jungle";
+  if (s.includes("acacia")) return "savanna";
+  if (s.includes("dark_oak")) return "dark_forest";
+  if (s.includes("moss") || s.includes("azalea")) return "lush_caves";
+  if (s.includes("water")) return "ocean";
+  if (s.includes("leaves")) return "forest";
+  if (s.includes("stone") || s.includes("gravel")) return "stony_peaks";
+  return "plains";
+}
+
+function findTopSurfaceBlock(dimension, dim, wx, wz, hintY) {
+  try {
+    if (typeof dimension.getTopmostBlock === "function") {
+      return dimension.getTopmostBlock({ x: wx, z: wz });
+    }
+  } catch {}
+
+  try {
+    if (typeof dimension.getBlockFromRay === "function") {
+      let startY = dim === "the_end" ? 140 : 319;
+      let maxDist = dim === "the_end" ? 145 : 384;
+      if (dim === "nether") {
+        let probeY = Math.min(118, Math.max(36, Math.round(hintY) + 18));
+        for (let step = 0; step < 24 && probeY > 24; step += 1) {
+          try {
+            const b = dimension.getBlock({ x: wx, y: probeY, z: wz });
+            if (b && b.typeId === "minecraft:air") break;
+          } catch {
+            break;
+          }
+          probeY -= 2;
+        }
+        startY = probeY;
+        maxDist = 110;
+      }
+      const hit = dimension.getBlockFromRay(
+        { x: wx + 0.5, y: startY, z: wz + 0.5 },
+        { x: 0, y: -1, z: 0 },
+        { maxDistance: maxDist, includeLiquidBlocks: true, includePassableBlocks: false }
+      );
+      if (hit && hit.block) return hit.block;
+    }
+  } catch {}
+
+  try {
+    const topY = dim === "nether" ? Math.min(115, Math.round(hintY) + 16) : dim === "the_end" ? 110 : 192;
+    const minY = dim === "overworld" ? -32 : 8;
+    for (let y = topY; y >= minY; y -= 2) {
+      const b = dimension.getBlock({ x: wx, y, z: wz });
+      if (!b) break;
+      if (b.typeId && b.typeId !== "minecraft:air" && b.typeId !== "minecraft:cave_air") {
+        return b;
+      }
+    }
+  } catch {}
+  return undefined;
+}
 
 function* scanChunkGridJob() {
   try {
     const players = world.getAllPlayers();
     if (!players || players.length === 0) return;
+    const hasRunJob = typeof system.runJob === "function";
+    const maxBatch = hasRunJob ? 6 : 3;
     const queued = [];
     const queuedKeys = new Set();
     const offsets = [
@@ -1120,20 +1197,21 @@ function* scanChunkGridJob() {
       [2, 0], [-2, 0], [0, 2], [0, -2],
     ];
     for (const p of players) {
-      if (queued.length >= 6) break;
+      if (queued.length >= maxBatch) break;
       try {
         const dimension = p.dimension;
         const dim = normDim(dimension.id);
         const cx = Math.floor(p.location.x / 16);
         const cz = Math.floor(p.location.z / 16);
+        const hintY = p.location.y;
         for (const [ox, oz] of offsets) {
           const tx = cx + ox;
           const tz = cz + oz;
           const key = dim + ":" + tx + ":" + tz;
           if (seenChunks.has(key) || queuedKeys.has(key)) continue;
           queuedKeys.add(key);
-          queued.push({ dimension, dim, cx: tx, cz: tz, key });
-          if (queued.length >= 6) break;
+          queued.push({ dimension, dim, cx: tx, cz: tz, key, hintY });
+          if (queued.length >= maxBatch) break;
         }
       } catch {}
     }
@@ -1143,16 +1221,17 @@ function* scanChunkGridJob() {
       const heights = [];
       const colors = [];
       let centerY = 64;
+      let centerBlock = "grass_block";
       let validSamples = 0;
 
       for (let gz = 0; gz < 4; gz += 1) {
         for (let gx = 0; gx < 4; gx += 1) {
           const wx = target.cx * 16 + gx * 4 + 2;
           const wz = target.cz * 16 + gz * 4 + 2;
-          let blockId = "grass_block";
+          let blockId = target.dim === "nether" ? "netherrack" : target.dim === "the_end" ? "end_stone" : "grass_block";
           let y = target.dim === "nether" ? 64 : target.dim === "the_end" ? 56 : 64;
           try {
-            const top = target.dimension.getTopmostBlock({ x: wx, z: wz });
+            const top = findTopSurfaceBlock(target.dimension, target.dim, wx, wz, target.hintY);
             if (top && top.typeId) {
               blockId = top.typeId.replace("minecraft:", "");
               y = Math.round(top.location.y);
@@ -1172,18 +1251,21 @@ function* scanChunkGridJob() {
               validSamples += 1;
             }
           } catch {
-            // Unloaded subchunk border: stop queuing incomplete chunk
+            // Unloaded subchunk border
           }
-          if (gx === 2 && gz === 2) centerY = y;
+          if (gx === 2 && gz === 2) {
+            centerY = y;
+            centerBlock = blockId;
+          }
           heights.push(y);
           colors.push(blockId);
-          if ((gx + gz * 4) % 4 === 3) yield;
+          if (hasRunJob && (gx + gz * 4) % 4 === 3) yield;
         }
       }
 
       if (validSamples === 0) continue;
 
-      let biomeName = "plains";
+      let biomeName = inferBiomeFromSurface(centerBlock, target.dim);
       try {
         if (typeof target.dimension.getBiome === "function") {
           const biomeObj = target.dimension.getBiome({
@@ -1229,7 +1311,7 @@ system.runInterval(() => {
     } else {
       const gen = scanChunkGridJob();
       while (!gen.next().done) {
-        // Fallback for older @minecraft/server builds without runJob
+        // Fallback for 1.20.40 - 1.20.60 builds without system.runJob
       }
     }
   } catch {
@@ -1290,8 +1372,16 @@ function detectBiomeLabel(player) {
           .replace(/\\b\\w/g, (c) => c.toUpperCase());
       }
     }
+    const loc = player.location;
+    const dim = normDim(player.dimension.id);
+    const surf = findTopSurfaceBlock(player.dimension, dim, Math.floor(loc.x), Math.floor(loc.z), loc.y);
+    if (surf && surf.typeId) {
+      return inferBiomeFromSurface(surf.typeId, dim)
+        .replace(/[_-]+/g, " ")
+        .replace(/\\b\\w/g, (c) => c.toUpperCase());
+    }
   } catch {}
-  return "Inconnu";
+  return "Plaines / Inconnu";
 }
 
 async function openBaseGui(player) {
@@ -1596,9 +1686,9 @@ if (world.afterEvents && world.afterEvents.entityDie) {
 2. Enable it in world_behavior_packs.json (pack_id: ${COMPANION_PACK_UUID}, version: ${JSON.stringify(COMPANION_PACK_VERSION_TUPLE)}).
 3. Restart your Bedrock server and open the Live Map tab.
 
-Features:
+Features (Bedrock 1.20.40+ & 1.21+):
 - Streams live player positions, trails, mobs, and death markers.
-- Samples a 4x4 terrain height + block + biome grid per chunk via system.runJob().
+- Samples a 4x4 terrain height + block + biome grid (native getTopmostBlock on 1.21+ & raycast fallback on 1.20.40+).
 - Native In-Game GUI (@minecraft/server-ui): ${guiEnabled ? `Enabled (!map / !gui / !menu, item trigger: ${triggerItemFr})` : 'Disabled'}.
 - Supports in-game chat commands: !map, !gui, !menu, !base <nom>, !pin [type] <nom>, !delpin <nom>, !maphelp.
 - Sample radius: ${radius} blocks | Max entities per cycle: ${maxEntities}.
