@@ -14,6 +14,7 @@ data/worlds.json
 data/.world-import-*/
 data/.world-upload-*.zip
 data/panel.pid
+data/panel.pid.*
 data/playit/
 data/state.json.*.tmp
 data/state.json.corrupt-*

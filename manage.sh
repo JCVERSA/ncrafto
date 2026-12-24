@@ -14,6 +14,7 @@ export PATH
 ENV_FILE="$APP_DIR/.env"
 ENV_HELPER="$APP_DIR/scripts/env-manager.mjs"
 PORT_HELPER="$APP_DIR/scripts/panel-port.mjs"
+UPDATE_GUARD="$APP_DIR/scripts/update-guard.mjs"
 # Delivery happens on the working branch, which is this repository's de facto
 # main; `ncraft update` fast-forwards that same ref.
 UPDATE_BRANCH="${NCRAFT_BRANCH:-arena/c912af56-ncrafto}"
@@ -33,6 +34,7 @@ PID_FOREIGN=""
 PID_STALE=""
 LIFECYCLE_LOCK=""
 MANAGER_LOCK=""
+PARKED_VERSIONS=""
 
 if [[ -t 1 ]]; then
   C_GREEN=$'\033[1;32m'; C_RED=$'\033[1;31m'; C_YELLOW=$'\033[1;33m'; C_CYAN=$'\033[1;36m'; C_RESET=$'\033[0m'
@@ -189,6 +191,40 @@ reclaim_foreign_pid() {
   warn "Fichier PID périmé écarté (PID $PID_FOREIGN non vérifié, jamais signalé) : $aside"
   PID_BLOCKED=0; PID_FOREIGN=""; PID_STALE=""
   return 0
+}
+
+# The panel rewrites `data/versions.json` at runtime because the default
+# DATA_DIR is the tracked seed path. `ncraft update` parks the runtime copy,
+# restores the tracked seed so the fast-forward is not blocked, then puts the
+# runtime copy back — no catalogue entry is lost.
+park_runtime_versions() {
+  local source="$APP_DIR/data/versions.json"
+  [[ -f "$source" ]] || return 0
+  PARKED_VERSIONS="$(mktemp)" || { fail 'Impossible de préparer la copie du catalogue des versions.'; return 1; }
+  if ! cp -p -- "$source" "$PARKED_VERSIONS"; then
+    rm -f -- "$PARKED_VERSIONS"; PARKED_VERSIONS=""
+    fail 'Copie du catalogue des versions impossible ; update annulé.'
+    return 1
+  fi
+  if ! git -C "$APP_DIR" checkout HEAD -- data/versions.json; then
+    rm -f -- "$PARKED_VERSIONS"; PARKED_VERSIONS=""
+    fail 'Restauration du catalogue des versions impossible ; update annulé.'
+    return 1
+  fi
+  info 'Catalogue des versions réécrit par le panneau : seed du dépôt restauré pour la mise à jour, copie runtime conservée puis remise en place.'
+  return 0
+}
+
+restore_runtime_versions() {
+  [[ -n "$PARKED_VERSIONS" ]] || return 0
+  local parked="$PARKED_VERSIONS"
+  PARKED_VERSIONS=""
+  if cp -p -- "$parked" "$APP_DIR/data/versions.json" 2>/dev/null; then
+    rm -f -- "$parked"
+    return 0
+  fi
+  warn "Catalogue des versions non remis en place ; copie conservée : $parked"
+  return 1
 }
 
 other_panel_exists() {
@@ -725,16 +761,28 @@ cmd_update() {
   require_repo || return 1
   load_runtime_paths || return 1
   load_panel_config || return 1
-  local dirty was_running=0 old_rev new_rev bind_result
+  local dirty guard was_running=0 old_rev new_rev bind_result
   dirty="$(git -C "$APP_DIR" status --porcelain --untracked-files=normal)"
-  [[ -z "$dirty" ]] || { fail 'Modifications locales détectées ; update annulé sans toucher aux fichiers.'; return 1; }
+  if [[ -n "$dirty" ]]; then
+    guard="$(printf '%s\n' "$dirty" | node "$UPDATE_GUARD")"
+    if [[ "${guard%%$'\n'*}" == runtime ]]; then
+      park_runtime_versions || return 1
+      dirty="$(git -C "$APP_DIR" status --porcelain --untracked-files=normal)"
+    fi
+    if [[ -n "$dirty" ]]; then
+      fail "Modifications locales détectées ; update annulé sans toucher aux fichiers. Chemins : $(printf '%s\n' "$dirty" | cut -c4- | paste -sd, - | sed 's/,/, /g')"
+      printf '  Inspecte avec « git -C %s diff », puis « git -C %s stash push -u » avant de relancer ncraft update.\n' "$APP_DIR" "$APP_DIR" >&2
+      restore_runtime_versions || true
+      return 1
+    fi
+  fi
   ensure_system_command dpkg-deb dpkg 'dpkg-deb est requis pour extraire, dans DATA_DIR uniquement, le paquet OpenSSL local vérifié.' || return 1
   ensure_system_command ldd libc-bin 'ldd est requis pour vérifier les dépendances ELF de Bedrock.' || return 1
   get_panel_pid && was_running=1
   if (( was_running )); then
     cmd_stop || return 1
   else
-    if (( PID_BLOCKED )); then fail 'Fichier PID non vérifié ; update refusé.'; return 1; fi
+    if (( PID_BLOCKED )); then reclaim_foreign_pid || return 1; fi
     node "$PORT_HELPER" bind "$PANEL_PORT" >/dev/null 2>&1; bind_result=$?
     if (( bind_result != 0 )); then
       fail 'Port occupé ou indisponible à vérifier sans PID ncraft ; update refusé.'
@@ -744,11 +792,13 @@ cmd_update() {
   old_rev="$(git -C "$APP_DIR" rev-parse --short HEAD 2>/dev/null || echo '?')"
   step 'Mise à jour fast-forward du dépôt'
   if ! git -C "$APP_DIR" pull --ff-only origin "$UPDATE_BRANCH"; then
+    restore_runtime_versions || true
     warn 'Pull impossible ; tentative de redémarrage de la version existante.'
     (( was_running )) && cmd_start || true
     return 1
   fi
   new_rev="$(git -C "$APP_DIR" rev-parse --short HEAD 2>/dev/null || echo '?')"
+  restore_runtime_versions || true
   node "$ENV_HELPER" migrate-tunnel-provider-default >/dev/null || warn 'Migration du fournisseur .env impossible ; vérifie les permissions de .env.'
   if ! bash "$APP_DIR/scripts/install-portwarp.sh"; then
     warn 'CLI Portwarp non installé automatiquement ; le panneau pourra être utilisé, mais son tunnel restera indisponible.'
