@@ -272,9 +272,14 @@ export interface ManagedPlayer {
 export type PlayerQuickAction = 'gamemode' | 'heal' | 'clear-effects' | 'tp-player';
 
 export type PlayerActionPayload =
-  | { action: 'gamemode'; gamemode: GameMode }
+  | { action: 'gamemode'; gamemode: GameMode | 'spectator' }
   | { action: 'heal' }
   | { action: 'clear-effects' }
+  | { action: 'give-xp'; levels?: number }
+  | { action: 'tp-spawn' }
+  | { action: 'kill' }
+  | { action: 'clear-inventory' }
+  | { action: 'give'; item: string; amount?: number }
   | { action: 'tp-player'; targetName: string };
 
 export type BanDurationPreset = '1h' | '24h' | '7d' | '30d' | 'permanent';

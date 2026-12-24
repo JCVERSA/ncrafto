@@ -2642,7 +2642,17 @@ export function usePanelSimulation() {
           ? `Healed & fed ${target.name}`
           : payload.action === 'clear-effects'
             ? `Cleared effects on ${target.name}`
-            : `Teleported ${target.name} to ${payload.targetName}`;
+            : payload.action === 'give-xp'
+              ? `Gave ${payload.levels ?? 5} XP levels to ${target.name}`
+              : payload.action === 'tp-spawn'
+                ? `Teleported ${target.name} to spawn`
+                : payload.action === 'kill'
+                  ? `Killed ${target.name}`
+                  : payload.action === 'clear-inventory'
+                    ? `Cleared inventory of ${target.name}`
+                    : payload.action === 'give'
+                      ? `Gave ${payload.amount ?? 1}x ${payload.item} to ${target.name}`
+                      : `Teleported ${target.name} to ${payload.targetName}`;
       notify('success', 'Action dispatched', actionLabel);
       return true;
     }

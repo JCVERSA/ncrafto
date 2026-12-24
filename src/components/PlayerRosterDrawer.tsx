@@ -125,6 +125,8 @@ export function PlayerRosterDrawer({
   const [whisperText, setWhisperText] = useState('');
   const [actionsTargetId, setActionsTargetId] = useState<string | null>(null);
   const [tpTargetByPlayer, setTpTargetByPlayer] = useState<Record<string, string>>({});
+  const [giveItemByPlayer, setGiveItemByPlayer] = useState<Record<string, string>>({});
+  const [giveAmountByPlayer, setGiveAmountByPlayer] = useState<Record<string, number>>({});
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [banTargetId, setBanTargetId] = useState<string | null>(null);
   const [banReason, setBanReason] = useState('');
@@ -578,8 +580,8 @@ export function PlayerRosterDrawer({
                                 >
                                   <div className="flex flex-wrap items-center justify-between gap-2">
                                     <span className="text-[11px] font-semibold text-[#B8AED0]">Gamemode</span>
-                                    <div className="flex items-center gap-1">
-                                      {(['survival', 'creative', 'adventure'] as GameMode[]).map((gm) => (
+                                    <div className="flex flex-wrap items-center gap-1">
+                                      {(['survival', 'creative', 'adventure', 'spectator'] as const).map((gm) => (
                                         <button
                                           key={gm}
                                           type="button"
@@ -611,6 +613,70 @@ export function PlayerRosterDrawer({
                                     >
                                       <Sparkles size={11} aria-hidden="true" />
                                       Clear Effects
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={actionBusy !== null}
+                                      onClick={() => { void triggerQuickAction(player, { action: 'give-xp', levels: 5 }, 'give-xp'); }}
+                                      className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#08060E] px-2.5 text-[11px] font-medium text-[#69E5EA] hover:bg-[#241A35] disabled:opacity-50 transition-colors"
+                                    >
+                                      +5 XP
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={actionBusy !== null}
+                                      onClick={() => { void triggerQuickAction(player, { action: 'tp-spawn' }, 'tp-spawn'); }}
+                                      className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#08060E] px-2.5 text-[11px] font-medium text-[#B8AED0] hover:bg-[#241A35] hover:text-[#F3EEFC] disabled:opacity-50 transition-colors"
+                                    >
+                                      TP Spawn
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={actionBusy !== null}
+                                      onClick={() => { void triggerQuickAction(player, { action: 'clear-inventory' }, 'clear-inv'); }}
+                                      className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#08060E] px-2.5 text-[11px] font-medium text-[#F5B041] hover:bg-[#241A35] disabled:opacity-50 transition-colors"
+                                    >
+                                      Clear Inv
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={actionBusy !== null}
+                                      onClick={() => { void triggerQuickAction(player, { action: 'kill' }, 'kill'); }}
+                                      className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#F06B7E]/12 px-2.5 text-[11px] font-medium text-[#F06B7E] hover:bg-[#F06B7E]/22 disabled:opacity-50 transition-colors"
+                                    >
+                                      Kill
+                                    </button>
+                                  </div>
+
+                                  <div className="flex items-center gap-1.5 pt-1 border-t border-white/[0.05]">
+                                    <input
+                                      type="text"
+                                      aria-label={`Item to give ${player.name}`}
+                                      placeholder="Item (e.g. diamond)"
+                                      value={giveItemByPlayer[player.id] ?? ''}
+                                      onChange={(e) => setGiveItemByPlayer((prev) => ({ ...prev, [player.id]: e.target.value }))}
+                                      className="nether-input !py-1 !px-2 text-xs flex-1 min-w-0"
+                                    />
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      max={64}
+                                      aria-label={`Amount to give ${player.name}`}
+                                      value={giveAmountByPlayer[player.id] ?? 1}
+                                      onChange={(e) => setGiveAmountByPlayer((prev) => ({ ...prev, [player.id]: Math.max(1, Math.min(64, Number(e.target.value) || 1)) }))}
+                                      className="nether-input !py-1 !px-2 text-xs w-14 font-mono"
+                                    />
+                                    <button
+                                      type="button"
+                                      disabled={actionBusy !== null || !(giveItemByPlayer[player.id] ?? '').trim()}
+                                      onClick={() => {
+                                        const item = (giveItemByPlayer[player.id] ?? '').trim();
+                                        if (!item) return;
+                                        void triggerQuickAction(player, { action: 'give', item, amount: giveAmountByPlayer[player.id] ?? 1 }, 'give');
+                                      }}
+                                      className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#8C70FF]/20 px-2.5 text-[11px] font-semibold text-[#C8B9FF] hover:bg-[#8C70FF]/30 disabled:opacity-50 transition-colors"
+                                    >
+                                      Give
                                     </button>
                                   </div>
 

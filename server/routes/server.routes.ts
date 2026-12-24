@@ -1648,8 +1648,8 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
     let detail = '';
     if (action === 'gamemode') {
       const gamemode = typeof request.body?.gamemode === 'string' ? request.body.gamemode.trim().toLowerCase() : '';
-      if (!['survival', 'creative', 'adventure'].includes(gamemode)) {
-        response.status(400).json({ error: 'Invalid gamemode. Choose survival, creative, or adventure.' });
+      if (!['survival', 'creative', 'adventure', 'spectator'].includes(gamemode)) {
+        response.status(400).json({ error: 'Invalid gamemode. Choose survival, creative, adventure, or spectator.' });
         return;
       }
       if (!dependencies.bedrockConsole.sendCommand(`gamemode ${gamemode} "${playerName}"`)) {
@@ -1671,6 +1671,45 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
         return;
       }
       detail = `Cleared active effects on ${playerName}.`;
+    } else if (action === 'give-xp') {
+      const rawLevels = Number(request.body?.levels ?? 5);
+      const levels = Number.isFinite(rawLevels) ? Math.max(1, Math.min(1000, Math.round(rawLevels))) : 5;
+      if (!dependencies.bedrockConsole.sendCommand(`xp ${levels}L "${playerName}"`)) {
+        response.status(409).json({ error: 'Unable to give XP via Bedrock stdin.' });
+        return;
+      }
+      detail = `Gave ${levels} XP levels to ${playerName}.`;
+    } else if (action === 'tp-spawn') {
+      if (!dependencies.bedrockConsole.sendCommand(`tp "${playerName}" 0 ~ 0`)) {
+        response.status(409).json({ error: 'Unable to teleport player to spawn via Bedrock stdin.' });
+        return;
+      }
+      detail = `Teleported ${playerName} to spawn.`;
+    } else if (action === 'kill') {
+      if (!dependencies.bedrockConsole.sendCommand(`kill "${playerName}"`)) {
+        response.status(409).json({ error: 'Unable to kill player via Bedrock stdin.' });
+        return;
+      }
+      detail = `Killed ${playerName}.`;
+    } else if (action === 'clear-inventory') {
+      if (!dependencies.bedrockConsole.sendCommand(`clear "${playerName}"`)) {
+        response.status(409).json({ error: 'Unable to clear inventory via Bedrock stdin.' });
+        return;
+      }
+      detail = `Cleared inventory of ${playerName}.`;
+    } else if (action === 'give') {
+      const item = typeof request.body?.item === 'string' ? request.body.item.trim() : '';
+      if (!/^[a-z0-9_:-]{2,64}$/i.test(item)) {
+        response.status(400).json({ error: 'Invalid item id (e.g. diamond, cooked_beef).' });
+        return;
+      }
+      const rawAmount = Number(request.body?.amount ?? 1);
+      const amount = Number.isFinite(rawAmount) ? Math.max(1, Math.min(64, Math.round(rawAmount))) : 1;
+      if (!dependencies.bedrockConsole.sendCommand(`give "${playerName}" ${item} ${amount}`)) {
+        response.status(409).json({ error: 'Unable to give item via Bedrock stdin.' });
+        return;
+      }
+      detail = `Gave ${amount}x ${item} to ${playerName}.`;
     } else if (action === 'tp-player') {
       const targetName = typeof request.body?.targetName === 'string' ? request.body.targetName.trim() : '';
       if (!/^[A-Za-z0-9_ ]{2,20}$/.test(targetName) || targetName.toLowerCase() === playerName.toLowerCase()) {
