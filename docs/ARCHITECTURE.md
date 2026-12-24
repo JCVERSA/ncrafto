@@ -159,15 +159,18 @@ All mutations that can change hidden administrator XUIDs share one `exclusiveCon
 ## 6. Delivery pipeline
 
 ```text
-scripts/install.sh                     manage.sh (installed as `ncraft`)
-  ├── system prerequisites (root+apt)    ├── setup   npm ci --ignore-scripts + vite build
-  ├── clone/ff-update main               ├── start   node server.ts (NCRAFT_PORT, NODE_ENV=production)
-  ├── optional Portwarp/Playit binaries  ├── stop    graceful shutdown, PID + socket verified
-  └── symlink ncraft → manage.sh         ├── update  git pull --ff-only origin main + npm ci + build
-                                         ├── doctor  Node/system/tunnel/build/.env/libcurl checks
-                                         └── env     delegated to scripts/env-manager.mjs
+scripts/install.sh                        manage.sh (installed as `ncraft`)
+  ├── system prerequisites (root+apt)     ├── setup   npm ci --ignore-scripts + vite build
+  ├── clone / ff-update working branch    ├── start   node server.ts (NCRAFT_PORT, NODE_ENV=production)
+  ├── optional Portwarp/Playit binaries   ├── stop    graceful shutdown, PID + socket verified
+  └── symlink ncraft → manage.sh          ├── update  git pull --ff-only origin <branch> + npm ci + build
+                                          ├── doctor  Node/system/tunnel/build/.env/libcurl checks
+                                          └── env     delegated to scripts/env-manager.mjs
 ```
 
+- **Delivery branch.** `scripts/install.sh` and `ncraft update` default to `arena/c912af56-ncrafto`
+  (override with `NCRAFT_BRANCH`): the working branch is this repository's de
+  facto main, and `main` may lag behind it.
 - **One package manager.** `package-lock.json` is committed and every install path (`scripts/install.sh`, `ncraft setup`, `ncraft update`, CI) uses `npm ci --ignore-scripts`. There is no second lockfile, and CI fails on lockfile drift.
 - **Node.js floor is 22.18.** `server.ts` relies on Node's native type stripping, so `package.json` `engines`, `manage.sh`, `scripts/install.sh` and CI all require 22.18+.
 - **No server build artefact.** Setup verifies `server.ts` and `dist/index.html`; there is no `build/server.js`.

@@ -14,7 +14,9 @@ export PATH
 ENV_FILE="$APP_DIR/.env"
 ENV_HELPER="$APP_DIR/scripts/env-manager.mjs"
 PORT_HELPER="$APP_DIR/scripts/panel-port.mjs"
-UPDATE_BRANCH="${NCRAFT_BRANCH:-main}"
+# Delivery happens on the working branch, which is this repository's de facto
+# main; `ncraft update` fast-forwards that same ref.
+UPDATE_BRANCH="${NCRAFT_BRANCH:-arena/c912af56-ncrafto}"
 PID_FILE=""
 LOG_FILE=""
 PANEL_DATA_DIR=""

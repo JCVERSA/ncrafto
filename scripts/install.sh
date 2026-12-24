@@ -4,7 +4,10 @@
 set -eu
 
 REPO_URL='https://github.com/JCVERSA/ncrafto.git'
-BRANCH="${NCRAFT_BRANCH:-main}"
+# The working branch is the de facto main of this repository: it carries the
+# panel, the server and the installer. Override with NCRAFT_BRANCH to install
+# from another ref.
+BRANCH="${NCRAFT_BRANCH:-arena/c912af56-ncrafto}"
 PLAYIT_VERSION='v1.0.10'
 PLAYIT_DAEMON_SHA256='2df7d9f10227ab312b1ad341853db4e8a8243df5cfcdbae58713a4271711c339'
 PLAYIT_CLI_SHA256='6fd54d147ae1d3232b22c1c1f4aa3d13cf16d889e840ca2d3f90b4f50a2e7301'

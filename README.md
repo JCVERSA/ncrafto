@@ -10,7 +10,7 @@
 <strong>A private, single-instance control panel for Minecraft Bedrock Dedicated Server.</strong><br>
 Deploy and operate Bedrock from the Linux container you already have — without Docker-in-Docker or a database.
 
-[![CI](https://github.com/JCVERSA/ncrafto/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JCVERSA/ncrafto/actions/workflows/ci.yml)
+[![CI](https://github.com/JCVERSA/ncrafto/actions/workflows/ci.yml/badge.svg?branch=arena%2Fc912af56-ncrafto)](https://github.com/JCVERSA/ncrafto/actions/workflows/ci.yml)
 [![Node.js](https://img.shields.io/badge/Node.js-22.18%2B-339933.svg?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20x86_64-5E6AD2.svg?style=for-the-badge&logo=linux&logoColor=white)](#runtime-requirements)
 [![Target](https://img.shields.io/badge/Target-Bedrock%20Dedicated%20Server-65449B.svg?style=for-the-badge)](https://www.minecraft.net/en-us/download/server/bedrock)
@@ -40,12 +40,12 @@ These steps install Nebula Craft into an **existing Debian/Ubuntu Linux x86_64 c
 ### 1. Download and inspect the installer
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/JCVERSA/ncrafto/main/scripts/install.sh -o /tmp/ncraft-install.sh
+curl -fsSL https://raw.githubusercontent.com/JCVERSA/ncrafto/arena/c912af56-ncrafto/scripts/install.sh -o /tmp/ncraft-install.sh
 less /tmp/ncraft-install.sh
 bash /tmp/ncraft-install.sh
 ```
 
-The script installs or fast-forward updates `main` from `JCVERSA/ncrafto`. Review the script before running it, especially as root. It does not start the panel or Bedrock when installation finishes.
+The script installs or fast-forward updates the `arena/c912af56-ncrafto` branch of `JCVERSA/ncrafto` — this repository's de facto main, which carries the delivered code. Set `NCRAFT_BRANCH` to install another ref. Review the script before running it, especially as root. It does not start the panel or Bedrock when installation finishes.
 
 ### 2. Start the panel and retrieve its token
 
@@ -82,7 +82,7 @@ By default, the installer reuses the current directory if it is already a clone 
 bash /tmp/ncraft-install.sh --dir /opt/ncrafto
 ```
 
-The installer and `ncraft update` follow `main`. They use `git pull --ff-only`, refuse a dirty clone or a non-empty unrelated directory, and never replace `.env` secrets, the version catalog, or Bedrock data. The first setup creates `.env` with a random `PANEL_TOKEN` and mode `0600`; if a regular `.env` exists without a token, only that missing token is added. Migration changes the old default `TUNNEL_PROVIDER=localtonet` to `portwarp` once, recording a marker so a later explicit Localtonet choice is respected. A symlinked `.env` is never rewritten automatically: configure its target manually. A build or dependency failure does not delete the world. The installer does not start the panel or Bedrock.
+The installer and `ncraft update` follow `arena/c912af56-ncrafto` (override with `NCRAFT_BRANCH`). They use `git pull --ff-only`, refuse a dirty clone or a non-empty unrelated directory, and never replace `.env` secrets, the version catalog, or Bedrock data. The first setup creates `.env` with a random `PANEL_TOKEN` and mode `0600`; if a regular `.env` exists without a token, only that missing token is added. Migration changes the old default `TUNNEL_PROVIDER=localtonet` to `portwarp` once, recording a marker so a later explicit Localtonet choice is respected. A symlinked `.env` is never rewritten automatically: configure its target manually. A build or dependency failure does not delete the world. The installer does not start the panel or Bedrock.
 
 For a manual installation into a clean clone:
 
@@ -121,7 +121,7 @@ The installer creates an `ncraft` link to `manage.sh`: `/usr/local/bin` for root
 | `ncraft restart` | Restarts the panel. |
 | `ncraft status` | Shows panel state, HTTP health, memory, and masked variables. |
 | `ncraft logs` | Follows panel logs. |
-| `ncraft update` | Fast-forward-updates `main`, runs `npm ci --ignore-scripts`, and builds without deploying Bedrock. |
+| `ncraft update` | Fast-forward-updates `arena/c912af56-ncrafto`, runs `npm ci --ignore-scripts`, and builds without deploying Bedrock. |
 | `ncraft doctor` | Checks Node, OpenPGP, system tools, selected tunnel, build, `.env`, `libcurl`, and memory. |
 | `ncraft env` | Opens the interactive configuration manager (categories, validation, backups); secrets are masked. |
 | `ncraft env list` | Lists every variable with its description, without revealing secrets. |

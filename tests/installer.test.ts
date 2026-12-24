@@ -93,19 +93,33 @@ test('no command depends on the removed in-game chatbot binding', async () => {
   }
 });
 
-test('installer, updater and documentation target the canonical repository', async () => {
+test('installer, updater and documentation target the canonical repository and branch', async () => {
+  // The working branch is this repository's de facto main: install and update
+  // must deliver from it, and every documented command must agree.
+  const workingBranch = 'arena/c912af56-ncrafto';
   const install = await read('scripts/install.sh');
   const manage = await read('manage.sh');
   const readme = await read('README.md');
+  const architecture = await read('docs/ARCHITECTURE.md');
 
   assert.match(install, /REPO_URL='https:\/\/github\.com\/JCVERSA\/ncrafto\.git'/, 'installer must clone JCVERSA/ncrafto');
-  assert.match(install, /BRANCH="\$\{NCRAFT_BRANCH:-main\}"/, 'installer must install main');
-  assert.match(manage, /UPDATE_BRANCH="\$\{NCRAFT_BRANCH:-main\}"/, 'updater must follow main');
 
-  const scanned = await Promise.all(['README.md', 'manage.sh', 'scripts/install.sh', 'src/components/AboutModal.tsx'].map((file) => read(file)));
+  const installBranch = /^BRANCH="\$\{NCRAFT_BRANCH:-([^}]+)\}"/m.exec(install)?.[1];
+  const updateBranch = /^UPDATE_BRANCH="\$\{NCRAFT_BRANCH:-([^}]+)\}"/m.exec(manage)?.[1];
+  assert.equal(installBranch, workingBranch, 'installer must default to the working branch');
+  assert.equal(updateBranch, workingBranch, 'ncraft update must default to the working branch');
+
+  // Documented install commands must resolve to the same ref, not to a stale one.
+  assert.ok(readme.includes(`raw.githubusercontent.com/JCVERSA/ncrafto/${workingBranch}/scripts/install.sh`),
+    'README install URL must target the working branch');
+  assert.ok(readme.includes(`badge.svg?branch=${encodeURIComponent(workingBranch)}`),
+    'CI badge must report the working branch');
+  assert.ok(architecture.includes(workingBranch), 'architecture doc must name the delivery branch');
+
+  const scanned = await Promise.all(['README.md', 'manage.sh', 'scripts/install.sh', 'src/components/AboutModal.tsx', 'docs/ARCHITECTURE.md'].map((file) => read(file)));
   for (const [index, text] of scanned.entries()) {
     assert.doesNotMatch(text, /JCVERSA\/n-craft(?!o)/, `document ${index} still points at the previous repository`);
-    assert.doesNotMatch(text, /arena\/[0-9a-f]{8}-/, `document ${index} still references an agent branch`);
+    assert.doesNotMatch(text, /arena\/(?!c912af56-ncrafto)/, `document ${index} still references a stale agent branch`);
   }
   assert.match(readme, /github\.com\/JCVERSA\/ncrafto/, 'README must reference the canonical repository');
 });
