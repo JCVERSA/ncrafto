@@ -26,10 +26,13 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          # server.ts runs through Node's native type stripping (22.18+).
+          node-version: 22.18.0
 
       - name: Install dependencies
-        run: npm install
+        # The same command the installer and `ncraft update` run. It fails on a
+        # missing or drifted lockfile instead of silently resolving versions.
+        run: npm ci --no-audit --no-fund --ignore-scripts
 
       - name: Typecheck
         run: npm run lint

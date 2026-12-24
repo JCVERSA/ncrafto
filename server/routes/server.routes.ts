@@ -1541,10 +1541,14 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
       return;
     }
     const command = `kick "${playerName}" ${reason}`;
-    if (dependencies.bedrockConsole.isRunning) {
-      dependencies.bedrockConsole.sendCommand(command);
-    } else {
+    if (!dependencies.bedrockConsole.isRunning) {
       response.status(409).json({ error: 'Server is not running.' });
+      return;
+    }
+    // Report what actually happened: the console rejects a command when the
+    // child is not ready, and answering `ok` would hide a failed kick.
+    if (!dependencies.bedrockConsole.sendCommand(command)) {
+      response.status(409).json({ error: 'Bedrock console is not ready; the kick was not sent.' });
       return;
     }
     await audit(request, 'player-kicked', `Kicked ${playerName}: ${reason}`);
@@ -1561,10 +1565,12 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
       return;
     }
     const command = `tell "${playerName}" ${message}`;
-    if (dependencies.bedrockConsole.isRunning) {
-      dependencies.bedrockConsole.sendCommand(command);
-    } else {
+    if (!dependencies.bedrockConsole.isRunning) {
       response.status(409).json({ error: 'Server is not running.' });
+      return;
+    }
+    if (!dependencies.bedrockConsole.sendCommand(command)) {
+      response.status(409).json({ error: 'Bedrock console is not ready; the message was not sent.' });
       return;
     }
     await audit(request, 'player-whispered', `Sent message to ${playerName}.`);

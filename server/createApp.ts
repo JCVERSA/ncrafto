@@ -187,6 +187,27 @@ export async function createNebulaServer(options: NebulaServerOptions = {}): Pro
     response.setHeader('X-Frame-Options', 'DENY');
     response.setHeader('Referrer-Policy', 'same-origin');
     response.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    // The dashboard needs no inline script, no remote asset and no plugin. The
+    // console WebSocket is same-host, so its exact origin is derived from the
+    // requested authority instead of widening connect-src to every host.
+    const authority = request.get('host');
+    const socketOrigin = authority && /^[A-Za-z0-9.\-:[\]]+$/.test(authority)
+      ? ` ws://${authority} wss://${authority}`
+      : '';
+    response.setHeader('Content-Security-Policy', [
+      "default-src 'self'",
+      "script-src 'self'",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob:",
+      "font-src 'self' data:",
+      `connect-src 'self'${socketOrigin}`,
+      "media-src 'self'",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'none'",
+      "manifest-src 'self'",
+    ].join('; '));
     if (isHttpsRequest(request)) {
       response.setHeader('Strict-Transport-Security', 'max-age=31536000');
     }

@@ -28,7 +28,6 @@
 export const CATEGORIES = [
   { id: 'general', title: 'Configuration générale' },
   { id: 'security', title: 'Dashboard et sécurité' },
-  { id: 'ai', title: 'Fournisseurs IA' },
   { id: 'tunnels', title: 'Cloudflare et tunnels' },
   { id: 'storage', title: 'Stockage et données' },
   { id: 'network', title: 'Réseau et services' },
@@ -37,7 +36,6 @@ export const CATEGORIES = [
 
 export const TUNNEL_PROVIDERS = ['portwarp', 'localtonet', 'playit'];
 
-const MODEL_PATTERN = /^[A-Za-z0-9._/-]{1,120}$/;
 const ENV_NAME_PATTERN = /^[A-Z][A-Z0-9_]*$/;
 
 function trim(value) {
@@ -59,14 +57,6 @@ function integerRule(min, max, unit = '') {
   };
 }
 
-function modelRule(value) {
-  const raw = trim(value);
-  if (raw === '') return null;
-  if (!MODEL_PATTERN.test(raw)) {
-    return { level: 'error', message: 'Identifiant de modèle invalide (lettres, chiffres, . _ / - uniquement).' };
-  }
-  return null;
-}
 
 function commandRule(value) {
   const raw = trim(value);
@@ -191,63 +181,6 @@ export const VARIABLES = [
     required: true,
     restart: true,
     validate: panelTokenRule,
-  },
-
-  // -------------------------------------------------------------------------- ai
-  {
-    key: 'GEMINI_API_KEY',
-    category: 'ai',
-    label: 'Clé Gemini',
-    describe: 'Clé Gemini côté serveur pour le chatbot (secret).',
-    default: '',
-    secret: true,
-    required: false,
-    restart: true,
-    validate: apiKeyRule,
-  },
-  {
-    key: 'NVIDIA_NIM_API_KEY',
-    category: 'ai',
-    label: 'Clé NVIDIA NIM',
-    describe: 'Clé NVIDIA NIM de secours côté serveur (secret).',
-    default: '',
-    secret: true,
-    required: false,
-    restart: true,
-    validate: apiKeyRule,
-  },
-  {
-    key: 'CHATBOT_GEMINI_MODEL',
-    category: 'ai',
-    label: 'Modèle Gemini du chatbot',
-    describe: 'Identifiant du modèle Gemini conversationnel.',
-    default: 'gemini-2.5-flash',
-    secret: false,
-    required: false,
-    restart: true,
-    validate: modelRule,
-  },
-  {
-    key: 'CHATBOT_NIM_MODEL',
-    category: 'ai',
-    label: 'Modèle NIM du chatbot',
-    describe: 'Identifiant du modèle NVIDIA NIM de secours du chatbot.',
-    default: 'meta/llama-3.3-70b-instruct',
-    secret: false,
-    required: false,
-    restart: true,
-    validate: modelRule,
-  },
-  {
-    key: 'CHATBOT_DAILY_LIMIT',
-    category: 'ai',
-    label: 'Quota IA quotidien',
-    describe: 'Requêtes IA acceptées par jour UTC ; 0 désactive les réponses.',
-    default: '100',
-    secret: false,
-    required: false,
-    restart: true,
-    validate: integerRule(0, 100_000, 'requêtes'),
   },
 
   // --------------------------------------------------------------------- tunnels
@@ -454,6 +387,18 @@ export const VARIABLES = [
     required: false,
     restart: true,
     validate: validatePort,
+  },
+
+  {
+    key: 'MC_API_KEY',
+    category: 'network',
+    label: 'Clé mc-api.io',
+    describe: 'Clé facultative mc-api.io, utilisée uniquement côté serveur pour les recherches de gamertag et les avatars (secret).',
+    default: '',
+    secret: true,
+    required: false,
+    restart: true,
+    validate: apiKeyRule,
   },
 
   // -------------------------------------------------------------------- advanced

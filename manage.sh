@@ -14,7 +14,7 @@ export PATH
 ENV_FILE="$APP_DIR/.env"
 ENV_HELPER="$APP_DIR/scripts/env-manager.mjs"
 PORT_HELPER="$APP_DIR/scripts/panel-port.mjs"
-UPDATE_BRANCH="${NCRAFT_BRANCH:-arena/d39673a7-n-craft}"
+UPDATE_BRANCH="${NCRAFT_BRANCH:-main}"
 PID_FILE=""
 LOG_FILE=""
 PANEL_DATA_DIR=""
@@ -59,10 +59,6 @@ is_executable_setting() {
 
 has_openpgp_module() {
   (cd "$APP_DIR" && node --input-type=module -e 'await import("openpgp")') >/dev/null 2>&1
-}
-
-has_raknet_node_module() {
-  (cd "$APP_DIR" && node -e 'require("raknet-node")') >/dev/null 2>&1
 }
 
 ensure_system_command() {
@@ -276,7 +272,7 @@ cmd_env() {
       node "$ENV_HELPER" "$sub" "$@" ;;
     set)
       # Secrets are typed at a masked prompt; they never reach argv or history.
-      if [[ "${1:-}" =~ ^(PANEL_TOKEN|GEMINI_API_KEY|NVIDIA_NIM_API_KEY|LOCALTONET_AUTH_TOKEN|LOCALTONET_API_KEY)$ ]]; then
+      if [[ "${1:-}" =~ ^(PANEL_TOKEN|MC_API_KEY|LOCALTONET_AUTH_TOKEN|LOCALTONET_API_KEY)$ ]]; then
         local secret_value secret_name="${1:-}"
         [[ $# -eq 1 ]] || { fail "Ne passe pas $secret_name en argument; saisis-le au prompt masqué."; return 1; }
         require_tty || { fail "Utilise un terminal pour saisir $secret_name sans l’exposer dans l’historique."; return 1; }
@@ -306,8 +302,8 @@ cmd_setup() {
   [[ -f "$ENV_FILE" ]] && env_preexisted=1
   node_version="$(node -p 'process.versions.node' 2>/dev/null || true)"
   [[ -n "$node_version" ]] || { fail 'Node.js ne peut pas être exécuté.'; return 1; }
-  if ! node -e 'const [a,b,c]=process.versions.node.split(".").map(Number); process.exit((a===20&&b>=19)||(a===22&&b>=12)||a>22?0:1)'; then
-    fail "Node.js $node_version détecté ; n-craft exige 20.19+ ou 22.12+ (Node 22 recommandé)."
+  if ! node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit((a===22&&b>=18)||(a===23&&b>=6)||a>=24?0:1)'; then
+    fail "Node.js $node_version détecté ; n-craft exige Node.js 22.18+ (22 LTS recommandé) : server.ts s’exécute par décapage de types natif, sans étape de compilation."
     return 1
   fi
   command -v npm >/dev/null 2>&1 || { fail 'npm est introuvable.'; return 1; }
@@ -334,16 +330,12 @@ cmd_setup() {
     fail 'OpenPGP.js est absent après npm ci ; vérifie le réseau npm et relance ncraft setup.'
     return 1
   fi
-  step 'Vérification du binding RakNet précompilé'
-  if has_raknet_node_module; then
-    ok 'raknet-node est chargeable ; aucun script de compilation native n’a été exécuté.'
-  else
-    fail 'Le binding raknet-node est absent ou incompatible ; le chatbot Bedrock resterait inutilisable.'
-    return 1
-  fi
+  step 'Vérification du point d’entrée serveur'
+  [[ -f "$APP_DIR/server.ts" ]] || { fail 'server.ts est absent du dépôt ; installation incomplète.'; return 1; }
+  ok 'server.ts présent ; le serveur s’exécute directement via Node.js (décapage de types natif).'
   step 'Build du panneau'
   (cd "$APP_DIR" && npm run build) || { fail 'Build échoué ; aucune donnée Bedrock n’a été supprimée.'; return 1; }
-  [[ -f "$APP_DIR/build/server.js" && -f "$APP_DIR/dist/index.html" ]] || { fail 'Fichiers de build attendus absents.'; return 1; }
+  [[ -f "$APP_DIR/dist/index.html" ]] || { fail 'Build frontend attendu absent (dist/index.html).'; return 1; }
   ok 'Dépendances et build prêts.'
   tunnel_provider="${TUNNEL_PROVIDER:-$(read_env TUNNEL_PROVIDER)}"; tunnel_provider="${tunnel_provider:-portwarp}"
   tunnel_provider="${tunnel_provider,,}"
@@ -375,7 +367,7 @@ cmd_setup() {
 
 prepare_start() {
   require_repo || return 1
-  [[ -f "$APP_DIR/build/server.js" && -f "$APP_DIR/dist/index.html" ]] || { fail 'Build absent ; lance ncraft setup.'; return 1; }
+  [[ -f "$APP_DIR/server.ts" && -f "$APP_DIR/dist/index.html" ]] || { fail 'Build absent ; lance ncraft setup.'; return 1; }
   [[ -d "$APP_DIR/node_modules" ]] || { fail 'Dépendances npm absentes ; lance ncraft setup.'; return 1; }
   [[ -f "$ENV_FILE" ]] || { fail '.env absent ; lance ncraft setup puis ncraft env.'; return 1; }
   load_runtime_paths || return 1
@@ -485,7 +477,7 @@ start_locked() {
       unset NCRAFT_MANAGED_DEFERRED_FD
     fi
     umask 077
-    nohup node build/server.js >>"$LOG_FILE" 2>&1 </dev/null {pid_fd}>&- &
+    nohup node server.ts >>"$LOG_FILE" 2>&1 </dev/null {pid_fd}>&- &
     server_pid=$!
     if [[ "$DEFERRED_PROVIDER" != '-' ]]; then exec {deferred_fd}<&-; fi
     if ! printf '%s\n' "$server_pid" >&"$pid_fd"; then
@@ -678,7 +670,7 @@ cmd_doctor() {
     [[ -n "${LOCALTONET_AUTH_TOKEN:-$(read_env LOCALTONET_AUTH_TOKEN)}" ]] && ok 'LOCALTONET_AUTH_TOKEN configuré.' || warn 'LOCALTONET_AUTH_TOKEN absent.'
     [[ -n "${LOCALTONET_API_KEY:-$(read_env LOCALTONET_API_KEY)}" ]] && ok 'LOCALTONET_API_KEY configurée.' || warn 'LOCALTONET_API_KEY absente.'
   fi
-  [[ -f "$APP_DIR/build/server.js" ]] && ok 'Build serveur présent.' || { warn 'Build absent ; lance ncraft setup.'; failed=1; }
+  [[ -f "$APP_DIR/server.ts" ]] && ok 'Point d’entrée serveur présent.' || { warn 'server.ts absent ; lance ncraft setup.'; failed=1; }
   [[ -f "$APP_DIR/dist/index.html" ]] && ok 'Build frontend présent.' || { warn 'Build frontend absent ; lance ncraft setup.'; failed=1; }
   [[ -f "$ENV_FILE" ]] && { (( PANEL_TOKEN_VALID )) && ok 'PANEL_TOKEN configuré.' || { warn 'PANEL_TOKEN absent/trop court.'; failed=1; }; } || { warn '.env absent.'; failed=1; }
   if command -v ldconfig >/dev/null 2>&1 && ldconfig -p 2>/dev/null | grep -q 'libcurl\.so\.4'; then libcurl_found=1; fi
@@ -735,7 +727,7 @@ cmd_update() {
   fi
   if [[ -n "${HOME:-}" && -d "$HOME/.local/bin" ]]; then PATH="$HOME/.local/bin:$PATH"; export PATH; fi
   step "Dépendances et build ($old_rev → $new_rev)"
-  if ! (cd "$APP_DIR" && npm ci --no-audit --no-fund --ignore-scripts && node --input-type=module -e 'await import("openpgp")' && node -e 'require("raknet-node")' && npm run build); then
+  if ! (cd "$APP_DIR" && npm ci --no-audit --no-fund --ignore-scripts && node --input-type=module -e 'await import("openpgp")' && npm run build); then
     warn 'Installation des dépendances OpenPGP/npm ou build échoué. Les données Bedrock et .env sont conservés.'
     (( was_running )) && cmd_start || true
     return 1
@@ -765,7 +757,7 @@ Usage : ncraft <commande>
   env status             Résumé court : définies, manquantes, personnalisées
   env get CLE [--reveal] Lit une valeur (secrets masqués par défaut)
   env set CLE VALEUR    Modifie une variable sans écraser les autres
-  env set PANEL_TOKEN|GEMINI_API_KEY|NVIDIA_NIM_API_KEY|LOCALTONET_AUTH_TOKEN|LOCALTONET_API_KEY
+  env set PANEL_TOKEN|MC_API_KEY|LOCALTONET_AUTH_TOKEN|LOCALTONET_API_KEY
                         Saisie masquée des secrets, sans les exposer dans l’historique
   env add CLE VALEUR    Ajoute une variable personnalisée (jamais un écrasement silencieux)
   env reset CLE         Rétablit la valeur par défaut documentée

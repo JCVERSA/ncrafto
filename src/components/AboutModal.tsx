@@ -2,7 +2,7 @@ import { ArrowUpRight, Boxes, Code2, Github, Layers3, Sparkles } from 'lucide-re
 import { NebulaModal } from './NebulaModal.tsx';
 import { NebulaBrandMark } from './NebulaBrandMark.tsx';
 
-const PROJECT_REPOSITORY = 'https://github.com/JCVERSA/n-craft';
+const PROJECT_REPOSITORY = 'https://github.com/JCVERSA/ncrafto';
 const UI_REFERENCE_REPOSITORY = 'https://github.com/JCVERSA/noto';
 
 export function AboutModal({ onClose }: { onClose: () => void }) {
@@ -51,7 +51,7 @@ export function AboutModal({ onClose }: { onClose: () => void }) {
           <div className="ncraft-about-links" aria-label="Project links">
             <a href={PROJECT_REPOSITORY} target="_blank" rel="noreferrer">
               <Github size={16} aria-hidden="true" />
-              <span><strong>Source Repository</strong><small>JCVERSA / n-craft</small></span>
+              <span><strong>Source Repository</strong><small>JCVERSA / ncrafto</small></span>
               <ArrowUpRight size={15} aria-hidden="true" />
             </a>
             <a href={UI_REFERENCE_REPOSITORY} target="_blank" rel="noreferrer">

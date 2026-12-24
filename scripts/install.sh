@@ -3,8 +3,8 @@
 # No Docker, database, .env replacement, or Bedrock-world deletion is performed.
 set -eu
 
-REPO_URL='https://github.com/JCVERSA/n-craft.git'
-BRANCH="${NCRAFT_BRANCH:-arena/d39673a7-n-craft}"
+REPO_URL='https://github.com/JCVERSA/ncrafto.git'
+BRANCH="${NCRAFT_BRANCH:-main}"
 PLAYIT_VERSION='v1.0.10'
 PLAYIT_DAEMON_SHA256='2df7d9f10227ab312b1ad341853db4e8a8243df5cfcdbae58713a4271711c339'
 PLAYIT_CLI_SHA256='6fd54d147ae1d3232b22c1c1f4aa3d13cf16d889e840ca2d3f90b4f50a2e7301'
@@ -17,9 +17,9 @@ usage() {
   cat <<'EOF'
 Usage : install.sh [--dir CHEMIN] [--help]
 
-Installe ou met à jour n-craft dans un clone Git, sans toucher au monde Bedrock.
-Par défaut : réutilise le clone courant s’il s’agit de JCVERSA/n-craft, sinon
-/root/n-craft (root) ou ~/n-craft (utilisateur standard).
+Installe ou met à jour ncrafto (Nebula Craft) dans un clone Git, sans toucher au monde Bedrock.
+Par défaut : réutilise le clone courant s’il s’agit de JCVERSA/ncrafto, sinon
+/root/ncrafto (root) ou ~/ncrafto (utilisateur standard).
 EOF
 }
 
@@ -52,14 +52,14 @@ if [ -z "$INSTALL_DIR" ]; then
     CURRENT_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || true)
     CURRENT_ORIGIN=$(git -C "$CURRENT_ROOT" remote get-url origin 2>/dev/null || true)
     case "$CURRENT_ORIGIN" in
-      https://github.com/JCVERSA/n-craft.git|https://github.com/JCVERSA/n-craft|git@github.com:JCVERSA/n-craft.git)
+      https://github.com/JCVERSA/ncrafto.git|https://github.com/JCVERSA/ncrafto|git@github.com:JCVERSA/ncrafto.git)
         INSTALL_DIR=$CURRENT_ROOT
         ;;
     esac
   fi
 fi
 if [ -z "$INSTALL_DIR" ]; then
-  if [ "$(id -u)" -eq 0 ]; then INSTALL_DIR=/root/n-craft; else INSTALL_DIR=$HOME/n-craft; fi
+  if [ "$(id -u)" -eq 0 ]; then INSTALL_DIR=/root/ncrafto; else INSTALL_DIR=$HOME/ncrafto; fi
 fi
 case "$INSTALL_DIR" in
   /*) ;;
@@ -96,7 +96,7 @@ command -v tar >/dev/null 2>&1 || {
 
 node_supported() {
   command -v node >/dev/null 2>&1 || return 1
-  node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit((a===20&&b>=19)||(a===22&&b>=12)||a>22?0:1)' >/dev/null 2>&1
+  node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit((a===22&&b>=18)||(a===23&&b>=6)||a>=24?0:1)' >/dev/null 2>&1
 }
 if ! node_supported; then
   if [ "$APT_AVAILABLE" -eq 1 ]; then
@@ -168,7 +168,7 @@ if [ -d "$INSTALL_DIR/.git" ]; then
   acquire_install_lock
   ORIGIN=$(git -C "$INSTALL_DIR" remote get-url origin 2>/dev/null || true)
   case "$ORIGIN" in
-    https://github.com/JCVERSA/n-craft.git|https://github.com/JCVERSA/n-craft|git@github.com:JCVERSA/n-craft.git) ;;
+    https://github.com/JCVERSA/ncrafto.git|https://github.com/JCVERSA/ncrafto|git@github.com:JCVERSA/ncrafto.git) ;;
     *) die "Le dépôt existant dans $INSTALL_DIR ne correspond pas à $REPO_URL ; aucun fichier n’a été modifié." ;;
   esac
   DIRTY=$(git -C "$INSTALL_DIR" status --porcelain --untracked-files=normal)
@@ -177,7 +177,7 @@ if [ -d "$INSTALL_DIR/.git" ]; then
   git -C "$INSTALL_DIR" pull --ff-only origin "$BRANCH"
 elif [ -d "$INSTALL_DIR" ]; then
   if [ -n "$(ls -A "$INSTALL_DIR" 2>/dev/null || true)" ]; then
-    die "$INSTALL_DIR existe et n’est pas un clone Git de n-craft ; aucun fichier n’a été remplacé. Choisis --dir."
+    die "$INSTALL_DIR existe et n’est pas un clone Git de JCVERSA/ncrafto ; aucun fichier n’a été remplacé. Choisis --dir."
   fi
   rmdir "$INSTALL_DIR"
   git clone --branch "$BRANCH" --depth 1 "$REPO_URL" "$INSTALL_DIR"
@@ -209,7 +209,7 @@ fi
 
 guard_uninstall
 if [ -e "$BIN_DIR/ncraft" ] && [ ! -L "$BIN_DIR/ncraft" ]; then
-  die "$BIN_DIR/ncraft existe et n’est pas un lien de n-craft ; aucun fichier n’a été écrasé."
+  die "$BIN_DIR/ncraft existe et n’est pas un lien de ncrafto ; aucun fichier n’a été écrasé."
 fi
 if [ -L "$BIN_DIR/ncraft" ]; then
   OLD_TARGET=$(readlink -f "$BIN_DIR/ncraft" 2>/dev/null || true)
@@ -230,7 +230,7 @@ if [ "$(id -u)" -ne 0 ]; then
   for PROFILE in "$HOME/.profile" "$HOME/.bashrc"; do
     [ -f "$PROFILE" ] || : > "$PROFILE"
     if ! grep -F "$BIN_DIR" "$PROFILE" >/dev/null 2>&1; then
-      printf '\n# n-craft command-line manager\nexport PATH="%s:$PATH"\n' "$BIN_DIR" >> "$PROFILE"
+      printf '\n# Nebula Craft (ncrafto) command-line manager\nexport PATH="%s:$PATH"\n' "$BIN_DIR" >> "$PROFILE"
     fi
   done
 fi

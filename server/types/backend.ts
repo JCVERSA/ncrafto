@@ -260,47 +260,6 @@ export interface SystemPreflight {
   warnings: string[];
 }
 
-export type ChatbotLifecycle =
-  | 'server_stopped'
-  | 'unsupported_build'
-  | 'ai_not_configured'
-  | 'not_linked'
-  | 'linking'
-  | 'awaiting_approval'
-  | 'connecting'
-  | 'online'
-  | 'linked'
-  | 'reconnecting'
-  | 'reauth_required'
-  | 'account_operator'
-  | 'failed';
-
-export interface ChatbotSnapshot {
-  status: ChatbotLifecycle;
-  /** Safe, fixed explanatory text. Never contains account names or provider errors. */
-  message: string;
-  serverOnline: boolean;
-  build: string | null;
-  clientVersion: string | null;
-  protocolVersion: number | null;
-  protocolSupported: boolean;
-  protocolTested: boolean;
-  protocolNote: string;
-  accountLinked: boolean;
-  userActionPending: boolean;
-  canLink: boolean;
-  geminiConfigured: boolean;
-  nvidiaConfigured: boolean;
-  dailyLimit: number;
-  dailyUsed: number;
-  deviceCode: {
-    verificationUrl: string;
-    userCode: string;
-    expiresAt: string;
-  } | null;
-  occupiesPlayerSlot: boolean;
-}
-
 export type PanelRole = 'owner' | 'admin' | 'operator' | 'viewer';
 
 export interface AuthStatus {

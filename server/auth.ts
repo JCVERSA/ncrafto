@@ -1,6 +1,7 @@
-import { createHash, createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { mkdir, lstat, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import type { Request, RequestHandler, Response } from 'express';
 import type { ManagedPlayer, ManagedWorld, PanelRole, PanelUserSummary, PersistentPanelState } from './types/backend.ts';
 import { isHttpsRequest } from './security.ts';
@@ -12,6 +13,17 @@ const MAX_TRACKED_SESSIONS = 4096;
 const USER_STORE_SCHEMA = 1;
 const ROLE_WEIGHT: Record<PanelRole, number> = { viewer: 1, operator: 2, admin: 3, owner: 4 };
 const USER_ROLES = new Set<PanelRole>(['admin', 'operator', 'viewer']);
+const scryptAsync = promisify(scrypt);
+
+/**
+ * Password derivation runs on the libuv pool instead of the event loop: the
+ * sign-in route is unauthenticated, so a synchronous derivation would let any
+ * caller stall every other request for the duration of a scrypt run.
+ */
+async function derivePasswordHash(password: string, salt: Buffer): Promise<Buffer> {
+  return await scryptAsync(password, salt, 64) as Buffer;
+}
+
 const DUMMY_PASSWORD_SALT = Buffer.alloc(16);
 const DUMMY_PASSWORD_HASH = Buffer.alloc(64);
 
@@ -219,7 +231,7 @@ export class PanelAuthService {
       const salt = randomBytes(16);
       const nextOwner: StoredOwnerCredential = {
         salt: salt.toString('base64url'),
-        passwordHash: scryptSync(password, salt, 64).toString('base64url'),
+        passwordHash: (await derivePasswordHash(password, salt)).toString('base64url'),
         claimedAt: new Date().toISOString(),
       };
       this.claimedOwner = nextOwner;
@@ -247,7 +259,7 @@ export class PanelAuthService {
       }
       if (!this.expectedDigest && this.claimedOwner) {
         try {
-          const computed = scryptSync(credentials.token, Buffer.from(this.claimedOwner.salt, 'base64url'), 64);
+          const computed = await derivePasswordHash(credentials.token, Buffer.from(this.claimedOwner.salt, 'base64url'));
           const expected = Buffer.from(this.claimedOwner.passwordHash, 'base64url');
           if (computed.length === expected.length && timingSafeEqual(computed, expected)) {
             return { username: 'owner', role: 'owner', userId: null };
@@ -267,7 +279,7 @@ export class PanelAuthService {
       && credentials.password.length <= 128
     ) {
       try {
-        const computed = scryptSync(credentials.password, Buffer.from(this.claimedOwner.salt, 'base64url'), 64);
+        const computed = await derivePasswordHash(credentials.password, Buffer.from(this.claimedOwner.salt, 'base64url'));
         const expected = Buffer.from(this.claimedOwner.passwordHash, 'base64url');
         if (computed.length === expected.length && timingSafeEqual(computed, expected)) {
           return { username: 'owner', role: 'owner', userId: null };
@@ -283,7 +295,7 @@ export class PanelAuthService {
     try {
       // Perform the same costly derivation for unknown names to avoid a simple
       // timing oracle for account enumeration.
-      computed = scryptSync(credentials.password, user ? Buffer.from(user.salt, 'base64url') : DUMMY_PASSWORD_SALT, 64);
+      computed = await derivePasswordHash(credentials.password, user ? Buffer.from(user.salt, 'base64url') : DUMMY_PASSWORD_SALT);
     } catch {
       return null;
     }
@@ -457,7 +469,7 @@ export class PanelAuthService {
         role,
         createdAt: new Date().toISOString(),
         salt: salt.toString('base64url'),
-        passwordHash: scryptSync(password, salt, 64).toString('base64url'),
+        passwordHash: (await derivePasswordHash(password, salt)).toString('base64url'),
       };
       this.users = [...this.users, user];
       try {

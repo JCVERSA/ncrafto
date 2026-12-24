@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, memo, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react';
 import { motion } from 'motion/react';
 import { CommandPalette } from './components/CommandPalette.tsx';
@@ -16,13 +16,28 @@ import { getViewTransitionPreset } from './motion/motionPresets.ts';
 import { MOTION_TRANSITION } from './motion/motionTokens.ts';
 import { usePanelSimulation } from './state/usePanelSimulation.ts';
 import type { PanelTabId } from './types/panel.ts';
-import { ConsoleView } from './views/ConsoleView.tsx';
 import { DemoLoginView } from './views/DemoLoginView.tsx';
-import { DeployView } from './views/DeployView.tsx';
-import { DiagnosticsView } from './views/DiagnosticsView.tsx';
-import { OperationsView } from './views/OperationsView.tsx';
-import { OverviewView } from './views/OverviewView.tsx';
-import { WorldsView } from './views/WorldsView.tsx';
+
+// Dashboard tabs are loaded on first visit. Each view owns its tables, charts
+// and forms, so keeping them out of the entry chunk shortens first paint
+// without changing behaviour: a tab is only mounted once it is opened.
+const OverviewView = lazy(() => import('./views/OverviewView.tsx').then((module) => ({ default: module.OverviewView })));
+const DeployView = lazy(() => import('./views/DeployView.tsx').then((module) => ({ default: module.DeployView })));
+const WorldsView = lazy(() => import('./views/WorldsView.tsx').then((module) => ({ default: module.WorldsView })));
+const DiagnosticsView = lazy(() => import('./views/DiagnosticsView.tsx').then((module) => ({ default: module.DiagnosticsView })));
+const OperationsView = lazy(() => import('./views/OperationsView.tsx').then((module) => ({ default: module.OperationsView })));
+const ConsoleView = lazy(() => import('./views/ConsoleView.tsx').then((module) => ({ default: module.ConsoleView })));
+
+function TabLoadingFallback() {
+  return (
+    <div className="grid min-h-[45vh] place-items-center" role="status" aria-live="polite">
+      <div className="flex flex-col items-center gap-2 text-[#B8AED0]">
+        <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#8B5CF6]/30 border-t-[#69E5EA]" />
+        <span className="font-mono text-[11px] tracking-wide">Chargement de la vue…</span>
+      </div>
+    </div>
+  );
+}
 
 function toastColors(tone: 'success' | 'warning' | 'error' | 'info') {
   if (tone === 'success') {
@@ -183,7 +198,7 @@ function DashboardShell() {
     if (!visitedTabs.has(tabId)) return null;
     return (
       <TabPanelContainer key={tabId} isActive={sim.activeTab === tabId} reducedMotion={reducedMotion}>
-        {view}
+        <Suspense fallback={<TabLoadingFallback />}>{view}</Suspense>
       </TabPanelContainer>
     );
   };

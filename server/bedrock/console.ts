@@ -18,7 +18,7 @@ import {
 } from '../auth.ts';
 import type { StateStore } from '../state.ts';
 import type { ConsoleLog, LogLevel, ManagedPlayer, PanelRole } from '../types/backend.ts';
-import { isHttpsRequest, isSameOriginRequest } from '../security.ts';
+import { isHttpsRequest, isLoopbackHost, isSameOriginRequest } from '../security.ts';
 import { parsePlayerLifecycleDetails } from './playerTracker.ts';
 
 const MAX_RECENT_LINES = 500;
@@ -648,9 +648,7 @@ export function attachConsoleWebSocket(
 
     const requestLike = request as unknown as import('express').Request;
     if (process.env.NODE_ENV === 'production' && !isHttpsRequest(requestLike)) {
-      const normalizedHost = host.toLowerCase();
-      const isLoopback = normalizedHost.startsWith('localhost') || normalizedHost.startsWith('127.0.0.1') || normalizedHost.startsWith('[::1]');
-      if (!isLoopback) return sendUpgradeError(socket, 403, 'HTTPS required');
+      if (!isLoopbackHost(host)) return sendUpgradeError(socket, 403, 'HTTPS required');
     }
     if (!isSameOriginRequest(requestLike)) return sendUpgradeError(socket, 403, 'Invalid origin');
 

@@ -58,6 +58,20 @@ export default defineConfig({
       '@': projectDirectory,
     },
   },
+  build: {
+    // Keep the framework/runtime bytes in cacheable vendor chunks so dashboard
+    // updates do not invalidate the whole bundle for returning browsers.
+    rollupOptions: {
+      output: {
+        manualChunks: (id: string) => {
+          if (!id.includes('node_modules')) return undefined;
+          if (/node_modules[\\/](motion|framer-motion)[\\/]/.test(id)) return 'vendor-motion';
+          if (/node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id)) return 'vendor-react';
+          return 'vendor';
+        },
+      },
+    },
+  },
   server: {
     host: '0.0.0.0',
     port: 3000,

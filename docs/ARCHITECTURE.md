@@ -1,84 +1,127 @@
 # Nebula Craft — Architecture & Security Reference
 
-Nebula Craft (`n-craft`) is a single-instance control panel for **Minecraft Bedrock Dedicated Server (BDS)** designed to run inside an existing Debian/Ubuntu `x86_64` container without Docker-in-Docker or an external database.
+Nebula Craft (`n-craft`, repository `JCVERSA/ncrafto`) is a single-instance control panel for **Minecraft Bedrock Dedicated Server (BDS)**. It runs inside an existing Debian/Ubuntu `x86_64` container without Docker-in-Docker, an external database, or a compile step for the backend.
+
+Everything below describes the code in this repository. Paths are authoritative: the HTTP entry point is `server.ts`, backend modules live in `server/`, and the dashboard lives in `src/`.
 
 ---
 
-## 1. System Topology
+## 1. System topology
 
 ```text
 Browser (React 19 SPA, self-hosted Space Grotesk & JetBrains Mono)
   │  Same-origin HTTPS + HttpOnly/SameSite=Strict session cookie
   ▼
 server.ts (Express 4 + ws WebSocket server on /api/server/console)
-  ├── Auth & Security     src/auth.ts, src/security.ts, src/audit.ts
-  ├── REST Routers        src/routes/{auth,server,pixelStudio}.routes.ts
-  ├── Persistent State    src/state.ts (atomic JSON; 5s CPU/RAM kept in memory)
-  ├── BDS Core            src/bedrock/
-  │   ├── deployPipeline.ts, installRelease.ts, configWriter.ts
-  │   ├── console.ts (child_process stdin/stdout + BoundedLogFile + WS gateway)
-  │   ├── worldManager.ts, packManager.ts, snapshots.ts, recovery.ts
-  │   └── runtimeDependencies.ts, scheduler.ts, processMetrics.ts, playerRoster.ts
-  ├── Tunnels             src/portwarp/, src/playit/, src/localtonet/
-  ├── Monitoring & Probe  src/preflight.ts, src/monitoring.ts, src/networkProbe.ts, src/diagnostics.ts
-  ├── In-Game Chatbot     src/bedrock/chatbot/ (protocol 898 / 1.21.130 only)
-  └── Pixel Studio AI     src/pixelStudio/aiService.ts
+  ├── Auth & security      server/auth.ts, server/security.ts, server/audit.ts
+  ├── REST routers         server/routes/auth.routes.ts, server/routes/server.routes.ts
+  ├── Persistent state     server/state.ts (atomic JSON; 5 s CPU/RAM kept in memory)
+  ├── BDS core             server/bedrock/
+  │   ├── deployPipeline.ts, installRelease.ts, configWriter.ts, advancedSettings.ts
+  │   ├── console.ts (child stdin/stdout + BoundedLogFile + WS gateway)
+  │   ├── worldManager.ts, packManager.ts, snapshots.ts, recovery.ts, scheduler.ts
+  │   ├── worldSwitchJournal.ts, currentWorldPreflight.ts, extractArchive.ts
+  │   ├── download.ts, runtimeDependencies.ts, processMetrics.ts, playerRoster.ts
+  │   └── playerTracker.ts, welcomeMessage.ts, limits.ts
+  ├── Tunnels              server/portwarp/, server/playit/, server/localtonet/
+  ├── Ops                  server/preflight.ts, server/monitoring.ts, server/networkProbe.ts,
+  │                        server/diagnostics.ts, server/moderation.ts, server/runtimeSettings.ts
+  └── External lookup      server/mcApi/mcApiClient.ts (mc-api.io, server-side only)
+
+src/                       React dashboard (Vite 8 + React 19 + Tailwind 4)
+  ├── App.tsx              Shell: navigation, lazy tab mounting, overlays, toasts
+  ├── views/               OverviewView, DeployView, WorldsView, DiagnosticsView,
+  │                        OperationsView, ConsoleView (all lazy), DemoLoginView (eager)
+  ├── components/          Shared UI primitives, drawers, modals, command palette
+  ├── state/               usePanelSimulation.ts (client store), apiClient.ts,
+  │                        ncraftAdapter.ts (DTO mapping), panelSimulationCore.ts (pure logic)
+  ├── motion/              Motion tokens, presets, reduced-motion handling
+  └── types/, utils/, data/, navigation/
+
+scripts/                   Dependency-free Node tooling (no build step)
+  ├── install.sh           Clone/update + launcher + optional system packages
+  ├── env-*.mjs            Environment manager (schema → document → service → CLI/wizard)
+  └── panel-port.mjs       Shared NCRAFT_PORT resolver used by manage.sh
+
+manage.sh                  `ncraft` lifecycle manager (setup/start/stop/update/doctor/env)
+tests/                     node:test suites, including the delivery-path guard
 ```
+
+### Runtime and process model
+
+- **Node.js 22.18+** is required. `server.ts` runs directly through Node's native TypeScript type stripping, so there is no backend build artefact: `npm run build` only produces the dashboard in `dist/`.
+- `server.ts` calls `createNebulaServer({ startServices: false })`, mounts `dist/` plus the SPA fallback, attaches the WebSocket upgrade handler, and only then starts background services (metrics sampler, monitoring, snapshots, scheduler, recovery, tunnel runner).
+- `SIGTERM`/`SIGINT` run one idempotent shutdown: begin pipeline shutdown, close the WebSocket gateway and every background service, then flush audit and state before the HTTP server closes.
+- `manage.sh` is the process supervisor used in deployment: it serializes lifecycle operations with a lock, starts `node server.ts` with `NCRAFT_PORT` and `NODE_ENV=production`, and validates `/api/health` (HTTP 200, `ok === true`, `panelTokenConfigured === true`) against the PID's own socket before reporting success.
 
 ### Dashboard port resolution and recovery
 
-`src/panelPort.mjs` is the shared resolver, re-exported by `src/panelPort.ts` for `server.ts` and used by `scripts/panel-port.mjs` for `manage.sh`. Process `NCRAFT_PORT` wins over `.env` `NCRAFT_PORT`, otherwise the default is `3000`; explicit empty or invalid values fail. Generic system/file `PORT` is ignored by the panel and is never overwritten or exported with a replacement value. The manager passes only `NCRAFT_PORT` to its server child. A deployment that formerly relied on a custom `PORT` must explicitly set `NCRAFT_PORT`.
+`server/panelPort.mjs` is the shared resolver, re-exported by `server/panelPort.ts` for `server.ts` and used by `scripts/panel-port.mjs` for `manage.sh`. Process `NCRAFT_PORT` wins over `.env` `NCRAFT_PORT`, otherwise the default is `3000`; explicit empty or invalid values fail. Generic system/file `PORT` is ignored by the panel and is never overwritten or exported with a replacement value. The manager passes only `NCRAFT_PORT` to its server child. A deployment that formerly relied on a custom `PORT` must explicitly set `NCRAFT_PORT`.
 
-The narrow recovery path recognizes a would-be legacy startup conflict only when the dedicated setting is absent, a valid generic port differs from 3000, and a loopback TCP connection confirms an existing listener. Occupancy alone does not prove a previous startup failed; the manager starts the corrected default directly rather than reproducing a failing legacy start. It never binds the generic port or signals its occupant. It checks 3000 with a temporary IPv4 bind, validates configuration and local dependencies, then makes one managed start attempt. A successful `/api/health` requires HTTP 200, JSON `ok === true` and `panelTokenConfigured === true`, and `/proc` evidence that the expected Node entry point owns the socket before and after the request. Status and repeated starts use the same identity-aware health check; unverified PID files and unrelated listeners are not signalled. A lifecycle lock serializes managed starts/stops.
+The narrow recovery path in `manage.sh` recognizes a would-be legacy startup conflict only when the dedicated setting is absent, a valid generic port differs from 3000, and a loopback TCP connection confirms an existing listener. Occupancy alone does not prove a previous startup failed; the manager starts the corrected default directly rather than reproducing a failing legacy start. It never binds the generic port or signals its occupant. It checks 3000 with a temporary IPv4 bind, validates configuration and local dependencies, then makes one managed start attempt. A successful `/api/health` requires HTTP 200, JSON `ok === true` and `panelTokenConfigured === true`, and `/proc` evidence that the expected Node entry point owns the socket before and after the request. Status and repeated starts use the same identity-aware health check; unverified PID files and unrelated listeners are not signalled. A lifecycle lock serializes managed starts/stops.
 
-Only after successful health does the helper recheck the original configuration fingerprint and legacy conflict, create and sync a unique mode-0600 backup, then append `NCRAFT_PORT=3000` to the original inode. `src/envFile.mjs` mirrors the locked dotenv parser so multiline strings and colon/export syntax are not confused with standalone assignments; it verifies that all existing parsed values remain unchanged. The append retains existing bytes, owner, group, mode and inode rather than replacing `.env` and losing its ACL; symlinks, hardlinks, non-UTF-8, set-ID bits, unsafe/ambiguous syntax and concurrent edits are refused. A partial write is rolled back only when a stable snapshot exactly matches the old bytes plus a prefix of the append; otherwise the private backup may need to be restored. Fingerprint checks detect intervening edits but cannot make an in-place append atomic against non-cooperating writers. Like any pre-bind check, availability is subject to a race; an `EADDRINUSE` startup failure never takes over the new listener or writes a repair.
+Only after successful health does the helper recheck the original configuration fingerprint and legacy conflict, create and sync a unique mode-0600 backup, then append `NCRAFT_PORT=3000` to the original inode. `server/envFile.mjs` mirrors the locked dotenv parser so multiline strings and colon/export syntax are not confused with standalone assignments; it verifies that all existing parsed values remain unchanged. The append retains existing bytes, owner, group, mode and inode rather than replacing `.env` and losing its ACL; symlinks, hardlinks, non-UTF-8, set-ID bits, unsafe/ambiguous syntax and concurrent edits are refused. A partial write is rolled back only when a stable snapshot exactly matches the old bytes plus a prefix of the append; otherwise the private backup may need to be restored. Fingerprint checks detect intervening edits but cannot make an in-place append atomic against non-cooperating writers. Like any pre-bind check, availability is subject to a race; an `EADDRINUSE` startup failure never takes over the new listener or writes a repair.
 
 Missing builds/dependencies/tokens, unrelated invalid configuration, or application/network/tunnel failures do not by themselves trigger port recovery. If a confirmed conflict and a subsequent failure coexist, both are reported and no secret is printed. A healthy panel is left running if persistence fails. To avoid the existing Localtonet-default migration rewriting unrelated `.env` content during recovery or a later managed restart, managed starts defer that migration while passing the provider it would have selected. Explicit setup/update and direct server starts retain the existing migration behavior. A nonempty `DOTENV_KEY` disables automatic edits; when a vault exists, its effective configuration and inaccessible `/proc` state cannot be managed safely by this helper and require manual intervention. When no vault exists, normal managed starts follow dotenv's plaintext fallback without editing it.
 
 ---
 
-## 2. Frontend Module Structure
+## 2. Frontend module structure
 
-- `src/App.tsx` — Mounts `DialogProvider` (`NebulaModal`) and `LivePanelView`.
-- `src/views/LivePanelView.tsx` — Session lifecycle, status/world polling, `/api/server/console` WebSocket client (including immediate logout on close code `4401`), hash-synced navigation, and lazy tab orchestration.
-- `src/views/panel/`
-  - `panelHelpers.ts` — Shared types, tab metadata, API client (`apiRequest`), byte/duration formatters, and configuration validators.
-  - `PanelPrimitives.tsx` — `PanelHeading`, `StatusPill`, `LiveUptime`, `MetricTile`, `WorldDetail`, `CheckRow`, and `PanelLoadingFallback`.
-  - `PanelLoginView.tsx` — Unauthenticated `PANEL_TOKEN` / named-account sign-in view.
-  - `OverviewPanel.tsx` — Eagerly loaded landing tab (server lifecycle hero, tunnel relay status, live CPU/RAM chart, active world summary).
-  - `DeployPanel.tsx` *(lazy)* — BDS version cartridge picker, world radio selector, gameplay properties, and `admin`+-gated `adminXuids` editor.
-  - `WorldsPanel.tsx` *(lazy)* — Isolated per-version world manager (recursive `sizeBytes` display, import/export/rename/delete) and per-world Bedrock pack manager.
-  - `DiagnosticsPanel.tsx` *(lazy)* — In-game chatbot status/device-flow controls, real-time deploy pipeline stepper, and container preflight checks.
-  - `ConsolePanel.tsx` *(lazy)* — Live Bedrock `stdin`/`stdout` console over WebSocket.
-- `src/views/OperationsView.tsx` *(lazy)* — Online/offline snapshots, RakNet UDP ping probes, crash recovery, resource alerts, player/XUID roster, `owner` account management, redacted diagnostics export, and audit log.
-- `src/views/PixelStudioView.tsx` *(lazy)* — Browser-local sprite & animation editor with optional `operator`+ AI generation.
+- `src/main.tsx` — Mounts `App`.
+- `src/App.tsx` — `MotionProvider` → `DialogProvider` → `DashboardShell`. Owns navigation state, lazy tab mounting, the mobile drawer, command palette, roster drawer, settings/about modals, and the toast stack.
+- `src/views/`
+  - `OverviewView.tsx` — Server lifecycle hero, tunnel relay state, live CPU/RAM chart, active-world summary.
+  - `DeployView.tsx` — BDS version cartridge picker, world selector, gameplay properties, `admin`/`owner`-gated `adminXuids` editor.
+  - `WorldsView.tsx` — Per-version world manager (import/export/rename/delete/switch) and per-world Bedrock pack manager.
+  - `DiagnosticsView.tsx` — Preflight checks, deploy pipeline stepper, redacted diagnostics export.
+  - `OperationsView.tsx` — Snapshots, crash recovery, resource alerts, player/XUID roster, moderation (allowlist/bans), `owner` account management, audit log.
+  - `ConsoleView.tsx` — Live Bedrock `stdin`/`stdout` console over WebSocket.
+  - `DemoLoginView.tsx` — Unauthenticated gate: backend sign-in, first-run owner claim, or the explicitly labelled UI demo.
+- `src/state/`
+  - `apiClient.ts` — `fetch` wrapper; the session token is held in JS memory only (never `localStorage`/`sessionStorage`) and also sent as `Authorization: Bearer` so cookie-less clients work.
+  - `ncraftAdapter.ts` — Maps backend DTOs (`/api/server/status`, worlds, players, snapshots…) into panel types.
+  - `usePanelSimulation.ts` — The client store and action surface (server control, worlds, packs, snapshots, moderation, console). Actions call the REST API when a backend session exists and otherwise exercise the labelled demo state.
+  - `panelSimulationCore.ts` — Pure helpers (validation, presentation mapping, formatting, tab metadata) shared by views and tests.
+- **Code splitting:** the six dashboard views are `React.lazy` imports inside a `Suspense` boundary and are only mounted once a tab is visited. `src/App.tsx` keeps the shell and login eager; Vite emits one chunk per view plus `vendor-react`, `vendor-motion`, and `vendor` chunks.
+- **Motion:** `src/motion/` centralises durations, easings, variants and a reduced-motion hook; `MotionProvider` defaults to reduced motion when the OS asks for it.
 
 ---
 
-## 3. Security & RBAC Model
+## 3. Security & RBAC model
 
-### Authentication & Transport
-- **Owner credential**: `PANEL_TOKEN` in `.env` (`0600`), verified with constant-time comparison and rejected if left at the example placeholder.
-- **Named accounts**: `admin`, `operator`, and `viewer` stored in `data/panel-users.json` (`0600`) using random salts and `crypto.scrypt`.
-- **Sessions**: In-memory session map (`nebula_panel_session` cookie: `HttpOnly`, `SameSite=Strict`, `Path=/`, `Secure` when `NODE_ENV=production`), capped with oldest-session eviction.
-- **Transport & CSRF**: In production (`NODE_ENV=production`), `requireHttpsInProduction` and `isHttpsRequest` reject plain HTTP on both Express routes (except `/api/health`) and `/api/server/console` WebSocket upgrades. All state-changing HTTP routes and WebSocket upgrades enforce `isSameOriginRequest` (`Origin` / `Referer` verification respecting explicit `PANEL_TRUST_PROXY`).
-- **Live revocation**: `PanelAuthService.onSessionChange` notifies active `/api/server/console` WebSockets whenever a session is logged out, deleted, or re-roled; revoked sockets close immediately with code `4401`.
+### Authentication & transport
 
-### Role Enforcement & Redaction
-- **`viewer`**: Read-only access. World `seed`s, `adminXuids`, observed admin lists (`GET /api/server/players`), and ephemeral setup/claim codes (Portwarp, Playit, Microsoft device code) are redacted across REST and WebSocket payloads. Cannot download `.mcworld` exports or snapshots, send console commands, or invoke Pixel Studio AI.
-- **`operator`**: Operational control (start/stop, deploy, gameplay settings, world import/rename/export, manual snapshot creation & download, standard console commands, tunnel/chatbot linking, Pixel Studio AI). Cannot delete worlds, modify `adminXuids`, restore/delete/schedule snapshots, import/activate Bedrock packs, edit crash-recovery/monitoring settings, or send privileged console commands (`op`, `deop`, `allowlist`, `whitelist`, `permission`, `reload`).
-- **`admin`**: Full server, world, pack, snapshot, recovery, monitoring, `adminXuids`, privileged console, and audit-log access.
+- **Owner credential**: `PANEL_TOKEN` in `.env` (`0600`), verified with a SHA-256 digest and constant-time comparison, rejected if left at the example placeholder, and warned about below 32 bytes.
+- **Named accounts**: `admin`, `operator`, and `viewer` stored in `data/panel-users.json` (`0600`) with random 16-byte salts and `crypto.scrypt` (64-byte derived keys, base64url).
+- **Password derivation is asynchronous.** `/api/auth/login` is unauthenticated, so `scrypt` runs on the libuv pool rather than `scryptSync` on the event loop; unknown usernames derive against a fixed dummy salt so response time does not enumerate accounts.
+- **Sessions**: in-memory map (12 h fixed TTL, capped at 4096 sessions with oldest-first eviction) keyed by a 32-byte random id. Cookie `nebula_panel_session`: `HttpOnly`, `SameSite=Strict`, `Path=/`, `Secure` in production or on an HTTPS request.
+- **Rate limiting**: `/api/auth/login` allows 15 attempts per 5 minutes per peer address (bounded map), returning `429` beyond that.
+- **Transport & CSRF**: in production (`NODE_ENV=production`), `requireHttpsInProduction` rejects plain HTTP on both Express routes (except `/api/health`) and WebSocket upgrades. Its local exemption uses an **exact** loopback hostname match (`localhost`, `127.0.0.1`, `::1`) — `localhost.attacker.example` is not treated as loopback. State-changing routes and WebSocket upgrades enforce `isSameOriginRequest` (`Origin`, falling back to `Referer`, with `Sec-Fetch-Site` as browser-enforced evidence) against `PANEL_ORIGIN`, the request authority, and `X-Forwarded-Host`.
+- **Response headers**: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, `Permissions-Policy` (camera/microphone/geolocation denied), `Strict-Transport-Security` on HTTPS, `Cache-Control: no-store` for `/api/*`, and a `Content-Security-Policy` that allows only same-origin script/style/font/image sources (inline styles permitted for React style props) plus the exact same-host `ws://`/`wss://` origin needed by the console.
+- **WebSocket auth**: `POST /api/auth/ws-ticket` issues a single-use, session-bound, 30-second ticket (max 256 outstanding). The console gateway consumes it during the upgrade, then re-resolves the principal on every message and every outbound frame.
+- **Live revocation**: `PanelAuthService.onSessionChange` notifies active console sockets when a session is logged out, deleted, or re-roled; revoked sockets close with `4401` (session ended) or `4403` (permissions changed). Streamed downloads (`/worlds/:id/export`, `/snapshots/:id/download`) re-check the principal during the stream and abort if the role drops.
+
+### Role enforcement & redaction
+
+Least privilege is enforced server-side on every payload; the dashboard's own role switches never grant anything.
+
+- **`viewer`**: Read-only. World `seed`s, `adminXuids`, observed admin lists (`GET /api/server/players`), and ephemeral setup/claim codes (Portwarp, Playit, Localtonet) are redacted across REST and WebSocket payloads. Cannot download `.mcworld` exports or snapshots, send console commands, or mutate moderation state.
+- **`operator`**: Operational control (start/stop, deploy, gameplay settings, world import/rename/export, pack inspection, manual snapshot creation & download, tunnel/player actions) and a **strict allowlist** of console commands (`say`, `tell`, `msg`, `w`, `me`, `list`). The allowlist is used instead of a denylist because nested commands, functions, command blocks and future additions would bypass a denylist.
+- **`admin`**: Full server, world, pack, snapshot, recovery, monitoring, moderation, `adminXuids`, privileged console, and audit-log access.
 - **`owner`**: All `admin` privileges plus creating, re-roling, and deleting panel user accounts.
 
+All mutations that can change hidden administrator XUIDs share one `exclusiveConfiguration` lock that re-reads the principal after the handler settles, so a demotion during a long request cannot complete a privileged write.
+
 ---
 
-## 4. Environment Manager
+## 4. Environment manager
 
 `ncraft env` is a dependency-free manager shipped as plain ES modules in `scripts/`; it runs directly under Node with no build step.
 
 | Module | Responsibility |
 | --- | --- |
-| `env-schema.mjs` | Single metadata table: category, label, description, documented default, secret flag, required flag, restart requirement, and validation rule per variable. Exports `isSecretKey` (built-ins, plus a heuristic for custom keys), `validateValue`, and the category list. |
+| `env-schema.mjs` | Single metadata table: category, label, description, documented default, secret flag, required flag, restart requirement, and validation rule per variable. Exports `isSecretKey`, `validateValue`, and the category list. |
 | `env-doc.mjs` | Lossless `.env` document model. `parseQuote`/`encodeValue` handle quotes, escapes, inline comments, and `export` prefixes; writes collapse duplicate keys and preserve every untouched line. `backupEnv` + `atomicWriteEnv` implement backup-then-rename. |
 | `env-service.mjs` | Programmatic API (`inspect`, `setVariable`, `unsetVariable`, `importMissingDefaults`, `validateConfiguration`, `initEnvironment`). Both the CLI and the wizard use it, so tests exercise the same path users do. |
 | `env-format.mjs` | Pure renderers (main menu, category table, variable card, validation report), status classification, and masking. Colors are opt-in via `colorEnabled`, which requires a TTY without `NO_COLOR`/`TERM=dumb`. |
@@ -90,21 +133,58 @@ Missing builds/dependencies/tokens, unrelated invalid configuration, or applicat
 ### Safety invariants
 
 1. **Secrets never render.** Listings and tables show a fixed `(masqué)` placeholder; only `get KEY --reveal` and the confirmed *Reveal* action print a value, and both are explicit. Secret values are refused as `argv` (`SECRET_KEYS` is derived from the schema) and only accepted through a masked prompt or `set-stdin`.
-2. **Masked input is raw-mode.** Canonical-mode terminal echo is produced by the TTY driver, not by Node, so masking requires disabling echo: `readHiddenLine` puts the terminal in raw mode, consumes keystrokes without writing them back, and restores the previous mode. This was verified through a real PTY.
+2. **Masked input is raw-mode.** Canonical-mode terminal echo is produced by the TTY driver, not by Node, so masking requires disabling echo: `readHiddenLine` puts the terminal in raw mode, consumes keystrokes without writing them back, and restores the previous mode.
 3. **Writes are atomic and reversible.** Every mutation copies the prior file to `.env.backup-<UTC>` (mode `0600`, collision-safe) before a temp-file-plus-rename replacement. A symlinked `.env` is refused. Rolling back is `cp .env.backup-<stamp> .env`.
 4. **Nothing unrelated is touched.** Comments, blank lines, unknown keys, `export` prefixes, quoting, and inline comments survive; only the targeted key's line is rewritten, and duplicates of that key collapse to one.
-5. **Defaults are additive.** `import` adds only missing, non-blank template entries (including keys shipped commented out, such as `# NCRAFT_PORT=3000`) and never overwrites an existing value.
-6. **Validation is local and honest.** No network call is made; a present API key is reported *present, not verified with the provider*. Blocking errors are limited to what the server enforces (missing `PANEL_TOKEN`, invalid port/URL/boolean/number, unknown tunnel provider, unsafe `PANEL_TRUST_PROXY`, unknown timezone); provider gaps are warnings.
-7. **No automatic restarts.** The wizard records restart-needed keys and offers a confirmed restart; the dedicated dashboard port is `NCRAFT_PORT` or 3000, independently of Railway's `ttyd`/generic `PORT`.
+5. **Defaults are additive.** `import` adds only missing, non-blank template entries and never overwrites an existing value.
+6. **Validation is local and honest.** No network call is made; a present API key is reported *present, not verified with the provider*. Blocking errors are limited to what the server enforces (missing `PANEL_TOKEN`, invalid port/URL/boolean/number, unknown tunnel provider, unknown timezone); provider gaps are warnings.
+7. **Documented keys are real.** `.env.example` and the schema describe only variables the runtime actually reads; `tests/installer.test.ts` fails if a documented key is never referenced by `server/`, `server.ts`, `scripts/` or `manage.sh`. Deprecated keys (`PANEL_ORIGIN`, `PANEL_TRUST_PROXY`) are kept readable in existing files but are not offered as settings.
+8. **No automatic restarts.** The wizard records restart-needed keys and offers a confirmed restart; the dedicated dashboard port is `NCRAFT_PORT` or 3000, independently of Railway's `ttyd`/generic `PORT`.
 
 ---
 
-## 5. Storage & Safety Invariants
+## 5. Storage & safety invariants
 
-1. **Non-destructive `BEDROCK_SERVER_DIR`**: `assertSafeServerDirectory` requires `path.basename(BEDROCK_SERVER_DIR) === 'server'`, forbids overlap with `DATA_DIR` or the repository root, and checks every ancestor against symlinks before mutating files.
-2. **Version-isolated worlds**: Each managed world in `data/worlds.json` is bound to an exact BDS version and a server-generated folder (`worlds/ncraft_<hex>`), preventing accidental cross-version LevelDB corruption.
-3. **Online snapshot consistency (`src/bedrock/snapshots.ts`)**:
-   - Sends `save hold`, polls `save query`, copies exact byte lengths for `db/*` and root world metadata (`ONLINE_WORLD_ROOT_FILES`), captures existing non-symlink root sidecar files (`world_behavior_packs.json`, `world_resource_packs.json`, pack history, `levelname.txt`, world icon) within strict entry/byte/disk-headroom limits, and guarantees `save resume` execution in `finally` (including during `SIGTERM`/`SIGINT` shutdown).
-4. **Legacy OpenSSL 1.1 isolation (`src/bedrock/runtimeDependencies.ts`)**:
-   - Inspects `bedrock_server` ELF `DT_NEEDED` entries via `ldd`. Only when `libssl.so.1.1` / `libcrypto.so.1.1` are missing does it fetch `focal-updates` metadata, verify Canonical's pinned OpenPGP signature (`InRelease` floor `2025-01-01`, max 24h future skew, minimum patch `1.1.1f-1ubuntu2.22`) and SHA-256 package digest, and unpack into `DATA_DIR/runtime/` scoped via `LD_LIBRARY_PATH` to that child process alone.
-5. **Child-process secret scrubbing (`src/bedrock/childEnv.ts`)**: Strips `PANEL_TOKEN`, `GEMINI_API_KEY`, `NVIDIA_NIM_API_KEY`, `LOCALTONET_*`, `PLAYIT_SECRET_KEY`, and other panel secrets before spawning `bedrock_server` or tunnel binaries.
+1. **Atomic JSON state.** `state.ts`, `audit.ts`, `monitoring.ts`, `playerRoster.ts`, `moderation.ts`, `snapshots.ts` and friends write through a temp file plus `rename`, with mode `0600`, `wx` creation, and quarantine of unreadable files instead of silent overwrite. The audit log is bounded to 1000 events.
+2. **Non-destructive `BEDROCK_SERVER_DIR`**: `assertSafeServerDirectory` requires `path.basename(BEDROCK_SERVER_DIR) === 'server'`, forbids overlap with `DATA_DIR` or the repository root, and checks every ancestor against symlinks before mutating files.
+3. **Version-isolated worlds**: Each managed world in `data/worlds.json` is bound to an exact BDS version and a server-generated folder (`worlds/ncraft_<hex>`), preventing accidental cross-version LevelDB corruption. World switches go through `worldSwitchJournal.ts` so an interrupted switch is recoverable.
+4. **Archive safety (`extractArchive.ts`)**: absolute paths, `..`, drive letters, NUL bytes, symlink entries and unsupported file types are rejected; entry count and total uncompressed size are capped (`MAX_ARCHIVE_ENTRIES`, `MAX_UNPACKED_BYTES`) and every entry is written with `wx` so an existing file is never silently replaced. Uploads stream through a byte limiter (`BDS_MAX_ZIP_BYTES`, 256 MiB for packs) and `413` before buffering.
+5. **Download allowlist (`download.ts`)**: only official Mojang BDS URLs (`minecraft.azureedge.net`, `www.minecraft.net`) with the expected `/bin-linux/bedrock-server-<version>.zip` path are fetched; redirects are followed manually and re-validated at every hop.
+6. **Online snapshot consistency (`snapshots.ts`)**: sends `save hold`, polls `save query`, copies exact byte lengths for `db/*` and root world metadata, captures non-symlink root sidecar files within entry/byte/disk-headroom limits, and guarantees `save resume` in `finally` (including during `SIGTERM`/`SIGINT` shutdown).
+7. **Legacy OpenSSL 1.1 isolation (`runtimeDependencies.ts`)**: inspects `bedrock_server` ELF `DT_NEEDED` entries via `ldd`. Only when `libssl.so.1.1` / `libcrypto.so.1.1` are missing does it fetch `focal-updates` metadata, verify Canonical's pinned OpenPGP signature (`InRelease` floor `2025-01-01`, max 24 h future skew, minimum patch `1.1.1f-1ubuntu2.22`) and the SHA-256 package digest, and unpack into `DATA_DIR/runtime/` scoped via `LD_LIBRARY_PATH` to that child process alone.
+8. **Child-process secret scrubbing (`childEnvironment.ts`)**: strips `PANEL_TOKEN`, `LOCALTONET_*`, `PLAYIT_*`, AI keys and other panel secrets before spawning `bedrock_server` or tunnel binaries.
+
+---
+
+## 6. Delivery pipeline
+
+```text
+scripts/install.sh                     manage.sh (installed as `ncraft`)
+  ├── system prerequisites (root+apt)    ├── setup   npm ci --ignore-scripts + vite build
+  ├── clone/ff-update main               ├── start   node server.ts (NCRAFT_PORT, NODE_ENV=production)
+  ├── optional Portwarp/Playit binaries  ├── stop    graceful shutdown, PID + socket verified
+  └── symlink ncraft → manage.sh         ├── update  git pull --ff-only origin main + npm ci + build
+                                         ├── doctor  Node/system/tunnel/build/.env/libcurl checks
+                                         └── env     delegated to scripts/env-manager.mjs
+```
+
+- **One package manager.** `package-lock.json` is committed and every install path (`scripts/install.sh`, `ncraft setup`, `ncraft update`, CI) uses `npm ci --ignore-scripts`. There is no second lockfile, and CI fails on lockfile drift.
+- **Node.js floor is 22.18.** `server.ts` relies on Node's native type stripping, so `package.json` `engines`, `manage.sh`, `scripts/install.sh` and CI all require 22.18+.
+- **No server build artefact.** Setup verifies `server.ts` and `dist/index.html`; there is no `build/server.js`.
+- **Tests guard delivery.** `tests/installer.test.ts` asserts the lockfile/`npm ci` contract, shell syntax of both scripts, the `node server.ts` entry point, the Node floor, the absence of removed subsystems, canonical repository and branch references, CI's install command, the "documented keys are read" rule, the documentation-layout rule, and lazy tab loading.
+
+---
+
+## 7. Test coverage
+
+`npm test` runs five suites with `node:test`:
+
+| Suite | Scope |
+| --- | --- |
+| `backendApi.test.ts` | Health, first-run owner claim, `PANEL_TOKEN` precedence, 160-build catalog validation, RBAC across REST, moderation, tunnel provider guards, player roster + WebSocket revocation, mc-api lookups, welcome-message sanitisation, delivery hand-off. |
+| `panelUi.test.ts` | Server-side rendering of every dashboard view and major component, role gating, motion presets, formatting helpers. |
+| `installer.test.ts` | Delivery path: lockfile, shell syntax, entry point, Node floor, removed subsystems, repository/branch references, CI install command, documented-vs-read environment variables, documentation layout, lazy loading. |
+| `metricHistory.test.ts` | Rolling metric window, de-duplication, capped history. |
+| `telemetryFormat.test.ts`, `xuid.test.ts` | Threshold semantics, XUID decimal/hex conversion. |
+
+These tests are static/offline by design. They do not prove a live BDS deploy, a real tunnel client, or a Microsoft/Xbox lookup; those require the target environment and are validated separately by the operator.

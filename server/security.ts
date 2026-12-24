@@ -47,6 +47,29 @@ export function isHttpsRequest(request: OriginRequest | Request): boolean {
   return forwardedProtocol(originRequest)?.toLowerCase() === 'https';
 }
 
+const LOOPBACK_HOSTNAMES = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+
+/**
+ * Exact loopback host check. A prefix/suffix match would accept
+ * `localhost.attacker.example`, which is a resolvable public name and must not
+ * be treated as a local request.
+ */
+export function isLoopbackHost(authority: string | undefined | null): boolean {
+  if (!authority) return false;
+  const trimmed = authority.trim().toLowerCase();
+  if (!trimmed) return false;
+  let hostname = trimmed;
+  if (trimmed.startsWith('[')) {
+    const closing = trimmed.indexOf(']');
+    if (closing === -1) return false;
+    hostname = trimmed.slice(0, closing + 1);
+  } else if (trimmed.indexOf(':') === trimmed.lastIndexOf(':')) {
+    const colon = trimmed.indexOf(':');
+    if (colon !== -1) hostname = trimmed.slice(0, colon);
+  }
+  return LOOPBACK_HOSTNAMES.has(hostname);
+}
+
 export function isSameOriginRequest(request: OriginRequest | Request): boolean {
   const originRequest = request as OriginRequest;
   const forwardedProto = forwardedProtocol(originRequest);
@@ -98,9 +121,7 @@ export function isSameOriginRequest(request: OriginRequest | Request): boolean {
 /** In production, interactive requests require direct TLS or a proxy's HTTPS scheme (allowing loopback for self-hosted/local checks). */
 export const requireHttpsInProduction: RequestHandler = (request, response, next) => {
   if (process.env.NODE_ENV === 'production' && !isHttpsRequest(request)) {
-    const host = (request.get('host') ?? '').toLowerCase();
-    const isLoopback = host.startsWith('localhost') || host.startsWith('127.0.0.1') || host.startsWith('[::1]');
-    if (!isLoopback) {
+    if (!isLoopbackHost(request.get('host'))) {
       response.status(400).type('text/plain').send('HTTPS required: open the dashboard over an HTTPS URL.');
       return;
     }
