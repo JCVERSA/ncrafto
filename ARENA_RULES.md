@@ -76,3 +76,78 @@ Règles de travail associées, déjà appliquées dans ce dépôt :
   descriptif, puis poussé immédiatement ;
 - aucun secret (token, clé, `.env`) n'est écrit dans le dépôt, un rapport ou
   un log.
+
+---
+
+## Règles de processus — livraison et diagnostic (2026-12-24)
+
+Codifiées après les pannes réelles de la session de migration. Chaque règle
+correspond à un défaut constaté sur une installation en service, et la plupart
+sont verrouillées par un test pour qu'elles ne puissent pas régresser.
+
+### Chaîne de livraison
+
+5. **Un seul lockfile, toujours synchronisé.** `npm ci --ignore-scripts` est la
+   seule installation (installeur, `ncraft setup`, `ncraft update`, CI). Tout
+   ajout ou retrait de dépendance met à jour `package-lock.json` **dans le même
+   commit**. Aucun `bun.lock`, `yarn.lock` ou `pnpm-lock.yaml` : un second
+   lockfile fait échouer `npm ci` et la CI.
+   → `tests/installer.test.ts`
+6. **Aucun état d'exécution dans Git, mais aucun catalogue perdu.** `.gitignore`
+   ignore `data/*` et ré-inclut `!data/versions.json` (catalogue BDS curé, 160
+   builds). Ne jamais committer un fichier d'état (fixtures de test,
+   `panel.pid`, catalogue réécrit par le panneau) ; ne jamais supprimer le
+   catalogue — sans lui `/api/server/versions` renvoie 0 build et plus rien ne
+   peut être déployé.
+   → `tests/installer.test.ts`, `tests/backendApi.test.ts`
+7. **Remplacer un asset = remplacer tous ses consommateurs.** Avant de déclarer
+   une identité livrée, `grep` chaque référence (README, docs, crédits,
+   `public/assets`) et vérifier les variantes clair/sombre à la taille réelle
+   d'affichage.
+
+### Gestionnaire du panneau (`manage.sh`, `ncraft`)
+
+8. **L'appartenance d'un processus est une règle unique**, lue depuis
+   `scripts/panel-entry.mjs` (`server.ts`, plus `build/server.js` pour les
+   installations créées par une version antérieure). Jamais un chemin codé en
+   dur : sinon le gestionnaire ne reconnaît plus le panneau qu'il vient de
+   démarrer.
+   → `tests/panelEntry.test.ts`
+9. **Le panneau démarre détaché** (`setsid`, contrôle des tâches coupé), jamais
+   comme enfant de la session SSH : sinon la fermeture du terminal l'arrête
+   proprement par SIGTERM et `ncraft status` affiche « Panel arrêté ».
+   → `tests/panelEntry.test.ts`
+10. **Un PID non vérifié n'est jamais signalé.** Le fichier est mis de côté
+    (`panel.pid.unverified-<horodatage>`) quand le port est libre, pour que
+    `start`/`stop`/`restart` restent utilisables ; un symlink, un fichier non
+    régulier ou un port occupé restent des refus explicites.
+11. **`ncraft update` ne bloque que sur de vraies modifications.** L'état
+    runtime (catalogue réécrit, fichiers non suivis dans `DATA_DIR`) est parqué
+    puis restauré ; un changement de permission seul (diff de 0 ligne) est
+    normalisé ; tout le reste est refusé **avec la liste des chemins**.
+    → `tests/updateGuard.test.ts`
+12. **Ne jamais conseiller `git stash drop` sans inspection** : indiquer la
+    remisée (`git stash list`, SHA affiché par `git stash push`) et sa
+    restauration. Une remisée peut contenir des modifications réelles.
+
+### Diagnostic
+
+13. **Classer avant d'agir.** Journal du panneau : `SIGTERM received` = arrêt
+    demandé (session, opérateur, superviseur) ; rien après `listening` =
+    SIGKILL/OOM ; exception = crash applicatif. `ncraft status` donne la dernière
+    écriture du journal et le compteur `oom_kill` du cgroup.
+14. **Aucune hypothèse présentée comme un fait** : CONFIRMÉ / PROBABLE /
+    INCONNU / RECOMMANDATION, et `UNVERIFIED: [raison]` pour tout ce qui n'a pas
+    été mesuré sur la machine cible.
+
+### Validation et rapport
+
+15. **Rien n'est livré sans exécution** : `npx tsc --noEmit`, `npm test`,
+    `npm run build`, `bash -n manage.sh`, puis lecture du run CI du commit
+    poussé. Ne jamais annoncer un test vert sans l'avoir lancé sur le commit
+    livré.
+16. **Rapport final** : Completed / Important Changes / Files Modified /
+    Validation / Git / Remaining Issues, terminé par une ligne `STATUS: …`.
+17. **Historique réécrit.** Si le dépôt publié a été squashé ou forcé, comparer
+    l'arbre à la dernière révision connue (arbres GitHub par SHA) avant toute
+    conclusion, et restaurer les fichiers disparus depuis ce SHA.

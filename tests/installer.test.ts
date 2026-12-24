@@ -55,6 +55,20 @@ test('the repository ships exactly one package manager lockfile that npm ci acce
   assert.deepEqual(lockfiles, [], 'a second package manager lockfile is present');
 });
 
+test('the curated catalogue is tracked while runtime state stays out of Git', async () => {
+  // Rule 6 of ARENA_RULES.md. A consolidation of this repository dropped
+  // data/versions.json: `/api/server/versions` then served an empty catalogue and
+  // no build could be deployed. The counterpart is that the panel writes state
+  // into DATA_DIR, which defaults to this same `data/` directory.
+  const ignore = await read('.gitignore');
+  assert.match(ignore, /^data\/\*$/m, '.gitignore must ignore runtime state under data/');
+  assert.match(ignore, /^!data\/versions\.json$/m, 'the curated catalogue must be re-included in Git');
+
+  const catalogue = JSON.parse(await read('data/versions.json')) as { versions?: Array<{ clientVersion?: string }> };
+  assert.ok(Array.isArray(catalogue.versions) && catalogue.versions.length > 0, 'data/versions.json must ship a non-empty catalogue');
+  assert.ok(catalogue.versions.some((entry) => typeof entry.clientVersion === 'string'), 'catalogue entries must carry a clientVersion');
+});
+
 test('the manager and the installer stay syntactically valid', { skip: !shellAvailable && 'POSIX shell unavailable' }, async () => {
   execFileSync('bash', ['-n', path.join(projectDirectory, 'manage.sh')], { stdio: 'pipe' });
   execFileSync('sh', ['-n', path.join(projectDirectory, 'scripts/install.sh')], { stdio: 'pipe' });
