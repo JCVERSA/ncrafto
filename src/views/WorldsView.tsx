@@ -204,12 +204,12 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
       title: 'Delete World',
       message: `This permanently removes "${world.name}" (worlds/${world.folder}) and its packs from disk.`,
       tone: 'danger',
-      inputLabel: 'Type the world name to confirm',
-      expectedValue: world.name,
-      placeholder: world.name,
+      inputLabel: 'Type DELETE to confirm',
+      expectedValue: 'DELETE',
+      placeholder: 'DELETE',
       confirmLabel: 'Delete world',
     });
-    if (confirmed === world.name) {
+    if (confirmed === 'DELETE') {
       sim.deleteWorld(world.id);
       setMobileInspectorOpen(false);
     }
