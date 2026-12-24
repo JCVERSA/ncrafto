@@ -6,7 +6,7 @@ import type { PanelRole } from '../types/panel.ts';
 import { useNebulaMotion } from '../motion/MotionProvider.tsx';
 import { getInteractiveButtonProps, getScaleEntrancePreset } from '../motion/motionPresets.ts';
 import { NebulaBrandMark } from '../components/NebulaBrandMark.tsx';
-import { AsciiNebulaBackground } from '../components/AsciiNebulaBackground.tsx';
+import { MinecraftPortalBackdrop } from '../components/MinecraftPortalBackdrop.tsx';
 
 interface DemoLoginViewProps {
   initialRole: PanelRole;
@@ -269,7 +269,13 @@ export function DemoLoginView({
   const sessionSpec = isBackendMode ? 'Memory-only bearer' : 'Role-scoped preview';
 
   return (
-    <div className="nc-login-page min-h-screen w-full lg:grid lg:grid-cols-12">
+    <div className="nc-login-page relative min-h-screen w-full overflow-hidden lg:grid lg:grid-cols-12">
+      <MinecraftPortalBackdrop
+        outcome={authOutcome}
+        reducedMotion={reducedMotion}
+        className="absolute inset-0 z-0"
+      />
+
       {/* Left 7 cols: Dimensional Drawing Architectural Blueprint Sheet + Hairline Figure */}
       <motion.aside
         aria-label="Nebula Craft system schematic"
@@ -282,18 +288,10 @@ export function DemoLoginView({
             : { opacity: 1, x: 0 }
         }
         transition={{ duration: reducedMotion ? 0.08 : 0.28, ease: [0.23, 1, 0.32, 1] }}
-        className="nc-blueprint-canvas relative overflow-hidden hidden lg:flex lg:col-span-7 flex-col justify-between"
+        className="nc-blueprint-canvas relative z-10 overflow-hidden hidden lg:flex lg:col-span-7 flex-col justify-between"
       >
-        <AsciiNebulaBackground
-          outcome={authOutcome}
-          reducedMotion={reducedMotion}
-          opacity={0.94}
-          className="absolute inset-0 z-0"
-        />
-        <div className="nc-ascii-vignette pointer-events-none absolute inset-0 z-0" aria-hidden="true" />
-
         {/* CAD Title Block */}
-        <header className="relative z-10 flex items-center justify-between gap-6 border-b border-white/[0.09] bg-[#0D0A14]/88 shadow-[inset_0_-1px_0_rgba(255,255,255,0.05)] px-8 py-5">
+        <header className="relative z-10 flex items-center justify-between gap-6 border-b border-white/[0.1] bg-[#0B0912]/72 shadow-[inset_0_-1px_0_rgba(255,255,255,0.06)] px-8 py-5">
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="grid h-9 w-9 shrink-0 place-items-center rounded-md border border-white/[0.14] bg-[#0B0912] p-1.5">
               <NebulaBrandMark />
@@ -473,7 +471,7 @@ export function DemoLoginView({
             </motion.div>
 
             {/* Figure Title */}
-            <div className="mt-4">
+            <div className="mt-4 [text-shadow:0_1px_10px_rgba(6,4,12,0.92)]">
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
                   key={figureMode}
@@ -482,8 +480,8 @@ export function DemoLoginView({
                   exit={{ opacity: 0 }}
                   transition={{ duration: reducedMotion ? 0 : 0.2 }}
                 >
-                  <div className="text-xs font-medium text-[#E6DFF4]">{activeSpec.title}</div>
-                  <p className="mt-0.5 text-[11px] text-[#958BA8]">{activeSpec.hint}</p>
+                  <div className="text-xs font-medium text-[#F3EEFC]">{activeSpec.title}</div>
+                  <p className="mt-0.5 text-[11px] text-[#C8BFDD]">{activeSpec.hint}</p>
                 </motion.div>
               </AnimatePresence>
             </div>
@@ -491,7 +489,7 @@ export function DemoLoginView({
         </div>
 
         {/* CAD Variable & Architecture Table */}
-        <footer className="relative z-10 grid grid-cols-3 divide-x divide-white/[0.09] border-t border-white/[0.09] bg-[#0B0912]/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] font-mono text-[11px]">
+        <footer className="relative z-10 grid grid-cols-3 divide-x divide-white/[0.1] border-t border-white/[0.1] bg-[#0B0912]/78 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] font-mono text-[11px]">
           <div className="px-6 py-4">
             <span className="block text-[9.5px] tracking-[0.08em] uppercase text-[#8A809D]">
               L0 · Transport
@@ -524,15 +522,8 @@ export function DemoLoginView({
             : { opacity: 1, x: 0, scale: 1 }
         }
         transition={{ duration: reducedMotion ? 0.08 : 0.28, ease: [0.23, 1, 0.32, 1] }}
-        className="relative overflow-hidden lg:col-span-5 flex min-h-screen flex-col justify-between bg-[#0F0B17] lg:border-l lg:border-white/[0.09] p-6 sm:p-10 lg:px-12 lg:py-10"
+        className="relative z-10 overflow-hidden lg:col-span-5 flex min-h-screen flex-col justify-between bg-[#0B0912]/78 lg:bg-[#0D0A14]/80 lg:border-l lg:border-white/[0.11] lg:shadow-[inset_1px_0_0_rgba(255,255,255,0.06)] p-6 sm:p-10 lg:px-12 lg:py-10"
       >
-        <AsciiNebulaBackground
-          outcome={authOutcome}
-          reducedMotion={reducedMotion}
-          opacity={0.42}
-          className="absolute inset-0 z-0 lg:hidden"
-        />
-        <div className="nc-ascii-vignette pointer-events-none absolute inset-0 z-0 lg:hidden" aria-hidden="true" />
 
         {/* Mobile Brand Header (shown below lg breakpoint) */}
         <div className="relative z-10 flex items-center justify-between gap-3 lg:justify-end">

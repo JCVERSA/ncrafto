@@ -7,6 +7,7 @@ import test from 'node:test';
 import WebSocket from 'ws';
 import { createNebulaServer, type NebulaServerInstance } from '../server/createApp.ts';
 import { parsePlayerLifecycleDetails } from '../server/bedrock/playerTracker.ts';
+import { BedrockRuntimeDependencies } from '../server/bedrock/runtimeDependencies.ts';
 import { isHttpsRequest, isSameOriginRequest } from '../server/security.ts';
 import { VersionCatalog } from '../server/versionCatalog.ts';
 import { findBedrockUdpTunnel } from '../server/localtonet/localtonetApi.ts';
@@ -1305,5 +1306,32 @@ test('player roster tracks sessionStartedAt and cumulative totalPlaytimeSeconds,
     assert.equal(badActionRes.status, 400);
   } finally {
     await srv.close();
+  }
+});
+
+test('BedrockRuntimeDependencies includes verified workingDirectory in LD_LIBRARY_PATH for bundled libCrypto.so', async () => {
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), 'ncraft-rtdeps-'));
+  try {
+    const binaryPath = path.join(tempDir, 'bedrock_server');
+    await writeFile(binaryPath, Buffer.from([0x7f, 0x45, 0x4c, 0x46]));
+    const seenPaths: string[] = [];
+    const deps = new BedrockRuntimeDependencies(tempDir, {
+      inspectBinary: async (_bin, searchPath) => {
+        seenPaths.push(searchPath);
+        const dirs = searchPath.split(path.delimiter).filter(Boolean);
+        const hasWorkingDir = dirs[0] === path.resolve(tempDir);
+        return {
+          isElf: true,
+          missingLibraries: hasWorkingDir ? [] : ['libCrypto.so'],
+          compatibilityIssues: [],
+          output: '',
+        };
+      },
+    });
+    await deps.ensureForBinary(binaryPath, tempDir);
+    assert.equal(seenPaths.length, 1);
+    assert.equal(seenPaths[0].split(path.delimiter)[0], path.resolve(tempDir));
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
   }
 });

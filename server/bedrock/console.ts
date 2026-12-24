@@ -218,10 +218,11 @@ export class BedrockConsole extends EventEmitter {
 
     const existingLibraryPath = process.env.LD_LIBRARY_PATH;
     const environment = buildChildEnvironment();
-    environment.LD_LIBRARY_PATH = [
+    environment.LD_LIBRARY_PATH = [...new Set([
+      path.resolve(options.workingDirectory),
       ...(options.libraryDirectories ?? []),
       ...(existingLibraryPath ?? '').split(path.delimiter).filter(Boolean),
-    ].join(path.delimiter);
+    ])].join(path.delimiter);
 
     let child: ChildProcess;
     try {

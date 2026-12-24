@@ -539,17 +539,26 @@ export class BedrockRuntimeDependencies implements BedrockRuntimeSupport {
 
   async ensureForBinary(binaryPath: string, workingDirectory: string, signal?: AbortSignal): Promise<void> {
     throwIfAborted(signal);
-    if (path.dirname(path.resolve(binaryPath)) !== path.resolve(workingDirectory)) {
+    const resolvedBinaryPath = path.resolve(binaryPath);
+    const resolvedWorkingDirectory = path.resolve(workingDirectory);
+    if (path.dirname(resolvedBinaryPath) !== resolvedWorkingDirectory) {
       throw new Error('Vérification Linux refusée : bedrock_server doit se trouver à la racine du dossier BDS.');
     }
+    await assertNoSymlinkInPath(resolvedWorkingDirectory);
 
-    // Never put an unverified path in LD_LIBRARY_PATH: a symlinked or partial
-    // runtime tree must not shadow the host's libraries for unrelated releases.
-    this.usingLocalOpenSsl11 = await inspectBundledOpenSsl11(this.dataDirectory);
-    let librarySearchPath = [
+    // Include the verified BDS working directory so bundled shared libraries
+    // (such as libCrypto.so in legacy BDS 1.6–1.9 archives) resolve just like
+    // Mojang's official `LD_LIBRARY_PATH=. ./bedrock_server` command.
+    const buildLibrarySearchPath = () => [...new Set([
+      resolvedWorkingDirectory,
       ...this.libraryDirectories(),
       ...(process.env.LD_LIBRARY_PATH ?? '').split(path.delimiter).filter(Boolean),
-    ].join(path.delimiter);
+    ])].join(path.delimiter);
+
+    // Never put an unverified OpenSSL path in LD_LIBRARY_PATH: a symlinked or
+    // partial runtime tree must not shadow the host's libraries.
+    this.usingLocalOpenSsl11 = await inspectBundledOpenSsl11(this.dataDirectory);
+    let librarySearchPath = buildLibrarySearchPath();
 
     let report = await this.inspectBinary(binaryPath, librarySearchPath, signal);
     if (!report.isElf) {
@@ -569,10 +578,7 @@ export class BedrockRuntimeDependencies implements BedrockRuntimeSupport {
       if (!this.usingLocalOpenSsl11) {
         throw new Error('Installation OpenSSL 1.1 refusée : les bibliothèques locales ne passent pas la vérification de type, taille et chemin.');
       }
-      librarySearchPath = [
-        ...this.libraryDirectories(),
-        ...(process.env.LD_LIBRARY_PATH ?? '').split(path.delimiter).filter(Boolean),
-      ].join(path.delimiter);
+      librarySearchPath = buildLibrarySearchPath();
       report = await this.inspectBinary(binaryPath, librarySearchPath, signal);
     }
 
