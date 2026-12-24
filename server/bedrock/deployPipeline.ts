@@ -641,7 +641,6 @@ export class DeployPipeline {
         throw new Error('Les métadonnées du monde cible sont ambiguës.');
       }
       await assertCurrentWorldConfiguration(this.serverDirectory, previous.levelName);
-      await assertConfiguredWorldTree(this.serverDirectory, previous.levelName);
       const binaryPath = await this.prepareExistingBinary(signal);
       const propertiesPath = path.join(this.serverDirectory, 'server.properties');
       const original = await readSafeTextFile(propertiesPath, 1024 * 1024);
@@ -680,7 +679,6 @@ export class DeployPipeline {
       if (rechecked.folder !== target.folder || rechecked.version !== target.version || rechecked.seed !== target.seed) {
         throw new Error('Le monde cible a changé pendant la vérification.');
       }
-      await assertConfiguredWorldTree(this.serverDirectory, previous.levelName);
       await this.setStep('writing_config');
       await replaceSafeTextFile(propertiesPath, original, targetProperties, { keepBackup: true, independentBackup: true });
       await syncDirectory(this.serverDirectory);
