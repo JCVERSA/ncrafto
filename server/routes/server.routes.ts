@@ -1,6 +1,7 @@
 import { createWriteStream } from 'node:fs';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline as streamPipeline } from 'node:stream/promises';
@@ -39,6 +40,14 @@ import {
   type PlayerRecordsManager,
 } from '../bedrock/playerRecords.ts';
 import {
+  buildCompanionPackStream,
+  getCompanionPackStatusForWorld,
+  installCompanionPackToWorld,
+  removeCompanionPackFromWorld,
+  type LiveMapManager,
+} from '../bedrock/liveMap.ts';
+import { scanWorldLevelDbToTiles } from '../bedrock/worldMapScanner.ts';
+import {
   DEFAULT_WELCOME_MESSAGE_SETTINGS,
   WelcomeMessageError,
   type WelcomeMessageManager,
@@ -60,8 +69,10 @@ import type { PortwarpRunner } from '../portwarp/portwarpRunner.ts';
 import type { PlayitRunner } from '../playit/playitRunner.ts';
 import type { LocaltonetRunner } from '../localtonet/localtonetRunner.ts';
 import type {
+  LiveMapStructureType,
   ManagedPlayer,
   PanelRole,
+  PlayerDimension,
   PlayitSetupSnapshot,
   PortwarpLoginSnapshot,
   RecoverySnapshot,
@@ -265,6 +276,7 @@ export interface ServerRouteDependencies {
   recovery: BedrockRecoveryManager;
   players: PlayerRoster;
   playerRecords?: PlayerRecordsManager;
+  liveMap?: LiveMapManager;
   network: BedrockNetworkMonitor;
   monitoring: MonitoringService;
   audit: AuditLog;
@@ -2933,6 +2945,306 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
       });
     }
   }));
+
+  // ── Live World Map (Console-Bridge Telemetry) ────────────────────────────
+  router.get('/map', requireViewer, (request: Request, response: Response) => {
+    const principal = currentPrincipal(request, response, 'viewer');
+    if (!principal) return;
+    if (!dependencies.liveMap) {
+      response.status(503).json({ error: 'Live map service is unavailable.' });
+      return;
+    }
+    response.json({
+      liveMap: dependencies.liveMap.getSnapshot({ redactCoords: principal.role === 'viewer' }),
+    });
+  });
+
+  router.put('/map/settings', requireAdmin, requireSameOrigin, async (request: Request, response: Response) => {
+    try {
+      const principal = currentPrincipal(request, response, 'admin');
+      if (!principal) return;
+      if (!dependencies.liveMap) {
+        response.status(503).json({ error: 'Live map service is unavailable.' });
+        return;
+      }
+      const body = (request.body ?? {}) as Record<string, unknown>;
+      const settings = await dependencies.liveMap.updateSettings({
+        enabled: typeof body.enabled === 'boolean' ? body.enabled : undefined,
+        sampleRadius: typeof body.sampleRadius === 'number' ? body.sampleRadius : undefined,
+        maxEntities: typeof body.maxEntities === 'number' ? body.maxEntities : undefined,
+        hideBridgeLogs: typeof body.hideBridgeLogs === 'boolean' ? body.hideBridgeLogs : undefined,
+        seedPreviewEnabled: typeof body.seedPreviewEnabled === 'boolean' ? body.seedPreviewEnabled : undefined,
+        autoInstallOnNewWorlds: typeof body.autoInstallOnNewWorlds === 'boolean' ? body.autoInstallOnNewWorlds : undefined,
+      });
+      await audit(request, 'live-map-settings-updated', `Updated live map settings (enabled=${settings.enabled}, radius=${settings.sampleRadius}, cap=${settings.maxEntities}).`);
+      response.json({
+        settings,
+        liveMap: dependencies.liveMap.getSnapshot({ redactCoords: false }),
+      });
+    } catch {
+      if (!response.headersSent) response.status(500).json({ error: 'Failed to update live map settings.' });
+    }
+  });
+
+  router.post('/map/structures', requireOperator, requireSameOrigin, async (request: Request, response: Response) => {
+    const principal = currentPrincipal(request, response, 'operator');
+    if (!principal) return;
+    if (!dependencies.liveMap) {
+      response.status(503).json({ error: 'Live map service is unavailable.' });
+      return;
+    }
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    try {
+      const marker = await dependencies.liveMap.addStructure({
+        type: (typeof body.type === 'string' ? body.type : 'custom') as LiveMapStructureType,
+        label: typeof body.label === 'string' ? body.label : 'Marker',
+        x: Number(body.x),
+        y: body.y === null || body.y === undefined || body.y === '' ? null : Number(body.y),
+        z: Number(body.z),
+        dimension: (typeof body.dimension === 'string' ? body.dimension : 'overworld') as PlayerDimension,
+        createdBy: principal.username ?? principal.role,
+      });
+      await audit(request, 'live-map-structure-added', `Added map structure marker "${marker.label}" (${marker.type}) at ${marker.x}, ${marker.z}.`);
+      response.status(201).json({
+        marker,
+        liveMap: dependencies.liveMap.getSnapshot({ redactCoords: false }),
+      });
+    } catch (error) {
+      response.status(400).json({ error: error instanceof Error ? error.message : 'Invalid structure marker.' });
+    }
+  });
+
+  router.delete('/map/structures/:id', requireAdmin, requireSameOrigin, async (request: Request, response: Response) => {
+    try {
+      const principal = currentPrincipal(request, response, 'admin');
+      if (!principal) return;
+      if (!dependencies.liveMap) {
+        response.status(503).json({ error: 'Live map service is unavailable.' });
+        return;
+      }
+      const rawId = Array.isArray(request.params.id) ? request.params.id[0] : request.params.id;
+      const id = String(rawId ?? '').trim();
+      const removed = await dependencies.liveMap.deleteStructure(id);
+      if (!removed) {
+        response.status(404).json({ error: 'Structure marker not found.' });
+        return;
+      }
+      await audit(request, 'live-map-structure-deleted', `Deleted map structure marker ${id}.`);
+      response.json({
+        deleted: true,
+        liveMap: dependencies.liveMap.getSnapshot({ redactCoords: false }),
+      });
+    } catch {
+      if (!response.headersSent) response.status(500).json({ error: 'Failed to delete structure marker.' });
+    }
+  });
+
+  router.post('/map/clear-explored', requireAdmin, requireSameOrigin, async (request: Request, response: Response) => {
+    try {
+      const principal = currentPrincipal(request, response, 'admin');
+      if (!principal) return;
+      if (!dependencies.liveMap) {
+        response.status(503).json({ error: 'Live map service is unavailable.' });
+        return;
+      }
+      const rawDim = (request.body as Record<string, unknown> | undefined)?.dimension;
+      const dim = rawDim === 'overworld' || rawDim === 'nether' || rawDim === 'the_end' ? rawDim : undefined;
+      const removed = await dependencies.liveMap.clearExplored(dim);
+      await audit(request, 'live-map-explored-cleared', `Cleared ${removed} explored biome cell(s) (${dim ?? 'all'}).`);
+      response.json({
+        removed,
+        liveMap: dependencies.liveMap.getSnapshot({ redactCoords: false }),
+      });
+    } catch {
+      if (!response.headersSent) response.status(500).json({ error: 'Failed to clear explored chunks.' });
+    }
+  });
+
+  router.get('/map/companion-pack', requireAdmin, async (request: Request, response: Response) => {
+    try {
+      const principal = currentPrincipal(request, response, 'admin');
+      if (!principal) return;
+      const settings = dependencies.liveMap?.getSnapshot().settings;
+      response.setHeader('Content-Type', 'application/zip');
+      response.setHeader('Content-Disposition', 'attachment; filename="nebula-craft-map-bridge.mcpack"');
+      response.setHeader('X-Content-Type-Options', 'nosniff');
+      await audit(request, 'live-map-pack-downloaded', 'Downloaded Nebula Craft Live Map Bridge (.mcpack).');
+      const stream = buildCompanionPackStream({
+        sampleRadius: settings?.sampleRadius ?? 80,
+        maxEntities: settings?.maxEntities ?? 120,
+      });
+      stream.on('error', () => {
+        if (!response.headersSent) response.status(500).json({ error: 'Failed to generate companion pack.' });
+        else response.end();
+      });
+      stream.pipe(response);
+    } catch {
+      if (!response.headersSent) response.status(500).json({ error: 'Failed to generate companion pack.' });
+    }
+  });
+
+  const resolveSafeActiveWorldDirectory = (): string | null => {
+    const levelName = dependencies.state.getSnapshot().activeConfig?.levelName?.trim();
+    if (!levelName) return null;
+    if (levelName.includes('..') || /[/\\]/.test(levelName)) return null;
+    const worldsRoot = path.resolve(dependencies.pipeline.serverDirectoryPath, 'worlds');
+    const resolved = path.resolve(worldsRoot, levelName);
+    if (!resolved.startsWith(`${worldsRoot}${path.sep}`)) return null;
+    return resolved;
+  };
+
+  router.get('/map/pack-status', requireAdmin, async (request: Request, response: Response) => {
+    try {
+      const principal = currentPrincipal(request, response, 'admin');
+      if (!principal) return;
+      const worldDir = resolveSafeActiveWorldDirectory();
+      const status = await getCompanionPackStatusForWorld(worldDir);
+      response.json({ status });
+    } catch {
+      if (!response.headersSent) response.status(500).json({ error: 'Failed to check companion pack status.' });
+    }
+  });
+
+  router.post('/map/install-pack', requireAdmin, requireSameOrigin, async (request: Request, response: Response) => {
+    try {
+      const principal = currentPrincipal(request, response, 'admin');
+      if (!principal) return;
+      const worldDir = resolveSafeActiveWorldDirectory();
+      if (!worldDir) {
+        response.status(409).json({ error: 'No active world configured yet. Deploy a world first.' });
+        return;
+      }
+      const settings = dependencies.liveMap?.getSnapshot().settings;
+      const status = await installCompanionPackToWorld(worldDir, {
+        sampleRadius: settings?.sampleRadius ?? 80,
+        maxEntities: settings?.maxEntities ?? 120,
+      });
+      await audit(request, 'live-map-pack-installed', `Installed and enabled Live Map Bridge in world "${status.worldFolder}".`);
+      response.json({
+        status,
+        restartRecommended: dependencies.bedrockConsole.isRunning,
+      });
+    } catch {
+      if (!response.headersSent) response.status(500).json({ error: 'Failed to install companion pack into active world.' });
+    }
+  });
+
+  router.post('/map/remove-pack', requireAdmin, requireSameOrigin, async (request: Request, response: Response) => {
+    try {
+      const principal = currentPrincipal(request, response, 'admin');
+      if (!principal) return;
+      const worldDir = resolveSafeActiveWorldDirectory();
+      if (!worldDir) {
+        response.status(409).json({ error: 'No active world configured.' });
+        return;
+      }
+      const status = await removeCompanionPackFromWorld(worldDir);
+      await audit(request, 'live-map-pack-removed', `Removed Live Map Bridge from world "${status.worldFolder}".`);
+      response.json({
+        status,
+        restartRecommended: dependencies.bedrockConsole.isRunning,
+      });
+    } catch {
+      if (!response.headersSent) response.status(500).json({ error: 'Failed to remove companion pack from active world.' });
+    }
+  });
+
+  router.post('/map/scan-world', requireAdmin, requireSameOrigin, async (request: Request, response: Response) => {
+    let tempZipDir: string | null = null;
+    try {
+      const principal = currentPrincipal(request, response, 'admin');
+      if (!principal) return;
+      if (!dependencies.liveMap) {
+        response.status(503).json({ error: 'Live map service is unavailable.' });
+        return;
+      }
+      const body = (request.body ?? {}) as Record<string, unknown>;
+      const source = body.source === 'active-world' ? 'active-world' : 'latest-snapshot';
+      const maxChunks = typeof body.maxChunks === 'number' && Number.isFinite(body.maxChunks)
+        ? Math.max(50, Math.min(1200, Math.round(body.maxChunks)))
+        : 500;
+
+      if (source === 'active-world') {
+        const serverStatus = dependencies.state.getSnapshot().server.status;
+        if (
+          dependencies.bedrockConsole.isRunning
+          || serverStatus === 'running'
+          || serverStatus === 'starting'
+          || serverStatus === 'stopping'
+        ) {
+          response.status(409).json({
+            error: 'Stop the Bedrock server first or scan from the latest snapshot so live LevelDB files are never locked.',
+          });
+          return;
+        }
+        const worldDir = resolveSafeActiveWorldDirectory();
+        if (!worldDir) {
+          response.status(409).json({ error: 'No active world configured yet.' });
+          return;
+        }
+        const scan = await scanWorldLevelDbToTiles({
+          worldDir,
+          sourceLabel: `Offline World (${path.basename(worldDir)})`,
+          maxChunks,
+        });
+        const levelDbScan = await dependencies.liveMap.applyLevelDbTiles(scan.sourceLabel, scan.tiles);
+        await audit(request, 'live-map-leveldb-scanned', `Scanned ${scan.chunkCount} chunk(s) from offline world.`);
+        response.json({
+          levelDbScan,
+          scannedChunks: scan.chunkCount,
+          liveMap: dependencies.liveMap.getSnapshot({ redactCoords: false }),
+        });
+        return;
+      }
+
+      // Latest snapshot mode (safe while Bedrock server is live!)
+      const activeConfig = dependencies.state.getSnapshot().activeConfig;
+      const activeWorld = activeConfig
+        ? dependencies.worldManager.findByVersionAndFolder(activeConfig.version, activeConfig.levelName)
+        : null;
+      const allSnapshots = [...dependencies.snapshots.getSnapshot().snapshots].sort(
+        (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt),
+      );
+      const targetSnapshot = (activeWorld
+        ? allSnapshots.find((s) => s.worldId === activeWorld.id)
+        : undefined) ?? allSnapshots[0];
+
+      if (!targetSnapshot) {
+        response.status(409).json({
+          error: 'No world snapshot found yet. Create a snapshot in Operations or stop the server to scan offline.',
+        });
+        return;
+      }
+
+      const { stream } = await dependencies.snapshots.getArchive(targetSnapshot.id);
+      tempZipDir = await mkdtemp(path.join(tmpdir(), 'nc-map-snap-'));
+      const zipPath = path.join(tempZipDir, 'snapshot.mcworld');
+      await streamPipeline(stream, createWriteStream(zipPath, { flags: 'wx', mode: 0o600 }));
+
+      const scan = await scanWorldLevelDbToTiles({
+        snapshotZipPath: zipPath,
+        sourceLabel: `Snapshot ${targetSnapshot.worldName}`,
+        maxChunks,
+      });
+      const levelDbScan = await dependencies.liveMap.applyLevelDbTiles(scan.sourceLabel, scan.tiles);
+      await audit(request, 'live-map-leveldb-scanned', `Scanned ${scan.chunkCount} chunk(s) from snapshot ${targetSnapshot.id}.`);
+      response.json({
+        levelDbScan,
+        scannedChunks: scan.chunkCount,
+        liveMap: dependencies.liveMap.getSnapshot({ redactCoords: false }),
+      });
+    } catch (error) {
+      if (!response.headersSent) {
+        const message = error instanceof Error ? error.message : 'Failed to scan LevelDB world terrain.';
+        const statusCode = error instanceof SnapshotManagerError ? error.statusCode : 500;
+        response.status(statusCode).json({ error: message });
+      }
+    } finally {
+      if (tempZipDir) {
+        await rm(tempZipDir, { recursive: true, force: true }).catch(() => undefined);
+      }
+    }
+  });
 
   return router;
 }

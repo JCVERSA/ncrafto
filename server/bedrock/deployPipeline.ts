@@ -119,6 +119,7 @@ export class DeployPipeline {
   private readonly startTimeoutMs: number;
   private readonly worldSwitchJournal: WorldSwitchJournalStore;
   private worldSwitchRecoveryRequired = false;
+  private beforeStartWorldHook?: (worldDirectory: string, config: DeployConfiguration, isNewWorld: boolean) => Promise<void>;
 
   constructor(
     state: StateStore,
@@ -147,6 +148,10 @@ export class DeployPipeline {
     this.startTimeoutMs = this.readTimeout('BDS_START_TIMEOUT_MS', 60_000);
     assertSafeServerDirectory(this.serverDirectory, dataDirectory);
     this.worldSwitchJournal = new WorldSwitchJournalStore(dataDirectory, this.serverDirectory);
+  }
+
+  setBeforeStartWorldHook(hook: (worldDirectory: string, config: DeployConfiguration, isNewWorld: boolean) => Promise<void>): void {
+    this.beforeStartWorldHook = hook;
   }
 
   get isRunning(): boolean {
@@ -525,6 +530,12 @@ export class DeployPipeline {
       await writeBedrockConfiguration(this.serverDirectory, deploymentConfig, { preserveExisting });
       if (preserveExisting && currentConfig && !wasRunningAtStart) {
         await updateBedrockConfiguration(this.serverDirectory, currentConfig, deploymentConfig);
+      }
+      if (this.beforeStartWorldHook) {
+        const targetWorldDir = path.join(this.serverDirectory, 'worlds', deploymentConfig.levelName);
+        await this.beforeStartWorldHook(targetWorldDir, deploymentConfig, !preserveExisting).catch((err) => {
+          console.warn(`[deploy] Optional beforeStartWorld hook failed: ${(err as Error).message}`);
+        });
       }
 
       // The EULA response is performed only if the real binary emits a matching

@@ -11,6 +11,7 @@ import { DeployPipeline } from './bedrock/deployPipeline.ts';
 import { BedrockMetricsSampler } from './bedrock/processMetrics.ts';
 import { PlayerRoster } from './bedrock/playerRoster.ts';
 import { PlayerRecordsManager } from './bedrock/playerRecords.ts';
+import { LiveMapManager, installCompanionPackToWorld, type ParsedLiveMapPacket } from './bedrock/liveMap.ts';
 import { BedrockRecoveryManager } from './bedrock/recovery.ts';
 import { BedrockRestartScheduler } from './bedrock/scheduler.ts';
 import { BedrockSnapshotManager, tryCreateBeforeStopSnapshot } from './bedrock/snapshots.ts';
@@ -56,6 +57,7 @@ export interface NebulaServerInstance {
   recovery: BedrockRecoveryManager;
   players: PlayerRoster;
   playerRecords: PlayerRecordsManager;
+  liveMap: LiveMapManager;
   welcomeMessage: WelcomeMessageManager;
   gamerules: BedrockGamerulesManager;
   moderation: ModerationStore;
@@ -157,6 +159,19 @@ export async function createNebulaServer(options: NebulaServerOptions = {}): Pro
 
   const playerRecords = new PlayerRecordsManager(dataDirectory, bedrockConsole);
   await playerRecords.initialize();
+
+  const liveMap = new LiveMapManager(dataDirectory);
+  await liveMap.initialize();
+
+  pipeline.setBeforeStartWorldHook(async (worldDirectory, _config, isNewWorld) => {
+    if (!isNewWorld) return;
+    const settings = liveMap.getSnapshot().settings;
+    if (!settings.autoInstallOnNewWorlds) return;
+    await installCompanionPackToWorld(worldDirectory, {
+      sampleRadius: settings.sampleRadius,
+      maxEntities: settings.maxEntities,
+    });
+  });
 
   const welcomeMessage = new WelcomeMessageManager(dataDirectory, bedrockConsole, state);
   await welcomeMessage.initialize();
@@ -263,6 +278,7 @@ export async function createNebulaServer(options: NebulaServerOptions = {}): Pro
     recovery,
     players,
     playerRecords,
+    liveMap,
     welcomeMessage,
     gamerules,
     network,
@@ -301,9 +317,14 @@ export async function createNebulaServer(options: NebulaServerOptions = {}): Pro
     void state.updateServer({ playersOnline }).catch(() => undefined);
   });
 
+  bedrockConsole.on('liveMap', (packet: ParsedLiveMapPacket) => {
+    liveMap.ingestPacket(packet);
+  });
+
   bedrockConsole.on('exit', (event: { code: number | null; signal: NodeJS.Signals | null; wasReady: boolean; intentional?: boolean }) => {
     void players.markAllOffline().catch(() => undefined);
     void playerRecords.closeAllOpenSessions().catch(() => undefined);
+    liveMap.clearLiveState();
     if (event.intentional) {
       void state.updateServer({
         status: 'stopped', pid: null, startedAt: null, error: null,
@@ -376,6 +397,15 @@ export async function createNebulaServer(options: NebulaServerOptions = {}): Pro
           };
         },
       },
+      {
+        getSnapshot: (role) => liveMap.getSnapshot({ redactCoords: role === 'viewer' }),
+        onChange: (listener) => {
+          liveMap.on('change', listener);
+          return () => {
+            liveMap.removeListener('change', listener);
+          };
+        },
+      },
     );
     wsClose = gateway.close;
     return gateway;
@@ -391,6 +421,7 @@ export async function createNebulaServer(options: NebulaServerOptions = {}): Pro
       monitoring.shutdown().catch(() => undefined),
       players.shutdown().catch(() => undefined),
       playerRecords.shutdown().catch(() => undefined),
+      liveMap.shutdown().catch(() => undefined),
       welcomeMessage.shutdown().catch(() => undefined),
       gamerules.shutdown().catch(() => undefined),
       metricsSampler.shutdown().catch(() => undefined),
@@ -417,6 +448,7 @@ export async function createNebulaServer(options: NebulaServerOptions = {}): Pro
     recovery,
     players,
     playerRecords,
+    liveMap,
     welcomeMessage,
     gamerules,
     moderation,

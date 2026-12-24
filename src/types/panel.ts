@@ -7,6 +7,7 @@ export type PanelTabId =
   | 'deploy'
   | 'worlds'
   | 'players'
+  | 'map'
   | 'diagnostics'
   | 'operations'
   | 'console';
@@ -630,3 +631,141 @@ export interface PanelToast {
   title: string;
   description: string;
 }
+
+export type LiveMapEntityCategory = 'hostile' | 'passive' | 'item' | 'vehicle' | 'projectile' | 'other';
+
+export type LiveMapStructureType =
+  | 'village'
+  | 'stronghold'
+  | 'fortress'
+  | 'bastion'
+  | 'monument'
+  | 'temple'
+  | 'mansion'
+  | 'end_city'
+  | 'trial_chamber'
+  | 'ancient_city'
+  | 'outpost'
+  | 'portal'
+  | 'base'
+  | 'custom';
+
+export interface LiveMapPlayerMarker {
+  name: string;
+  x: number;
+  y: number;
+  z: number;
+  dimension: PlayerDimension;
+  yaw: number;
+  health: number | null;
+  maxHealth: number | null;
+  gamemode?: GameMode | 'spectator' | null;
+  updatedAt: string;
+}
+
+export interface LiveMapEntityMarker {
+  id: string;
+  typeId: string;
+  label: string;
+  category: LiveMapEntityCategory;
+  x: number;
+  y: number;
+  z: number;
+  dimension: PlayerDimension;
+  health: number | null;
+  maxHealth: number | null;
+  updatedAt: string;
+}
+
+export interface LiveMapStructureMarker {
+  id: string;
+  type: LiveMapStructureType;
+  label: string;
+  x: number;
+  y: number | null;
+  z: number;
+  dimension: PlayerDimension;
+  source: 'manual' | 'bridge';
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface LiveMapBiomeCell {
+  cx: number;
+  cz: number;
+  dimension: PlayerDimension;
+  biome: string;
+  color: string;
+  updatedAt: string;
+}
+
+export interface LiveMapTerrainTile {
+  cx: number;
+  cz: number;
+  dimension: PlayerDimension;
+  biome: string;
+  res: number;
+  heights: number[];
+  colors: string[];
+  source: 'bridge' | 'leveldb';
+  updatedAt: string;
+}
+
+export interface LiveMapDeathMarker {
+  id: string;
+  playerName: string;
+  x: number;
+  y: number;
+  z: number;
+  dimension: PlayerDimension;
+  diedAt: string;
+}
+
+export interface LiveMapTrailPoint {
+  x: number;
+  y: number;
+  z: number;
+  dimension: PlayerDimension;
+  at: string;
+}
+
+export interface LiveMapLevelDbStatus {
+  scannedAt: string | null;
+  sourceLabel: string | null;
+  chunkCount: number;
+  dimensions: PlayerDimension[];
+}
+
+export interface LiveMapSettings {
+  enabled: boolean;
+  sampleRadius: number;
+  maxEntities: number;
+  hideBridgeLogs: boolean;
+  seedPreviewEnabled: boolean;
+  autoInstallOnNewWorlds: boolean;
+}
+
+export interface LiveMapPackStatus {
+  worldFolder: string | null;
+  installed: boolean;
+  active: boolean;
+  version: string | null;
+  folderName: string;
+}
+
+export interface LiveMapSnapshot {
+  bridgeConnected: boolean;
+  lastPacketAt: string | null;
+  packetCount: number;
+  packVersion: string | null;
+  players: LiveMapPlayerMarker[];
+  entities: LiveMapEntityMarker[];
+  structures: LiveMapStructureMarker[];
+  biomeCells: LiveMapBiomeCell[];
+  terrainTiles: LiveMapTerrainTile[];
+  deaths: LiveMapDeathMarker[];
+  playerTrails: Record<string, LiveMapTrailPoint[]>;
+  levelDbScan: LiveMapLevelDbStatus;
+  settings: LiveMapSettings;
+}
+

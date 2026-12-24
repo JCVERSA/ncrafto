@@ -1,5 +1,6 @@
 import {
   CommandLineIcon,
+  Compass01Icon,
   DashboardSquare02Icon,
   Globe02Icon,
   Rocket01Icon,
@@ -15,6 +16,7 @@ export const SHELL_TAB_ICONS = {
   deploy: Rocket01Icon,
   worlds: Globe02Icon,
   players: UserGroupIcon,
+  map: Compass01Icon,
   diagnostics: Stethoscope02Icon,
   operations: Settings02Icon,
   console: CommandLineIcon,
@@ -27,7 +29,7 @@ export interface ShellNavGroupConfig {
 }
 
 export const SHELL_NAV_GROUPS: readonly ShellNavGroupConfig[] = [
-  { id: 'workspace', label: 'Workspace', tabIds: ['overview', 'deploy', 'worlds', 'players'] },
+  { id: 'workspace', label: 'Workspace', tabIds: ['overview', 'deploy', 'worlds', 'players', 'map'] },
   { id: 'runtime', label: 'Runtime', tabIds: ['diagnostics', 'operations', 'console'] },
 ];
 

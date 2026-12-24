@@ -23,6 +23,8 @@
     "@lucasmarkes/hairline": "^0.5.1",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.1.1",
+    "classic-level": "^3.0.0",
+    "deepslate": "^0.27.3",
     "dotenv": "^17.2.3",
     "express": "^4.22.3",
     "lucide-react": "^0.546.0",

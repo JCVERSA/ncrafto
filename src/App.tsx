@@ -27,6 +27,7 @@ const OverviewView = lazy(() => import('./views/OverviewView.tsx').then((module)
 const DeployView = lazy(() => import('./views/DeployView.tsx').then((module) => ({ default: module.DeployView })));
 const WorldsView = lazy(() => import('./views/WorldsView.tsx').then((module) => ({ default: module.WorldsView })));
 const PlayersView = lazy(() => import('./views/PlayersView.tsx').then((module) => ({ default: module.PlayersView })));
+const MapView = lazy(() => import('./views/MapView.tsx').then((module) => ({ default: module.MapView })));
 const DiagnosticsView = lazy(() => import('./views/DiagnosticsView.tsx').then((module) => ({ default: module.DiagnosticsView })));
 const OperationsView = lazy(() => import('./views/OperationsView.tsx').then((module) => ({ default: module.OperationsView })));
 const ConsoleView = lazy(() => import('./views/ConsoleView.tsx').then((module) => ({ default: module.ConsoleView })));
@@ -454,6 +455,7 @@ function DashboardShell() {
             {renderTabPanel('deploy', <DeployView sim={sim} />)}
             {renderTabPanel('worlds', <WorldsView sim={sim} />)}
             {renderTabPanel('players', <PlayersView sim={sim} />)}
+            {renderTabPanel('map', <MapView sim={sim} />)}
             {renderTabPanel('diagnostics', <DiagnosticsView sim={sim} />)}
             {renderTabPanel('operations', <OperationsView sim={sim} />)}
             {renderTabPanel('console', <ConsoleView sim={sim} />)}

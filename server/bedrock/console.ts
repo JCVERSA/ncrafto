@@ -17,9 +17,10 @@ import {
   type PanelPrincipal,
 } from '../auth.ts';
 import type { StateStore } from '../state.ts';
-import type { ConsoleLog, LogLevel, ManagedPlayer, PanelRole, PlayerLiveEvent, PlayerRecordsSnapshot } from '../types/backend.ts';
+import type { ConsoleLog, LiveMapSnapshot, LogLevel, ManagedPlayer, PanelRole, PlayerLiveEvent, PlayerRecordsSnapshot } from '../types/backend.ts';
 import { isHttpsRequest, isLoopbackHost, isSameOriginRequest } from '../security.ts';
 import { parsePlayerLifecycleDetails } from './playerTracker.ts';
+import { parseLiveMapLine } from './liveMap.ts';
 
 const MAX_RECENT_LINES = 500;
 const MAX_LOG_FILE_BYTES = 10 * 1024 * 1024;
@@ -564,6 +565,12 @@ export class BedrockConsole extends EventEmitter {
     const message = rawLine.replace(/\0/g, '').trimEnd();
     if (!message.trim()) return;
 
+    const mapPacket = parseLiveMapLine(message);
+    if (mapPacket) {
+      this.emit('liveMap', mapPacket);
+      return;
+    }
+
     const playerEvent = parsePlayerLifecycleDetails(message);
     if (playerEvent) {
       const previousCount = this.onlinePlayerKeys.size;
@@ -625,6 +632,10 @@ export function attachConsoleWebSocket(
     getRecords?: () => PlayerRecordsSnapshot;
     onEvent?: (listener: (event: PlayerLiveEvent) => void) => () => void;
     onRecordsChange?: (listener: () => void) => () => void;
+  },
+  liveMapFeed?: {
+    getSnapshot: (role: PanelRole) => LiveMapSnapshot;
+    onChange: (listener: () => void) => () => void;
   },
 ): { close: () => Promise<void> } {
   const webSocketServer = new WebSocketServer({ noServer: true, maxPayload: 4096, perMessageDeflate: false });
@@ -699,6 +710,7 @@ export function attachConsoleWebSocket(
           ? { playerRecords: playerFeed.getRecords() }
           : {}),
       } : {}),
+      ...(liveMapFeed ? { liveMap: liveMapFeed.getSnapshot(initialPrincipal.role) } : {}),
     });
 
     const onLine = (line: ConsoleLog) => {
@@ -751,6 +763,16 @@ export function attachConsoleWebSocket(
           }
         })
       : () => undefined;
+    const unsubscribeLiveMap = liveMapFeed
+      ? liveMapFeed.onChange(() => {
+          const current = resolvePrincipal(webSocket);
+          if (!current) {
+            if (webSocket.readyState === WebSocket.OPEN) webSocket.close(4401, 'Session expired');
+            return;
+          }
+          send({ type: 'live-map', liveMap: liveMapFeed.getSnapshot(current.role) });
+        })
+      : () => undefined;
     const unsubscribeSessions = auth.onSessionChange(() => {
       const current = resolvePrincipal(webSocket);
       if (webSocket.readyState !== WebSocket.OPEN) return;
@@ -775,6 +797,7 @@ export function attachConsoleWebSocket(
       unsubscribePlayers();
       unsubscribePlayerEvents();
       unsubscribePlayerRecords();
+      unsubscribeLiveMap();
       bedrockConsole.removeListener('line', onLine);
       stateStore.removeListener('change', onState);
     };

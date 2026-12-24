@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { register } from 'node:module';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import test from 'node:test';
+import { ClassicLevel } from 'classic-level';
 import { BDS_VERSION_CATALOG } from '../src/data/bdsVersions.ts';
 import {
   createInitialActivityEvents,
@@ -107,6 +109,28 @@ const { PlayerRosterDrawer } = await import('../src/components/PlayerRosterDrawe
 const { PlayerAnalyticsPanel } = await import('../src/components/players/PlayerAnalyticsPanel.tsx');
 const { PlayerToolkitPanel } = await import('../src/components/players/PlayerToolkitPanel.tsx');
 const { PlayerPolicyPanel } = await import('../src/components/players/PlayerPolicyPanel.tsx');
+const { MapView } = await import('../src/views/MapView.tsx');
+const {
+  createInitialDemoLiveMap,
+  generatePreviewStructures,
+  getLinkedCoords,
+  hashSeedString,
+  isPreviewSlimeChunk,
+} = await import('../src/data/mapDefaults.ts');
+const {
+  COMPANION_PACK_UUID,
+  LiveMapManager,
+  getCompanionPackStatusForWorld,
+  installCompanionPackToWorld,
+  parseLiveMapLine,
+  removeCompanionPackFromWorld,
+} = await import('../server/bedrock/liveMap.ts');
+const {
+  createBiomeAtlasSampler,
+  findNearestBiome121,
+  renderBiomeAtlasBuffer,
+} = await import('../src/data/biomeEngine121.ts');
+const { scanWorldLevelDbToTiles } = await import('../server/bedrock/worldMapScanner.ts');
 
 function createMockSim(role: PanelRole = 'owner'): PanelSimulation {
   const worlds = createInitialWorlds();
@@ -258,6 +282,23 @@ function createMockSim(role: PanelRole = 'owner'): PanelSimulation {
     whisperPlayer: noop,
     runPlayerAction: async () => true,
     playerRecords: createInitialPlayerRecords(),
+    liveMap: createInitialDemoLiveMap(createInitialPlayers()),
+    liveMapPackStatus: {
+      worldFolder: 'Aetheria',
+      installed: false,
+      active: false,
+      version: null,
+      folderName: 'nebula_map_bridge',
+    },
+    refreshLiveMapPackStatus: async () => undefined,
+    installLiveMapPackToActiveWorld: async () => true,
+    removeLiveMapPackFromActiveWorld: async () => true,
+    updateLiveMapSettings: async () => true,
+    addMapStructure: async () => true,
+    deleteMapStructure: async () => true,
+    clearMapExplored: async () => true,
+    downloadMapCompanionPack: async () => true,
+    scanMapWorldTerrain: async () => true,
     focusedPlayerName: null,
     focusPlayer: noop,
     clearFocusedPlayer: noop,
@@ -326,10 +367,10 @@ function createMockSim(role: PanelRole = 'owner'): PanelSimulation {
   };
 }
 
-test('panelSimulationCore enforces 7 tabs, validation, diagnostic aggregation, pack dependencies, and simulated Bedrock commands', () => {
+test('panelSimulationCore enforces 8 tabs, validation, diagnostic aggregation, pack dependencies, and simulated Bedrock commands', () => {
   assert.deepEqual(
     PANEL_TABS.map((t) => t.id),
-    ['overview', 'deploy', 'worlds', 'players', 'diagnostics', 'operations', 'console'],
+    ['overview', 'deploy', 'worlds', 'players', 'map', 'diagnostics', 'operations', 'console'],
   );
   assert.equal(panelTabFromHash('#overview'), 'overview');
   assert.equal(panelTabFromHash('#console'), 'console');
@@ -1376,5 +1417,244 @@ test('Expanded Player Manager panels and Command Palette player search render cl
   const paletteSrc = await readFile(path.resolve('src/components/CommandPalette.tsx'), 'utf8');
   assert.match(paletteSrc, /group:\s*'Players'/);
   assert.match(paletteSrc, /focusPlayer/);
+});
+
+test('Live Map v2.0 renders cleanly and validates 4x4 terrain, chat pins, 1.21 biomes, and LevelDB 1:1 scanning', async () => {
+  const ownerSim = createMockSim('owner');
+  const mapHtml = renderToStaticMarkup(h(DialogProvider, null, h(MapView, { sim: ownerSim })));
+  assert.match(mapHtml, /Live Map/);
+  assert.match(mapHtml, /Overworld/);
+  assert.match(mapHtml, /Nether/);
+  assert.match(mapHtml, /The End/);
+  assert.match(mapHtml, /Seed Preview/);
+  assert.match(mapHtml, /Find Biome/);
+  assert.match(mapHtml, /Cave \(-40\)/);
+  assert.match(mapHtml, /Go to/);
+  assert.match(mapHtml, /Slime Chunks/);
+  assert.match(mapHtml, /Seed Structures/);
+  assert.match(mapHtml, /Player Trails/);
+  assert.match(mapHtml, /Death Points/);
+  assert.match(mapHtml, /Scan 1:1/);
+  assert.match(mapHtml, /aria-label="Fullscreen map"/);
+  assert.match(mapHtml, /Map Layers/);
+  assert.match(mapHtml, /Install on World/);
+  assert.match(mapHtml, /aria-label="Download \.mcpack"/);
+  assert.match(mapHtml, /Bridge Pack/);
+  assert.match(mapHtml, /Pinned Structures/);
+
+  const installedMapHtml = renderToStaticMarkup(
+    h(
+      DialogProvider,
+      null,
+      h(MapView, {
+        sim: {
+          ...ownerSim,
+          liveMapPackStatus: {
+            worldFolder: 'Aetheria',
+            installed: true,
+            active: true,
+            version: '2.0.0',
+            folderName: 'nebula_map_bridge',
+          },
+        },
+      }),
+    ),
+  );
+  assert.match(installedMapHtml, /Update Pack/);
+  assert.match(installedMapHtml, /Active v2\.0\.0/);
+
+  const parsedPlayers = parseLiveMapLine(
+    '[2026-12-24 11:20:00:123 INFO] NC_MAP:{"k":"p","v":"2.0.0","d":[{"n":"Steve","x":12.5,"y":70,"z":-44.2,"dim":"overworld","r":90,"h":20,"mh":20}]}',
+  );
+  assert.ok(parsedPlayers && parsedPlayers.kind === 'p' && parsedPlayers.players?.length === 1);
+  assert.equal(parsedPlayers?.players?.[0].name, 'Steve');
+  assert.equal(parsedPlayers?.players?.[0].x, 12.5);
+
+  const parsedEntities = parseLiveMapLine(
+    'NC_MAP:{"k":"e","v":"2.0.0","d":[{"id":"e1","t":"minecraft:zombie","x":5,"y":64,"z":9,"dim":"minecraft:nether"}]}',
+  );
+  assert.ok(parsedEntities && parsedEntities.kind === 'e' && parsedEntities.entities?.[0].category === 'hostile');
+  assert.equal(parsedEntities?.entities?.[0].dimension, 'nether');
+
+  const parsedBiomes = parseLiveMapLine(
+    'NC_MAP:{"k":"b","v":"2.0.0","d":[{"cx":1,"cz":-2,"dim":"overworld","b":"desert"}]}',
+  );
+  assert.ok(parsedBiomes && parsedBiomes.kind === 'b' && parsedBiomes.biomeCells?.length === 1);
+
+  // 4x4 high-res terrain tile packet, death marker, and chat delete command
+  const parsedTerrain = parseLiveMapLine(
+    `NC_MAP:${JSON.stringify({
+      k: 't',
+      v: '2.0.0',
+      d: [{
+        cx: 2,
+        cz: -3,
+        dim: 'overworld',
+        res: 4,
+        b: 'cherry_grove',
+        h: new Array(16).fill(88),
+        c: new Array(16).fill('cherry_leaves'),
+      }],
+    })}`,
+  );
+  assert.ok(parsedTerrain && parsedTerrain.kind === 't' && parsedTerrain.terrainTiles?.length === 1);
+  assert.equal(parsedTerrain.terrainTiles[0].res, 4);
+  assert.equal(parsedTerrain.terrainTiles[0].biome, 'cherry_grove');
+  assert.equal(parsedTerrain.terrainTiles[0].colors[0], '#E397BC');
+
+  const parsedDeath = parseLiveMapLine(
+    'NC_MAP:{"k":"death","v":"2.0.0","d":{"n":"Steve","x":100.2,"y":64,"z":-50.4,"dim":"overworld"}}',
+  );
+  assert.ok(parsedDeath && parsedDeath.kind === 'death' && parsedDeath.death?.playerName === 'Steve');
+
+  const parsedDelPin = parseLiveMapLine(
+    'NC_MAP:{"k":"sd","v":"2.0.0","d":{"l":"Ma Base","by":"Steve"}}',
+  );
+  assert.ok(parsedDelPin && parsedDelPin.kind === 'sd' && parsedDelPin.deleteStructure?.label === 'Ma Base');
+
+  assert.equal(parseLiveMapLine('normal chat message'), null);
+  assert.equal(parseLiveMapLine('NC_MAP:{bad json'), null);
+  assert.equal(parseLiveMapLine('NC_MAP:{"k":"p","d":[{"n":"X","x":999999999,"y":0,"z":0}]}')?.players?.length, 0);
+
+  // LiveMapManager ingestion state: trails, deaths, terrainTiles, !base add & !delpin delete
+  const dataDir = await mkdtemp(path.join(tmpdir(), 'nc-livemap-mgr-'));
+  try {
+    const mgr = new LiveMapManager(dataDir);
+    await mgr.initialize();
+    mgr.ingestPacket(parsedPlayers!);
+    mgr.ingestPacket(parsedTerrain!);
+    mgr.ingestPacket(parsedDeath!);
+    mgr.ingestPacket(parseLiveMapLine('NC_MAP:{"k":"s","v":"2.0.0","d":[{"t":"base","l":"Ma Base","x":12,"y":70,"z":-44,"dim":"overworld","by":"Steve"}]}')!);
+    let snap = mgr.getSnapshot();
+    assert.equal(snap.terrainTiles.length, 1);
+    assert.equal(snap.deaths.length, 1);
+    assert.equal(snap.playerTrails.Steve?.length, 1);
+    assert.ok(snap.structures.some((s) => s.label === 'Ma Base' && s.createdBy === 'Steve'));
+    mgr.ingestPacket(parsedDelPin!);
+    snap = mgr.getSnapshot();
+    assert.equal(snap.structures.some((s) => s.label === 'Ma Base'), false);
+    await mgr.shutdown();
+  } finally {
+    await rm(dataDir, { recursive: true, force: true });
+  }
+
+  // 1.21 Multi-noise Biome Engine + Finder + Hillshaded Buffer
+  const sampler = createBiomeAtlasSampler('123456789');
+  const s1 = sampler.sample(0, 0, 'overworld', 'surface');
+  const sCave = sampler.sample(0, 0, 'overworld', 'cave');
+  assert.ok(s1.name.length > 0 && Number.isFinite(s1.elevation));
+  assert.ok(sCave.id.length > 0);
+  const atlas = renderBiomeAtlasBuffer({
+    seed: '123456789',
+    dimension: 'overworld',
+    depthMode: 'surface',
+    width: 64,
+    height: 64,
+    camX: 0,
+    camZ: 0,
+    scale: 0.25,
+    cssW: 64,
+    cssH: 64,
+    stepPx: 4,
+  });
+  assert.equal(atlas.cols, 16);
+  assert.equal(atlas.rows, 16);
+  assert.equal(atlas.rgba.length, 16 * 16 * 4);
+  const foundBiome = findNearestBiome121({
+    seed: '123456789',
+    dimension: 'overworld',
+    targetBiomeId: 'plains',
+    originX: 0,
+    originZ: 0,
+    maxRadius: 3200,
+  });
+  assert.ok(foundBiome && foundBiome.id === 'plains');
+
+  // Chunkbase-style helpers: 1:8 Overworld <-> Nether, deterministic preview structures & slime chunks
+  assert.deepEqual(getLinkedCoords(800, -160, 'overworld'), { label: 'Nether', x: 100, z: -20 });
+  assert.deepEqual(getLinkedCoords(100, -20, 'nether'), { label: 'Overworld', x: 800, z: -160 });
+  assert.equal(getLinkedCoords(100, 100, 'the_end'), null);
+
+  const seedNum = hashSeedString('nebula-test-seed');
+  assert.equal(isPreviewSlimeChunk(3, -5, seedNum), isPreviewSlimeChunk(3, -5, seedNum));
+  const structsA = generatePreviewStructures(seedNum, 'overworld', -1200, 1200, -1200, 1200);
+  const structsB = generatePreviewStructures(seedNum, 'overworld', -1200, 1200, -1200, 1200);
+  assert.ok(structsA.length > 0);
+  assert.deepEqual(structsA, structsB);
+  assert.ok(structsA.every((s) => s.isPreview === true));
+
+  // LevelDB 1:1 world scanner on a real ClassicLevel temp DB (Data3D heightmap + chunk)
+  const tempDbWorld = await mkdtemp(path.join(tmpdir(), 'nc-leveldb-test-'));
+  try {
+    const dbPath = path.join(tempDbWorld, 'db');
+    await mkdir(dbPath, { recursive: true });
+    const levelDb = new ClassicLevel<Buffer, Buffer>(dbPath, { keyEncoding: 'buffer', valueEncoding: 'buffer' });
+    await levelDb.open();
+    const key = Buffer.alloc(9);
+    key.writeInt32LE(1, 0);
+    key.writeInt32LE(-2, 4);
+    key[8] = 0x2b; // TAG_DATA_3D
+    const val = Buffer.alloc(512);
+    for (let i = 0; i < 256; i += 1) {
+      val.writeInt16LE(140, i * 2); // 140 - 64 = Y 76
+    }
+    await levelDb.put(key, val);
+    await levelDb.close();
+
+    const scanResult = await scanWorldLevelDbToTiles({ worldDir: tempDbWorld, sourceLabel: 'TestDB' });
+    assert.equal(scanResult.chunkCount, 1);
+    assert.equal(scanResult.tiles[0].cx, 1);
+    assert.equal(scanResult.tiles[0].cz, -2);
+    assert.equal(scanResult.tiles[0].res, 16);
+    assert.equal(scanResult.tiles[0].source, 'leveldb');
+    assert.equal(scanResult.tiles[0].heights[0], 76);
+  } finally {
+    await rm(tempDbWorld, { recursive: true, force: true });
+  }
+
+  // Companion pack safe installer/remover preserves existing behavior packs
+  const tempWorldDir = await mkdtemp(path.join(tmpdir(), 'nc-map-pack-test-'));
+  try {
+    const existingPack = { pack_id: '11111111-2222-3333-4444-555555555555', version: [2, 1, 0] };
+    await writeFile(
+      path.join(tempWorldDir, 'world_behavior_packs.json'),
+      JSON.stringify([existingPack], null, 2),
+      'utf8',
+    );
+
+    const before = await getCompanionPackStatusForWorld(tempWorldDir);
+    assert.equal(before.installed, false);
+    assert.equal(before.active, false);
+
+    const afterInstall = await installCompanionPackToWorld(tempWorldDir, { sampleRadius: 64, maxEntities: 90 });
+    assert.equal(afterInstall.installed, true);
+    assert.equal(afterInstall.active, true);
+    assert.equal(afterInstall.version, '2.0.0');
+
+    const installedList = JSON.parse(
+      await readFile(path.join(tempWorldDir, 'world_behavior_packs.json'), 'utf8'),
+    ) as Array<{ pack_id: string }>;
+    assert.equal(installedList.length, 2);
+    assert.ok(installedList.some((p) => p.pack_id === existingPack.pack_id));
+    assert.ok(installedList.some((p) => p.pack_id === COMPANION_PACK_UUID));
+
+    // Re-installing updates in place without duplicating entries
+    await installCompanionPackToWorld(tempWorldDir, { sampleRadius: 96, maxEntities: 120 });
+    const updatedList = JSON.parse(
+      await readFile(path.join(tempWorldDir, 'world_behavior_packs.json'), 'utf8'),
+    ) as Array<{ pack_id: string }>;
+    assert.equal(updatedList.length, 2);
+
+    const afterRemove = await removeCompanionPackFromWorld(tempWorldDir);
+    assert.equal(afterRemove.installed, false);
+    assert.equal(afterRemove.active, false);
+
+    const finalList = JSON.parse(
+      await readFile(path.join(tempWorldDir, 'world_behavior_packs.json'), 'utf8'),
+    ) as Array<{ pack_id: string }>;
+    assert.deepEqual(finalList, [existingPack]);
+  } finally {
+    await rm(tempWorldDir, { recursive: true, force: true });
+  }
 });
 

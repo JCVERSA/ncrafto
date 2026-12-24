@@ -30,6 +30,11 @@ import {
   hydratePlayerRecords,
   sanitizeTagClient,
 } from '../data/playerDefaults.ts';
+import {
+  createEmptyLiveMap,
+  createInitialDemoLiveMap,
+  hydrateLiveMap,
+} from '../data/mapDefaults.ts';
 import type {
   ActivityCategory,
   ActivityEvent,
@@ -44,6 +49,10 @@ import type {
   DiagnosticCheckItem,
   DiagnosticReportSummary,
   GamerulesSnapshot,
+  LiveMapPackStatus,
+  LiveMapSettings,
+  LiveMapSnapshot,
+  LiveMapStructureType,
   ManagedBedrockPack,
   ManagedPlayer,
   ManagedWorld,
@@ -69,6 +78,7 @@ import type {
   PlayerUndoEntry,
   PlayerWarningSeverity,
   PlayerWaypoint,
+  PlayerDimension,
   RecoverySettings,
   RecoveryState,
   ScheduledRestartSettings,
@@ -286,6 +296,14 @@ export function usePanelSimulation() {
   const [gamerules, setGamerules] = useState<GamerulesSnapshot>(DEFAULT_GAMERULES_SNAPSHOT);
   const [players, setPlayers] = useState<ManagedPlayer[]>(() => createInitialPlayers());
   const [playerRecords, setPlayerRecords] = useState<PlayerRecordsSnapshot>(() => createInitialPlayerRecords());
+  const [liveMap, setLiveMap] = useState<LiveMapSnapshot>(() => createInitialDemoLiveMap(createInitialPlayers()));
+  const [liveMapPackStatus, setLiveMapPackStatus] = useState<LiveMapPackStatus>({
+    worldFolder: 'Aetheria',
+    installed: true,
+    active: true,
+    version: '1.0.0',
+    folderName: 'nebula_map_bridge',
+  });
   const [focusedPlayerName, setFocusedPlayerName] = useState<string | null>(null);
   const [playerUndoByName, setPlayerUndoByName] = useState<Record<string, PlayerUndoEntry>>({});
   const [allowlistEnabled, setAllowlistEnabledState] = useState(false);
@@ -475,6 +493,14 @@ export function usePanelSimulation() {
     setPacks([]);
     setPlayers([]);
     setPlayerRecords(createEmptyPlayerRecords());
+    setLiveMap(createEmptyLiveMap());
+    setLiveMapPackStatus({
+      worldFolder: null,
+      installed: false,
+      active: false,
+      version: null,
+      folderName: 'nebula_map_bridge',
+    });
     setPlayerUndoByName({});
     setBackendPlayersOnline(0);
     setSnapshots([]);
@@ -557,6 +583,7 @@ export function usePanelSimulation() {
     if (snap.snapshotSettings) setSnapshotSettings((prev) => ({ ...prev, ...snap.snapshotSettings }));
     if (snap.players) setPlayers(snap.players);
     if (snap.playerRecords) setPlayerRecords(hydratePlayerRecords(snap.playerRecords));
+    if (snap.liveMap) setLiveMap(hydrateLiveMap(snap.liveMap));
     if (typeof snap.allowlistEnabled === 'boolean') setAllowlistEnabledState(snap.allowlistEnabled);
     if (snap.allowlistEntries) setAllowlistEntries(snap.allowlistEntries);
     if (snap.banEntries) setBanEntries(snap.banEntries);
@@ -675,6 +702,9 @@ export function usePanelSimulation() {
           if (msg.playerRecords && typeof msg.playerRecords === 'object') {
             setPlayerRecords(hydratePlayerRecords(msg.playerRecords));
           }
+          if ((msg as { liveMap?: unknown }).liveMap && typeof (msg as { liveMap?: unknown }).liveMap === 'object') {
+            setLiveMap(hydrateLiveMap((msg as { liveMap?: unknown }).liveMap));
+          }
           if (typeof msg.playersOnline === 'number') {
             setBackendPlayersOnline(msg.playersOnline);
           }
@@ -711,6 +741,8 @@ export function usePanelSimulation() {
           });
         } else if (msg.type === 'player-records' && msg.records) {
           setPlayerRecords(hydratePlayerRecords(msg.records));
+        } else if (msg.type === 'live-map' && (msg as { liveMap?: unknown }).liveMap) {
+          setLiveMap(hydrateLiveMap((msg as { liveMap?: unknown }).liveMap));
         } else if (msg.type === 'state' && msg.state) {
           const update = extractNcraftServerUpdate(msg.state);
           if (update.serverStatus) setServerStatus(update.serverStatus);
@@ -3797,6 +3829,339 @@ export function usePanelSimulation() {
     return true;
   }, [backendConnected, capabilities.canAdmin, notify, playerRecords]);
 
+  // Gentle Demo Mode movement when viewing Live Map tab
+  useEffect(() => {
+    if (backendConnected || activeTab !== 'map' || serverStatus !== 'running' || !liveMap.settings.enabled) {
+      return undefined;
+    }
+    const timer = window.setInterval(() => {
+      const nowIso = new Date().toISOString();
+      setLiveMap((prev) => {
+        const nextPlayers = prev.players.map((p, idx) => {
+          const drift = ((Date.now() / 3500) + idx * 1.4) % (Math.PI * 2);
+          const nx = Math.round((p.x + Math.cos(drift) * 2.2) * 10) / 10;
+          const nz = Math.round((p.z + Math.sin(drift) * 2.2) * 10) / 10;
+          return {
+            ...p,
+            x: nx,
+            z: nz,
+            yaw: Math.round(((Math.atan2(-Math.cos(drift), Math.sin(drift)) * 180) / Math.PI + 360) % 360),
+            updatedAt: nowIso,
+          };
+        });
+        const nextTrails = { ...prev.playerTrails };
+        for (const np of nextPlayers) {
+          const list = nextTrails[np.name] ?? [];
+          const last = list[list.length - 1];
+          if (!last || Math.hypot(np.x - last.x, np.z - last.z) >= 3) {
+            nextTrails[np.name] = [...list, { x: np.x, y: np.y, z: np.z, dimension: np.dimension, at: nowIso }].slice(-36);
+          }
+        }
+        return {
+          ...prev,
+          bridgeConnected: true,
+          lastPacketAt: nowIso,
+          packetCount: prev.packetCount + 1,
+          players: nextPlayers,
+          playerTrails: nextTrails,
+          entities: prev.entities.map((e, idx) => {
+            if (e.category === 'item' || e.category === 'vehicle') return e;
+            const a = ((Date.now() / 5200) + idx * 0.9) % (Math.PI * 2);
+            return {
+              ...e,
+              x: Math.round((e.x + Math.cos(a) * 1.4) * 10) / 10,
+              z: Math.round((e.z + Math.sin(a) * 1.4) * 10) / 10,
+              updatedAt: nowIso,
+            };
+          }),
+        };
+      });
+    }, 2400);
+    return () => window.clearInterval(timer);
+  }, [activeTab, backendConnected, liveMap.settings.enabled, serverStatus]);
+
+  const updateLiveMapSettings = useCallback(async (patch: Partial<LiveMapSettings>): Promise<boolean> => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner can change Live Map settings.');
+      return false;
+    }
+    if (backendConnected) {
+      const res = await apiRequest<{ liveMap?: LiveMapSnapshot }>('/api/server/map/settings', {
+        method: 'PUT',
+        body: patch,
+      });
+      if (!res.ok) {
+        notify('error', 'Map settings failed', res.error);
+        return false;
+      }
+      if (res.data.liveMap) setLiveMap(hydrateLiveMap(res.data.liveMap));
+      notify('success', 'Map settings saved', 'Live map preferences updated.');
+      return true;
+    }
+    setLiveMap((prev) => ({
+      ...prev,
+      settings: {
+        enabled: typeof patch.enabled === 'boolean' ? patch.enabled : prev.settings.enabled,
+        sampleRadius: typeof patch.sampleRadius === 'number' ? Math.max(24, Math.min(160, Math.round(patch.sampleRadius))) : prev.settings.sampleRadius,
+        maxEntities: typeof patch.maxEntities === 'number' ? Math.max(20, Math.min(250, Math.round(patch.maxEntities))) : prev.settings.maxEntities,
+        hideBridgeLogs: typeof patch.hideBridgeLogs === 'boolean' ? patch.hideBridgeLogs : prev.settings.hideBridgeLogs,
+        seedPreviewEnabled: typeof patch.seedPreviewEnabled === 'boolean' ? patch.seedPreviewEnabled : prev.settings.seedPreviewEnabled,
+        autoInstallOnNewWorlds: typeof patch.autoInstallOnNewWorlds === 'boolean' ? patch.autoInstallOnNewWorlds : prev.settings.autoInstallOnNewWorlds,
+      },
+    }));
+    notify('success', 'Map settings saved', 'Demo map preferences updated.');
+    return true;
+  }, [backendConnected, capabilities.canAdmin, notify]);
+
+  const addMapStructure = useCallback(async (input: {
+    type: LiveMapStructureType;
+    label: string;
+    x: number;
+    y?: number | null;
+    z: number;
+    dimension: PlayerDimension;
+  }): Promise<boolean> => {
+    if (!capabilities.canOperate) {
+      notify('error', 'Action restricted', 'Operator role or higher is required.');
+      return false;
+    }
+    if (backendConnected) {
+      const res = await apiRequest<{ liveMap?: LiveMapSnapshot }>('/api/server/map/structures', {
+        method: 'POST',
+        body: input,
+      });
+      if (!res.ok) {
+        notify('error', 'Marker failed', res.error);
+        return false;
+      }
+      if (res.data.liveMap) setLiveMap(hydrateLiveMap(res.data.liveMap));
+      notify('success', 'Structure pinned', `${input.label} added to Live Map.`);
+      return true;
+    }
+    setLiveMap((prev) => ({
+      ...prev,
+      structures: [
+        ...prev.structures,
+        {
+          id: `struct-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          type: input.type,
+          label: input.label.trim() || input.type,
+          x: Math.round(input.x),
+          y: input.y === null || input.y === undefined ? null : Math.round(input.y),
+          z: Math.round(input.z),
+          dimension: input.dimension,
+          source: 'manual',
+          createdBy: demoUser,
+          createdAt: new Date().toISOString(),
+        },
+      ],
+    }));
+    notify('success', 'Structure pinned', `${input.label} added to Demo Live Map.`);
+    return true;
+  }, [backendConnected, capabilities.canOperate, demoUser, notify]);
+
+  const deleteMapStructure = useCallback(async (id: string): Promise<boolean> => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner can remove map structures.');
+      return false;
+    }
+    if (backendConnected) {
+      const res = await apiRequest<{ liveMap?: LiveMapSnapshot }>(`/api/server/map/structures/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) {
+        notify('error', 'Delete failed', res.error);
+        return false;
+      }
+      if (res.data.liveMap) setLiveMap(hydrateLiveMap(res.data.liveMap));
+      notify('success', 'Structure removed', 'Marker deleted from Live Map.');
+      return true;
+    }
+    setLiveMap((prev) => ({
+      ...prev,
+      structures: prev.structures.filter((s) => s.id !== id),
+    }));
+    notify('success', 'Structure removed', 'Marker deleted from Demo Live Map.');
+    return true;
+  }, [backendConnected, capabilities.canAdmin, notify]);
+
+  const clearMapExplored = useCallback(async (dimension?: PlayerDimension): Promise<boolean> => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner can clear explored chunks.');
+      return false;
+    }
+    if (backendConnected) {
+      const res = await apiRequest<{ liveMap?: LiveMapSnapshot }>('/api/server/map/clear-explored', {
+        method: 'POST',
+        body: dimension ? { dimension } : {},
+      });
+      if (!res.ok) {
+        notify('error', 'Clear failed', res.error);
+        return false;
+      }
+      if (res.data.liveMap) setLiveMap(hydrateLiveMap(res.data.liveMap));
+      notify('success', 'Explored cache cleared', dimension ? `Cleared explored chunks for ${dimension}.` : 'Cleared all explored chunks.');
+      return true;
+    }
+    setLiveMap((prev) => ({
+      ...prev,
+      biomeCells: dimension ? prev.biomeCells.filter((c) => c.dimension !== dimension) : [],
+      terrainTiles: dimension ? prev.terrainTiles.filter((t) => t.dimension !== dimension) : [],
+      levelDbScan: dimension ? prev.levelDbScan : { scannedAt: null, sourceLabel: null, chunkCount: 0, dimensions: [] },
+    }));
+    notify('success', 'Explored cache cleared', 'Demo chunk & relief overlay reset.');
+    return true;
+  }, [backendConnected, capabilities.canAdmin, notify]);
+
+  const downloadMapCompanionPack = useCallback(async (): Promise<boolean> => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner can download the companion pack.');
+      return false;
+    }
+    if (!backendConnected) {
+      notify('info', 'Demo Mode', 'Connect a live Bedrock server to download your customized .mcpack bridge.');
+      return false;
+    }
+    try {
+      const res = await fetch('/api/server/map/companion-pack', {
+        method: 'GET',
+        credentials: 'include',
+      });
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        notify('error', 'Download failed', text || `HTTP ${res.status}`);
+        return false;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'nebula-craft-map-bridge.mcpack';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      notify('success', 'Companion pack downloaded', 'Upload nebula-craft-map-bridge.mcpack in Worlds → Behavior Packs.');
+      return true;
+    } catch {
+      notify('error', 'Download failed', 'Could not reach the backend server.');
+      return false;
+    }
+  }, [backendConnected, capabilities.canAdmin, notify]);
+
+  const refreshLiveMapPackStatus = useCallback(async (): Promise<void> => {
+    if (!backendConnected || !capabilities.canAdmin) return;
+    const res = await apiRequest<{ status?: LiveMapPackStatus }>('/api/server/map/pack-status');
+    if (res.ok && res.data.status) {
+      setLiveMapPackStatus(res.data.status);
+    }
+  }, [backendConnected, capabilities.canAdmin]);
+
+  const installLiveMapPackToActiveWorld = useCallback(async (): Promise<boolean> => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner can install the companion pack.');
+      return false;
+    }
+    if (!backendConnected) {
+      setLiveMapPackStatus((prev) => ({
+        ...prev,
+        worldFolder: activeWorld?.folder ?? activeConfig.levelName,
+        installed: true,
+        active: true,
+        version: '2.0.0',
+      }));
+      notify('success', 'Companion pack active', 'Demo world updated with Live Map Bridge.');
+      return true;
+    }
+    const res = await apiRequest<{ status?: LiveMapPackStatus; restartRecommended?: boolean }>('/api/server/map/install-pack', {
+      method: 'POST',
+    });
+    if (!res.ok) {
+      notify('error', 'Install failed', res.error);
+      return false;
+    }
+    if (res.data.status) setLiveMapPackStatus(res.data.status);
+    notify(
+      'success',
+      'Live Map Bridge installed',
+      res.data.restartRecommended
+        ? 'Pack activated in your world. Restart Bedrock to start streaming live coordinates.'
+        : 'Pack activated and ready for your next server start.',
+    );
+    return true;
+  }, [activeConfig.levelName, activeWorld?.folder, backendConnected, capabilities.canAdmin, notify]);
+
+  const removeLiveMapPackFromActiveWorld = useCallback(async (): Promise<boolean> => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner can remove the companion pack.');
+      return false;
+    }
+    if (!backendConnected) {
+      setLiveMapPackStatus((prev) => ({
+        ...prev,
+        installed: false,
+        active: false,
+        version: null,
+      }));
+      notify('info', 'Companion pack removed', 'Demo world bridge disabled.');
+      return true;
+    }
+    const res = await apiRequest<{ status?: LiveMapPackStatus; restartRecommended?: boolean }>('/api/server/map/remove-pack', {
+      method: 'POST',
+    });
+    if (!res.ok) {
+      notify('error', 'Remove failed', res.error);
+      return false;
+    }
+    if (res.data.status) setLiveMapPackStatus(res.data.status);
+    notify(
+      'info',
+      'Live Map Bridge removed',
+      res.data.restartRecommended
+        ? 'Pack disabled. Restart Bedrock to unload the script.'
+        : 'Pack removed from active world.',
+    );
+    return true;
+  }, [backendConnected, capabilities.canAdmin, notify]);
+
+  const scanMapWorldTerrain = useCallback(async (source: 'latest-snapshot' | 'active-world'): Promise<boolean> => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner can run a 1:1 LevelDB world scan.');
+      return false;
+    }
+    if (!backendConnected) {
+      const nowIso = new Date().toISOString();
+      setLiveMap((prev) => ({
+        ...prev,
+        levelDbScan: {
+          scannedAt: nowIso,
+          sourceLabel: source === 'latest-snapshot' ? 'Demo Snapshot (1:1 Simulated)' : 'Demo Offline World (1:1 Simulated)',
+          chunkCount: prev.terrainTiles.length,
+          dimensions: ['overworld', 'nether', 'the_end'],
+        },
+      }));
+      notify('success', '1:1 Terrain loaded (Demo)', 'Connect a live server to scan real Bedrock LevelDB chunks.');
+      return true;
+    }
+    const res = await apiRequest<{ scannedChunks?: number; liveMap?: LiveMapSnapshot }>('/api/server/map/scan-world', {
+      method: 'POST',
+      body: { source },
+    });
+    if (!res.ok) {
+      notify('error', '1:1 World Scan failed', res.error);
+      return false;
+    }
+    if (res.data.liveMap) setLiveMap(hydrateLiveMap(res.data.liveMap));
+    notify('success', '1:1 LevelDB Terrain scanned', `Loaded ${res.data.scannedChunks ?? 0} high-resolution chunk tile(s).`);
+    return true;
+  }, [backendConnected, capabilities.canAdmin, notify]);
+
+  useEffect(() => {
+    if (backendConnected && capabilities.canAdmin && activeTab === 'map') {
+      void refreshLiveMapPackStatus();
+    }
+  }, [activeTab, backendConnected, capabilities.canAdmin, refreshLiveMapPackStatus]);
+
   const toggleAllowlistEnabled = useCallback((enabled: boolean) => {
     if (!capabilities.canAdmin) {
       notify('error', 'Admin required', 'Only Admin or Owner can change allowlist enforcement.');
@@ -4276,6 +4641,17 @@ export function usePanelSimulation() {
     syncGamerulesFromServer,
     players,
     playerRecords,
+    liveMap,
+    liveMapPackStatus,
+    refreshLiveMapPackStatus,
+    installLiveMapPackToActiveWorld,
+    removeLiveMapPackFromActiveWorld,
+    updateLiveMapSettings,
+    addMapStructure,
+    deleteMapStructure,
+    clearMapExplored,
+    downloadMapCompanionPack,
+    scanMapWorldTerrain,
     focusedPlayerName,
     focusPlayer,
     clearFocusedPlayer,

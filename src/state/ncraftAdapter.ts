@@ -9,6 +9,7 @@ import type {
   DiagnosticCheckItem,
   BedrockPackDependency,
   GamerulesSnapshot,
+  LiveMapSnapshot,
   ManagedBedrockPack,
   ManagedPlayer,
   ManagedWorld,
@@ -34,6 +35,7 @@ import type {
 } from '../types/panel.ts';
 import { apiRequest } from './apiClient.ts';
 import { hydratePlayerRecords } from '../data/playerDefaults.ts';
+import { hydrateLiveMap } from '../data/mapDefaults.ts';
 
 interface NcraftStatusResponse {
   runtimeMode?: 'real' | 'simulated';
@@ -233,6 +235,7 @@ export interface HydratedNcraftState {
   snapshotSettings?: Partial<SnapshotSettings>;
   players?: ManagedPlayer[];
   playerRecords?: PlayerRecordsSnapshot;
+  liveMap?: LiveMapSnapshot;
   allowlistEnabled?: boolean;
   allowlistEntries?: AllowlistEntry[];
   banEntries?: BanEntry[];
@@ -360,13 +363,14 @@ export function extractNcraftServerUpdate(rawState: NcraftStatusResponse['state'
  * Fetches live operational state directly from the real n-craft backend endpoints.
  */
 export async function fetchNcraftDashboardState(role: PanelRole): Promise<HydratedNcraftState> {
-  const [statusRes, worldsRes, playersRes, playerRecordsRes, versionsRes, auditRes, usersRes] = await Promise.all([
+  const [statusRes, worldsRes, playersRes, playerRecordsRes, liveMapRes, versionsRes, auditRes, usersRes] = await Promise.all([
     apiRequest<NcraftStatusResponse>('/api/server/status'),
     apiRequest<NcraftWorldsResponse>('/api/server/worlds'),
     apiRequest<NcraftPlayersResponse>('/api/server/players'),
     role !== 'viewer'
       ? apiRequest<PlayerRecordsSnapshot>('/api/server/players/records')
       : Promise.resolve({ ok: false as const, status: 403, error: 'restricted' }),
+    apiRequest<{ liveMap?: LiveMapSnapshot }>('/api/server/map'),
     apiRequest<NcraftVersionsResponse>('/api/server/versions'),
     role === 'owner' || role === 'admin'
       ? apiRequest<NcraftAuditResponse>('/api/server/audit')
@@ -680,6 +684,10 @@ export async function fetchNcraftDashboardState(role: PanelRole): Promise<Hydrat
 
   if (playerRecordsRes.ok && playerRecordsRes.data && typeof playerRecordsRes.data === 'object') {
     out.playerRecords = hydratePlayerRecords(playerRecordsRes.data);
+  }
+
+  if (liveMapRes.ok && liveMapRes.data?.liveMap && typeof liveMapRes.data.liveMap === 'object') {
+    out.liveMap = hydrateLiveMap(liveMapRes.data.liveMap);
   }
 
   if (auditRes.ok && Array.isArray(auditRes.data.events)) {

@@ -15,6 +15,7 @@ export const PANEL_TABS: Array<{ id: PanelTabId; label: string; shortLabel: stri
   { id: 'deploy', label: 'Deploy', shortLabel: 'Deploy', description: 'BDS version, world setup, and rules' },
   { id: 'worlds', label: 'Worlds', shortLabel: 'Worlds', description: 'World library, properties, and packs' },
   { id: 'players', label: 'Players', shortLabel: 'Players', description: 'Live roster, feed, moderation, and notes' },
+  { id: 'map', label: 'Live Map', shortLabel: 'Map', description: 'Biomes, structures, players, mobs, and entities' },
   { id: 'diagnostics', label: 'Diagnostics', shortLabel: 'Diag', description: 'Health checks, AI bridge, and reports' },
   { id: 'operations', label: 'Operations', shortLabel: 'Ops', description: 'Snapshots, network, recovery, and audit' },
   { id: 'console', label: 'Console', shortLabel: 'Console', description: 'Simulated Bedrock server terminal' },
