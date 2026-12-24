@@ -315,6 +315,7 @@ The GitHub Actions workflow installs with `npm ci --ignore-scripts`, then runs T
 
 ## Project Links
 
+- [Session rules for this repository](ARENA_RULES.md) — permanent owner instructions (no pull requests, no merges, work is pushed directly to the working branch)
 - [Architecture & security reference](docs/ARCHITECTURE.md)
 - [Nebula Craft brand guidelines](docs/branding/nebula-craft-guidelines.md)
 - [Install script](scripts/install.sh)
