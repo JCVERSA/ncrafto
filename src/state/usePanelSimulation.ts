@@ -1259,8 +1259,8 @@ export function usePanelSimulation() {
           startServer();
           return;
         }
-        if (action === 'switch') {
-          notify('error', 'Switch the world instead', `"${target?.name ?? 'This world'}" already targets the installed BDS ${activeConfig.version}. Open Worlds → Switch World to activate it; Deploy only creates a new world.`);
+        if (action === 'switch' && target) {
+          switchWorldInstance(target);
           return;
         }
         if (action === 'deploy-version-first') {
@@ -1373,7 +1373,7 @@ export function usePanelSimulation() {
         }
       }, idx * 420);
     });
-  }, [activeConfig, capabilities.canOperate, draftConfig, notify, pipelineBusy, pushLog, recordActivity, scheduleTimeout, serverStatus, startServer, updateUptimeBase, worldSelection, worlds]);
+  }, [activeConfig, bedrockBinaryInstalled, capabilities.canOperate, draftConfig, notify, pipelineBusy, pushLog, recordActivity, scheduleTimeout, serverStatus, startServer, switchWorldInstance, updateUptimeBase, worldSelection, worlds]);
 
   // Worlds actions
   const renameWorld = useCallback((worldId: string, newName: string) => {

@@ -311,7 +311,7 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
                   {existingWorldAction === 'start'
                     ? `Already the active world on BDS ${config.version} — Deploy starts the server instead of installing again.`
                     : existingWorldAction === 'switch'
-                      ? `Targets the installed BDS ${config.version}. Activate it from Worlds → Switch World; Deploy only creates a new world.`
+                      ? `Targets the installed BDS ${config.version} — Deploy & Start will switch to this world and start the server.`
                       : existingWorldAction === 'deploy-version-first'
                         ? selectedExistingWorld?.version
                           ? `Targets BDS ${selectedExistingWorld.version}, installed is ${config.version}. Migrate it from its card in Worlds ("Migrate to ${config.version}") or deploy BDS ${selectedExistingWorld.version} first.`
