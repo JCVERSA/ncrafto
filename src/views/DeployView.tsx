@@ -261,9 +261,13 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
                     const first = matchingReadyWorlds[0] ?? sim.worlds[0];
                     if (first) {
                       sim.setWorldSelection({ mode: 'existing', id: first.id });
-                      updateField('levelName', first.folder);
-                      updateField('serverName', first.name);
-                      if (first.seed) updateField('seed', first.seed);
+                      sim.setDraftConfig((prev) => ({
+                        ...prev,
+                        ...(first.configuration ?? {}),
+                        levelName: first.folder,
+                        serverName: first.name,
+                        seed: first.seed ?? '',
+                      }));
                     }
                   }}
                   className={`rounded-xl p-3.5 text-left transition-colors ${
@@ -337,9 +341,13 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
                             disabled={locked}
                             onClick={() => {
                               sim.setWorldSelection({ mode: 'existing', id: world.id });
-                              updateField('levelName', world.folder);
-                              updateField('serverName', world.name);
-                              if (world.seed) updateField('seed', world.seed);
+                              sim.setDraftConfig((prev) => ({
+                                ...prev,
+                                ...(world.configuration ?? {}),
+                                levelName: world.folder,
+                                serverName: world.name,
+                                seed: world.seed ?? '',
+                              }));
                             }}
                             className={`flex items-center gap-3 rounded-xl p-3 text-left transition-colors ${
                               selected
