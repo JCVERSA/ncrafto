@@ -116,7 +116,7 @@ The installer creates an `ncraft` link to `manage.sh`: `/usr/local/bin` for root
 | Command | Behavior |
 | --- | --- |
 | `ncraft setup` | Runs `npm ci --ignore-scripts`, checks `server.ts`, and builds the dashboard. |
-| `ncraft start` | Starts the panel in the background inside the container. |
+| `ncraft start` | Starts the panel in the background, detached into its own session (`setsid`), so ending the SSH/`ttyd` session that started it does not stop it. |
 | `ncraft stop` | Gracefully stops the panel and its child processes. |
 | `ncraft restart` | Restarts the panel. |
 | `ncraft status` | Shows panel state, HTTP health, memory, and masked variables; when the panel is stopped it also reports the journal's last write time and any kernel OOM kills recorded by the container. |

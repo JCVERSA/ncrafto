@@ -577,7 +577,21 @@ start_locked() {
       unset NCRAFT_MANAGED_DEFERRED_FD
     fi
     umask 077
-    nohup node server.ts >>"$LOG_FILE" 2>&1 </dev/null {pid_fd}>&- &
+    # Detach into a new session. A panel started as a child of an SSH/`ttyd`
+    # session was killed with SIGTERM when that session ended — the journal
+    # showed "SIGTERM received; shutting down gracefully" after every start, and
+    # `ncraft status` then reported a stopped panel minutes later. `nohup` only
+    # ignores SIGHUP, which is not what a terminal supervisor sends. `setsid`
+    # leaves the panel without a controlling terminal, so nothing from the
+    # launching session can signal it. Job control stays off so that `setsid`
+    # execs Node in place and `$!` remains the panel's real PID.
+    set +m
+    if command -v setsid >/dev/null 2>&1; then
+      setsid node server.ts >>"$LOG_FILE" 2>&1 </dev/null {pid_fd}>&- &
+    else
+      warn 'setsid est absent : le panneau reste lié à la session qui l’a démarré.'
+      nohup node server.ts >>"$LOG_FILE" 2>&1 </dev/null {pid_fd}>&- &
+    fi
     server_pid=$!
     if [[ "$DEFERRED_PROVIDER" != '-' ]]; then exec {deferred_fd}<&-; fi
     if ! printf '%s\n' "$server_pid" >&"$pid_fd"; then

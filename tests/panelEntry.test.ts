@@ -38,6 +38,17 @@ test('the entry point manage.sh launches is a recognised managed panel entry', a
   assert.equal(isManagedInvocation(projectDirectory, ['node', path.join(projectDirectory, entry)], projectDirectory), true);
 });
 
+test('the panel is detached from the session that starts it', async () => {
+  // A panel launched as a child of an SSH/`ttyd` session received SIGTERM when
+  // that session ended ("SIGTERM received; shutting down gracefully" after every
+  // start), so `ncraft status` showed a stopped panel minutes later. `nohup`
+  // only ignores SIGHUP, which is not what a terminal supervisor sends.
+  const manager = await readFile(path.join(projectDirectory, 'manage.sh'), 'utf8');
+  assert.match(manager, /set \+m\n/);
+  assert.match(manager, /setsid node server\.ts /);
+  assert.match(manager, /nohup node server\.ts /, 'the nohup fallback must remain for systems without setsid');
+});
+
 test('ownership checks accept the shipped server.ts and reject unrelated scripts', async () => {
   const root = await fixture(['server.ts', 'manage.sh']);
   try {
