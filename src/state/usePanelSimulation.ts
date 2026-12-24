@@ -1254,13 +1254,28 @@ export function usePanelSimulation() {
       if (worldSelection.mode === 'existing') {
         const target = worlds.find((world) => world.id === worldSelection.id);
         const action = resolveExistingWorldDeployAction(target, activeConfig, bedrockBinaryInstalled);
-        if (action === 'start') {
-          notify('info', 'World already installed', `"${target?.name ?? 'This world'}" is the active world on BDS ${activeConfig.version}. Deploy installs versions and creates worlds, so the server is started instead.`);
-          startServer();
-          return;
-        }
-        if (action === 'switch' && target) {
-          switchWorldInstance(target);
+        if ((action === 'start' || action === 'switch') && target) {
+          const updatedConfig: DeployConfiguration = {
+            ...draftConfig,
+            version: target.version ?? activeConfig.version,
+            levelName: target.folder,
+            serverName: draftConfig.serverName.trim() || target.name,
+          };
+          void apiRequest(`/api/server/worlds/${encodeURIComponent(target.id)}`, {
+            method: 'PATCH',
+            body: { configuration: updatedConfig },
+          }).then((patchRes) => {
+            if (!patchRes.ok) {
+              notify('error', 'Save failed', patchRes.error);
+              return;
+            }
+            if (action === 'start') {
+              notify('info', 'World updated', `"${target.name}" properties saved. Starting BDS ${activeConfig.version}...`);
+              startServer();
+            } else {
+              switchWorldInstance(target);
+            }
+          });
           return;
         }
         if (action === 'deploy-version-first') {
