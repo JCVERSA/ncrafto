@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">Nebula Craft — plinth</title>
+  <g id="symbol">
+    <path fill="#111111" d="M 128 32 L 196 100 L 128 168 L 60 100 Z"/>
+    <rect x="40" y="188" width="176" height="36" rx="18.0" fill="#111111"/>
+  </g>
+</svg>

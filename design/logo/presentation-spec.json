@@ -1,0 +1,40 @@
+{
+  "brand": "Nebula Craft",
+  "tagline": "Bedrock control deck",
+  "brief": "Nebula Craft is the control deck for self-hosted Minecraft Bedrock servers: deploy, watch, back up and recover a world from one panel. It has to feel precise, calm and dependable rather than loud, and it lives at 16 px in a browser tab.",
+  "adjectives": ["precise", "calm", "dependable", "quietly cosmic", "hand-built"],
+  "criteria": "Success: readable at 16 px, works in one colour, distinct from hosting-category marks (hexagons, orbit dots, cubes, brackets), and clearly the same brand as the mint-on-void product UI.",
+  "industry": "software",
+  "nav": ["Overview", "Worlds", "Console", "Diagnostics"],
+  "brand_color": "#9BE6B0",
+  "tile_color": "#141216",
+  "greyscale": false,
+  "final": true,
+  "round": 1,
+  "designer": "Nebula Craft identity",
+  "concepts": [
+    {
+      "name": "Core & Ring",
+      "symbol": "kit/ncraft-symbol.svg",
+      "lockup": "kit/ncraft-lockup-horizontal.svg",
+      "stacked": "kit/ncraft-lockup-stacked.svg",
+      "avatar": "kit/ncraft-icon.svg",
+      "symbol_on_tile": "kit/ncraft-symbol.svg",
+      "lockup_on_dark": "kit/ncraft-lockup-horizontal-dark.svg",
+      "symbol_on_dark": "kit/ncraft-symbol.svg",
+      "idea": "A hard block held still inside an open orbit — the world at the calm centre of the nebula.",
+      "rationale": [
+        "Ring and core stay legible at 16 px, where detailed marks collapse",
+        "The 45-degree opening is a machined cut, not an effect, and keeps the arch the old favicon carried",
+        "Square-in-circle tension reads as containment, which is what a control deck promises",
+        "Two colours only, mint and amber, both already in the product palette"
+      ]
+    }
+  ],
+  "recommendation": "Core & Ring — the most ownable of the three directions, the strongest at small sizes, and the one that extends into a system (status rings, loading states, world tiles) instead of stopping at a single tile shape.",
+  "next_steps": [
+    "Ship the outlined masters and the web icon set (done)",
+    "Extend the system: status rings and world tiles built from the same 45-degree cut",
+    "Professional trademark clearance before public launch"
+  ]
+}

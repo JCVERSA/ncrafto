@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>Nebula Craft</title><rect width="256" height="256" rx="57.6" fill="#141216"/><g transform="translate(33.47 33.6) scale(0.738)" fill="#9BE6B0">
+  <title id="title">Nebula Craft</title>
+  <g id="symbol">
+    <path fill="#9BE6B0" d="M 231 95.52 A 108 108 0 1 1 160.48 25 L 148.45 63.15 A 68 68 0 1 0 192.85 107.55 Z"/>
+    <rect x="88" y="88" width="80" height="80" rx="20" fill="#9BE6B0"/>
+  </g>
+</g></svg>

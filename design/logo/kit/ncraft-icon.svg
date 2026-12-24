@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">Nebula Craft app icon</title>
+  <rect width="256" height="256" rx="56" fill="#141216"/>
+  <g transform="translate(128 128) scale(1) translate(-128 -128)">
+  <g id="symbol">
+    <path fill="#9BE6B0" d="M 209.3 94.32 A 88 88 0 1 1 161.68 46.7 L 151.34 71.64 A 61 61 0 1 0 184.36 104.66 Z"/>
+    <rect x="96" y="96" width="64" height="64" rx="14" fill="#FFB875"/>
+  </g>
+  </g>
+</svg>
