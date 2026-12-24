@@ -121,7 +121,7 @@ The installer creates an `ncraft` link to `manage.sh`: `/usr/local/bin` for root
 | `ncraft restart` | Restarts the panel. |
 | `ncraft status` | Shows panel state, HTTP health, memory, and masked variables. |
 | `ncraft logs` | Follows panel logs. |
-| `ncraft update` | Fast-forward-updates `arena/c912af56-ncrafto`, runs `npm ci --ignore-scripts`, and builds without deploying Bedrock. |
+| `ncraft update` | Fast-forward-updates `arena/c912af56-ncrafto`, runs `npm ci --ignore-scripts`, and builds without deploying Bedrock. Local edits block the update and are listed by path; the panel's own rewrite of `data/versions.json` does not — the runtime copy is parked, the tracked seed restored for the fast-forward, then the runtime copy is put back. |
 | `ncraft doctor` | Checks Node, OpenPGP, system tools, selected tunnel, build, `.env`, `libcurl`, and memory. |
 | `ncraft env` | Opens the interactive configuration manager (categories, validation, backups); secrets are masked. |
 | `ncraft env list` | Lists every variable with its description, without revealing secrets. |
