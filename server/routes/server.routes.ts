@@ -69,6 +69,7 @@ import type { PortwarpRunner } from '../portwarp/portwarpRunner.ts';
 import type { PlayitRunner } from '../playit/playitRunner.ts';
 import type { LocaltonetRunner } from '../localtonet/localtonetRunner.ts';
 import type {
+  LiveMapGuiTriggerItem,
   LiveMapStructureType,
   ManagedPlayer,
   PanelRole,
@@ -2968,6 +2969,10 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
         return;
       }
       const body = (request.body ?? {}) as Record<string, unknown>;
+      const validTriggers = new Set<LiveMapGuiTriggerItem>(['compass', 'recovery_compass', 'clock', 'none']);
+      const guiTriggerItem = typeof body.guiTriggerItem === 'string' && validTriggers.has(body.guiTriggerItem as LiveMapGuiTriggerItem)
+        ? (body.guiTriggerItem as LiveMapGuiTriggerItem)
+        : undefined;
       const settings = await dependencies.liveMap.updateSettings({
         enabled: typeof body.enabled === 'boolean' ? body.enabled : undefined,
         sampleRadius: typeof body.sampleRadius === 'number' ? body.sampleRadius : undefined,
@@ -2975,6 +2980,8 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
         hideBridgeLogs: typeof body.hideBridgeLogs === 'boolean' ? body.hideBridgeLogs : undefined,
         seedPreviewEnabled: typeof body.seedPreviewEnabled === 'boolean' ? body.seedPreviewEnabled : undefined,
         autoInstallOnNewWorlds: typeof body.autoInstallOnNewWorlds === 'boolean' ? body.autoInstallOnNewWorlds : undefined,
+        inGameGuiEnabled: typeof body.inGameGuiEnabled === 'boolean' ? body.inGameGuiEnabled : undefined,
+        guiTriggerItem,
       });
       await audit(request, 'live-map-settings-updated', `Updated live map settings (enabled=${settings.enabled}, radius=${settings.sampleRadius}, cap=${settings.maxEntities}).`);
       response.json({
@@ -3072,6 +3079,8 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
       const stream = buildCompanionPackStream({
         sampleRadius: settings?.sampleRadius ?? 80,
         maxEntities: settings?.maxEntities ?? 120,
+        inGameGuiEnabled: settings?.inGameGuiEnabled ?? true,
+        guiTriggerItem: settings?.guiTriggerItem ?? 'compass',
       });
       stream.on('error', () => {
         if (!response.headersSent) response.status(500).json({ error: 'Failed to generate companion pack.' });
@@ -3118,6 +3127,8 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
       const status = await installCompanionPackToWorld(worldDir, {
         sampleRadius: settings?.sampleRadius ?? 80,
         maxEntities: settings?.maxEntities ?? 120,
+        inGameGuiEnabled: settings?.inGameGuiEnabled ?? true,
+        guiTriggerItem: settings?.guiTriggerItem ?? 'compass',
       });
       await audit(request, 'live-map-pack-installed', `Installed and enabled Live Map Bridge in world "${status.worldFolder}".`);
       response.json({

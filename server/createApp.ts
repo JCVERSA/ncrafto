@@ -170,6 +170,8 @@ export async function createNebulaServer(options: NebulaServerOptions = {}): Pro
     await installCompanionPackToWorld(worldDirectory, {
       sampleRadius: settings.sampleRadius,
       maxEntities: settings.maxEntities,
+      inGameGuiEnabled: settings.inGameGuiEnabled,
+      guiTriggerItem: settings.guiTriggerItem,
     });
   });
 

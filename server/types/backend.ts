@@ -728,6 +728,8 @@ export interface LiveMapLevelDbStatus {
   dimensions: PlayerDimension[];
 }
 
+export type LiveMapGuiTriggerItem = 'compass' | 'recovery_compass' | 'clock' | 'none';
+
 export interface LiveMapSettings {
   enabled: boolean;
   sampleRadius: number;
@@ -735,6 +737,8 @@ export interface LiveMapSettings {
   hideBridgeLogs: boolean;
   seedPreviewEnabled: boolean;
   autoInstallOnNewWorlds: boolean;
+  inGameGuiEnabled: boolean;
+  guiTriggerItem: LiveMapGuiTriggerItem;
 }
 
 export interface LiveMapPackStatus {

@@ -3,6 +3,7 @@ import type {
   LiveMapDeathMarker,
   LiveMapEntityCategory,
   LiveMapEntityMarker,
+  LiveMapGuiTriggerItem,
   LiveMapPlayerMarker,
   LiveMapSettings,
   LiveMapSnapshot,
@@ -22,7 +23,11 @@ export const DEFAULT_LIVE_MAP_SETTINGS: LiveMapSettings = {
   hideBridgeLogs: true,
   seedPreviewEnabled: true,
   autoInstallOnNewWorlds: true,
+  inGameGuiEnabled: true,
+  guiTriggerItem: 'compass',
 };
+
+const VALID_GUI_TRIGGERS = new Set<LiveMapGuiTriggerItem>(['compass', 'recovery_compass', 'clock', 'none']);
 
 export const STRUCTURE_META: Record<
   LiveMapStructureType,
@@ -135,6 +140,12 @@ export function hydrateLiveMap(raw: unknown): LiveMapSnapshot {
       autoInstallOnNewWorlds: typeof settingsRaw.autoInstallOnNewWorlds === 'boolean'
         ? settingsRaw.autoInstallOnNewWorlds
         : base.settings.autoInstallOnNewWorlds,
+      inGameGuiEnabled: typeof settingsRaw.inGameGuiEnabled === 'boolean'
+        ? settingsRaw.inGameGuiEnabled
+        : base.settings.inGameGuiEnabled,
+      guiTriggerItem: typeof settingsRaw.guiTriggerItem === 'string' && VALID_GUI_TRIGGERS.has(settingsRaw.guiTriggerItem)
+        ? settingsRaw.guiTriggerItem
+        : base.settings.guiTriggerItem,
     },
   };
 }
@@ -460,7 +471,7 @@ export function createInitialDemoLiveMap(players: ManagedPlayer[]): LiveMapSnaps
     bridgeConnected: true,
     lastPacketAt: nowIso,
     packetCount: 184,
-    packVersion: '2.0.0',
+    packVersion: '2.1.0',
     players: demoPlayers,
     entities: demoEntities,
     structures: demoStructures,

@@ -9,6 +9,7 @@ import type {
   LiveMapDeathMarker,
   LiveMapEntityCategory,
   LiveMapEntityMarker,
+  LiveMapGuiTriggerItem,
   LiveMapLevelDbStatus,
   LiveMapPackStatus,
   LiveMapPlayerMarker,
@@ -22,7 +23,8 @@ import type {
 } from '../types/backend.ts';
 
 export const LIVE_MAP_PREFIX = 'NC_MAP:';
-export const COMPANION_PACK_VERSION = '2.0.0';
+export const COMPANION_PACK_VERSION = '2.1.0';
+export const COMPANION_PACK_VERSION_TUPLE: [number, number, number] = [2, 1, 0];
 export const COMPANION_PACK_UUID = '8e7a2b51-4a9e-4c6f-9c12-1b7d3e9f4a01';
 export const COMPANION_PACK_MODULE_UUID = '8e7a2b51-4a9e-4c6f-9c12-1b7d3e9f4a02';
 export const COMPANION_PACK_FOLDER = 'nebula_map_bridge';
@@ -46,8 +48,11 @@ export const DEFAULT_LIVE_MAP_SETTINGS: LiveMapSettings = {
   hideBridgeLogs: true,
   seedPreviewEnabled: true,
   autoInstallOnNewWorlds: true,
+  inGameGuiEnabled: true,
+  guiTriggerItem: 'compass',
 };
 
+const VALID_GUI_TRIGGERS = new Set<LiveMapGuiTriggerItem>(['compass', 'recovery_compass', 'clock', 'none']);
 const VALID_DIMENSIONS = new Set<PlayerDimension>(['overworld', 'nether', 'the_end']);
 const VALID_STRUCTURE_TYPES = new Set<LiveMapStructureType>([
   'village', 'stronghold', 'fortress', 'bastion', 'monument',
@@ -507,6 +512,12 @@ export class LiveMapManager extends EventEmitter {
       autoInstallOnNewWorlds: typeof input.autoInstallOnNewWorlds === 'boolean'
         ? input.autoInstallOnNewWorlds
         : this.settings.autoInstallOnNewWorlds,
+      inGameGuiEnabled: typeof input.inGameGuiEnabled === 'boolean'
+        ? input.inGameGuiEnabled
+        : this.settings.inGameGuiEnabled,
+      guiTriggerItem: typeof input.guiTriggerItem === 'string' && VALID_GUI_TRIGGERS.has(input.guiTriggerItem)
+        ? input.guiTriggerItem
+        : this.settings.guiTriggerItem,
     };
   }
 
@@ -887,33 +898,49 @@ export class LiveMapManager extends EventEmitter {
   }
 }
 
-export function buildCompanionPackFiles(options?: {
+export interface CompanionPackBuildOptions {
   sampleRadius?: number;
   maxEntities?: number;
-}): {
+  inGameGuiEnabled?: boolean;
+  guiTriggerItem?: LiveMapGuiTriggerItem;
+}
+
+export function buildCompanionPackFiles(options?: CompanionPackBuildOptions): {
   manifest: Record<string, unknown>;
   scriptSource: string;
   readme: string;
 } {
   const radius = Math.max(24, Math.min(160, Math.round(options?.sampleRadius ?? 80)));
   const maxEntities = Math.max(20, Math.min(200, Math.round(options?.maxEntities ?? 120)));
+  const guiEnabled = options?.inGameGuiEnabled !== false;
+  const triggerItem: LiveMapGuiTriggerItem = options?.guiTriggerItem && VALID_GUI_TRIGGERS.has(options.guiTriggerItem)
+    ? options.guiTriggerItem
+    : 'compass';
+  const triggerItemId = triggerItem === 'none' ? '' : `minecraft:${triggerItem}`;
+  const triggerItemFr = triggerItem === 'recovery_compass'
+    ? 'Boussole de récupération'
+    : triggerItem === 'clock'
+      ? 'Horloge'
+      : triggerItem === 'compass'
+        ? 'Boussole'
+        : 'Désactivé (chat uniquement)';
 
   const manifest = {
     format_version: 2,
     header: {
       name: 'Nebula Craft Live Map Bridge',
-      description: 'Read-only telemetry + chat pin bridge for Nebula Craft Live Map (players, mobs, 4x4 terrain relief + biomes, chat pins, deaths).',
+      description: 'Read-only telemetry + native Bedrock UI (@minecraft/server-ui) for Nebula Craft Live Map (players, mobs, 4x4 relief + biomes, GUI markers, deaths).',
       uuid: COMPANION_PACK_UUID,
-      version: [2, 0, 0],
+      version: [...COMPANION_PACK_VERSION_TUPLE],
       min_engine_version: [1, 20, 80],
     },
     modules: [
       {
-        description: 'Nebula Craft Map Telemetry Script',
+        description: 'Nebula Craft Map Telemetry & UI Script',
         type: 'script',
         language: 'javascript',
         uuid: COMPANION_PACK_MODULE_UUID,
-        version: [2, 0, 0],
+        version: [...COMPANION_PACK_VERSION_TUPLE],
         entry: 'scripts/main.js',
       },
     ],
@@ -922,22 +949,45 @@ export function buildCompanionPackFiles(options?: {
         module_name: '@minecraft/server',
         version: '1.14.0',
       },
+      {
+        module_name: '@minecraft/server-ui',
+        version: '1.3.0',
+      },
     ],
   };
 
   const scriptSource = `// Nebula Craft Live Map Bridge v${COMPANION_PACK_VERSION}
-// Stable console-bridge using @minecraft/server only (no HTTP / permissions.json needed).
+// Stable console-bridge + native Bedrock GUI using @minecraft/server & @minecraft/server-ui (no experimental toggles required).
 import { world, system } from "@minecraft/server";
+import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 
 const PREFIX = "NC_MAP:";
 const VERSION = "${COMPANION_PACK_VERSION}";
 const SAMPLE_RADIUS = ${radius};
 const MAX_ENTITIES = ${maxEntities};
+const GUI_ENABLED = ${guiEnabled ? 'true' : 'false'};
+const GUI_TRIGGER_ITEM = ${JSON.stringify(triggerItemId)};
 const PIN_TYPES = new Set([
   "village", "stronghold", "fortress", "bastion", "monument",
   "temple", "mansion", "end_city", "trial_chamber", "ancient_city",
   "outpost", "portal", "base", "custom"
 ]);
+const GUI_PIN_ENTRIES = [
+  { id: "base", label: "Base de Joueur (base)" },
+  { id: "village", label: "Village (village)" },
+  { id: "portal", label: "Portail du Nether (portal)" },
+  { id: "stronghold", label: "Stronghold / Fort (stronghold)" },
+  { id: "fortress", label: "Forteresse du Nether (fortress)" },
+  { id: "bastion", label: "Bastion (bastion)" },
+  { id: "monument", label: "Monument Marin (monument)" },
+  { id: "temple", label: "Temple / Pyramide (temple)" },
+  { id: "mansion", label: "Manoir (mansion)" },
+  { id: "end_city", label: "Cite de l'End (end_city)" },
+  { id: "trial_chamber", label: "Trial Chamber (trial_chamber)" },
+  { id: "ancient_city", label: "Ancient City (ancient_city)" },
+  { id: "outpost", label: "Avant-poste Pillager (outpost)" },
+  { id: "custom", label: "Repere Personnalise (custom)" }
+];
 
 function round1(n) {
   return Math.round(n * 10) / 10;
@@ -1180,13 +1230,215 @@ system.runInterval(() => {
   }
 }, 80);
 
-// 4. In-game chat commands (!base, !pin, !delpin, !maphelp) -> instant dashboard markers
+// 4. Native In-Game GUI (@minecraft/server-ui) + Chat Commands (!map, !gui, !base, !pin, !delpin, !maphelp)
 function notifyPlayerSafe(player, msg) {
   system.run(() => {
     try {
       player.sendMessage(msg);
     } catch {}
   });
+}
+
+function waitTicks(ticks) {
+  return new Promise((resolve) => {
+    system.runTimeout(resolve, ticks);
+  });
+}
+
+async function showFormSafe(form, player, maxAttempts = 10) {
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      const res = await form.show(player);
+      if (res && res.canceled && res.cancelationReason === "UserBusy") {
+        await waitTicks(5);
+        continue;
+      }
+      return res;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function formatDimLabel(dim) {
+  if (dim === "nether") return "Nether";
+  if (dim === "the_end") return "The End";
+  return "Overworld";
+}
+
+function detectBiomeLabel(player) {
+  try {
+    if (player.dimension && typeof player.dimension.getBiome === "function") {
+      const loc = player.location;
+      const b = player.dimension.getBiome({
+        x: Math.round(loc.x),
+        y: Math.max(-60, Math.min(310, Math.round(loc.y))),
+        z: Math.round(loc.z),
+      });
+      if (b && typeof b.id === "string") {
+        return b.id
+          .replace("minecraft:", "")
+          .replace(/[_-]+/g, " ")
+          .replace(/\\b\\w/g, (c) => c.toUpperCase());
+      }
+    }
+  } catch {}
+  return "Inconnu";
+}
+
+async function openBaseGui(player) {
+  const loc = player.location;
+  const dim = normDim(player.dimension.id);
+  const x = Math.round(loc.x);
+  const y = Math.round(loc.y);
+  const z = Math.round(loc.z);
+
+  const form = new ModalFormData()
+    .title("§2Marquer ma Base")
+    .textField("Nom de la base", "Ex: Base Principale", "Base " + player.name)
+    .toggle("Enregistrer l'altitude Y (" + y + ")", true);
+
+  const res = await showFormSafe(form, player);
+  if (!res || res.canceled || !res.formValues) return;
+
+  const rawLabel = typeof res.formValues[0] === "string" ? res.formValues[0].trim() : "";
+  const label = (rawLabel || ("Base " + player.name)).slice(0, 48);
+  const includeY = res.formValues[1] !== false;
+  emit({ k: "s", v: VERSION, d: [{ t: "base", l: label, x, y: includeY ? y : null, z, dim, by: player.name }] });
+  notifyPlayerSafe(player, "§a[Nebula Map]§r Base §f" + label + "§r ajoutee (" + x + ", " + (includeY ? y : "~") + ", " + z + ").");
+}
+
+async function openPinGui(player) {
+  const loc = player.location;
+  const dim = normDim(player.dimension.id);
+  const x = Math.round(loc.x);
+  const y = Math.round(loc.y);
+  const z = Math.round(loc.z);
+  const typeLabels = GUI_PIN_ENTRIES.map((e) => e.label);
+
+  const form = new ModalFormData()
+    .title("§6Ajouter un Pin / Repere")
+    .dropdown("Type de structure / repere", typeLabels, 0)
+    .textField("Nom du repere", "Ex: Village Nord", "")
+    .toggle("Inclure l'altitude Y (" + y + ")", true);
+
+  const res = await showFormSafe(form, player);
+  if (!res || res.canceled || !res.formValues) return;
+
+  const idx = typeof res.formValues[0] === "number" ? res.formValues[0] : 0;
+  const entry = GUI_PIN_ENTRIES[idx] || GUI_PIN_ENTRIES[0];
+  const rawName = typeof res.formValues[1] === "string" ? res.formValues[1].trim() : "";
+  const label = (rawName || entry.id).slice(0, 48);
+  const includeY = res.formValues[2] !== false;
+  emit({ k: "s", v: VERSION, d: [{ t: entry.id, l: label, x, y: includeY ? y : null, z, dim, by: player.name }] });
+  notifyPlayerSafe(player, "§a[Nebula Map]§r Pin §e[" + entry.id + "]§r §f" + label + "§r enregistre (" + x + ", " + z + ").");
+}
+
+async function openInfoGui(player) {
+  const loc = player.location;
+  const dim = normDim(player.dimension.id);
+  const x = Math.round(loc.x);
+  const y = Math.round(loc.y);
+  const z = Math.round(loc.z);
+  const cx = Math.floor(x / 16);
+  const cz = Math.floor(z / 16);
+  const biome = detectBiomeLabel(player);
+
+  let portalLine = "§7Ratio Portail 1:8 : non applicable dans L'End";
+  if (dim === "overworld") {
+    portalLine = "§dPortail Nether (1:8) : §fX " + Math.floor(x / 8) + " · Z " + Math.floor(z / 8);
+  } else if (dim === "nether") {
+    portalLine = "§aSortie Overworld (8:1) : §fX " + Math.floor(x * 8) + " · Z " + Math.floor(z * 8);
+  }
+
+  const body =
+    "§bPosition actuelle : §fX " + x + " · Y " + y + " · Z " + z + "\\n" +
+    "§bDimension : §f" + formatDimLabel(dim) + "\\n" +
+    "§aBiome : §f" + biome + "\\n" +
+    "§7Chunk : §fC " + cx + ", " + cz + "\\n\\n" +
+    portalLine;
+
+  const form = new ActionFormData()
+    .title("§bCoords, Biome & Portail")
+    .body(body)
+    .button("Retour au Menu", "textures/items/compass_item");
+
+  const res = await showFormSafe(form, player);
+  if (res && !res.canceled && res.selection === 0) {
+    await openMainGui(player);
+  }
+}
+
+async function openDeletePinGui(player) {
+  const form = new ModalFormData()
+    .title("§cSupprimer un Pin")
+    .textField("Nom exact du repere", "Ex: Base " + player.name, "");
+
+  const res = await showFormSafe(form, player);
+  if (!res || res.canceled || !res.formValues) return;
+
+  const label = typeof res.formValues[0] === "string" ? res.formValues[0].trim().slice(0, 48) : "";
+  if (!label) {
+    notifyPlayerSafe(player, "§e[Nebula Map]§r Indique un nom de repere a supprimer.");
+    return;
+  }
+  emit({ k: "sd", v: VERSION, d: { l: label, by: player.name } });
+  notifyPlayerSafe(player, "§c[Nebula Map]§r Suppression du repere §f" + label + "§r demandee.");
+}
+
+async function openHelpGui(player) {
+  const triggerTip = GUI_TRIGGER_ITEM
+    ? "\\n§eRaccourci objet : §fSneak + Utiliser (" + GUI_TRIGGER_ITEM.replace("minecraft:", "") + ")"
+    : "";
+  const body =
+    "§bCommandes Chat disponibles :\\n" +
+    "§f!map §7ou §f!gui §7- Ouvrir ce menu GUI\\n" +
+    "§f!base <nom> §7- Marquer votre base\\n" +
+    "§f!pin [type] <nom> §7- Ajouter un pin\\n" +
+    "§f!delpin <nom> §7- Supprimer votre pin\\n" +
+    "§f!maphelp §7- Aide rapide" +
+    triggerTip;
+
+  const form = new ActionFormData()
+    .title("§dAide Nebula Live Map")
+    .body(body)
+    .button("Retour au Menu", "textures/items/compass_item");
+
+  const res = await showFormSafe(form, player);
+  if (res && !res.canceled && res.selection === 0) {
+    await openMainGui(player);
+  }
+}
+
+async function openMainGui(player) {
+  if (!GUI_ENABLED || !player) return;
+  const loc = player.location;
+  const dim = normDim(player.dimension.id);
+  const x = Math.round(loc.x);
+  const y = Math.round(loc.y);
+  const z = Math.round(loc.z);
+  const biome = detectBiomeLabel(player);
+
+  const form = new ActionFormData()
+    .title("§5Nebula Craft · Live Map")
+    .body(
+      "§7Position : §fX " + x + " · Y " + y + " · Z " + z + "\\n" +
+      "§7Monde : §b" + formatDimLabel(dim) + " §7| Biome : §a" + biome
+    )
+    .button("Marquer ma Base", "textures/items/compass_item")
+    .button("Ajouter un Pin / Repere", "textures/items/map_filled")
+    .button("Coords, Biome & Portail", "textures/items/ender_pearl")
+    .button("Supprimer un Pin", "textures/items/barrier")
+    .button("Aide Commandes Chat", "textures/items/book_writable");
+
+  const res = await showFormSafe(form, player);
+  if (!res || res.canceled) return;
+  if (res.selection === 0) await openBaseGui(player);
+  else if (res.selection === 1) await openPinGui(player);
+  else if (res.selection === 2) await openInfoGui(player);
+  else if (res.selection === 3) await openDeletePinGui(player);
+  else if (res.selection === 4) await openHelpGui(player);
 }
 
 if (world.beforeEvents && world.beforeEvents.chatSend) {
@@ -1198,9 +1450,21 @@ if (world.beforeEvents && world.beforeEvents.chatSend) {
       const player = ev.sender;
       if (!player) return;
 
+      if (lower === "!map" || lower === "!gui" || lower === "!menu") {
+        ev.cancel = true;
+        if (!GUI_ENABLED) {
+          notifyPlayerSafe(player, "§e[Nebula Map]§r Le menu GUI est desactive dans les reglages du dashboard.");
+          return;
+        }
+        system.runTimeout(() => {
+          void openMainGui(player);
+        }, 6);
+        return;
+      }
+
       if (lower === "!maphelp") {
         ev.cancel = true;
-        notifyPlayerSafe(player, "§b[Nebula Map]§r §f!base <nom> §7| §f!pin [type] <nom> §7| §f!delpin <nom>");
+        notifyPlayerSafe(player, "§b[Nebula Map]§r §f!map §7(GUI) | §f!base <nom> §7| §f!pin [type] <nom> §7| §f!delpin <nom>");
         return;
       }
 
@@ -1214,7 +1478,7 @@ if (world.beforeEvents && world.beforeEvents.chatSend) {
         ev.cancel = true;
         const label = raw.slice(5).trim().slice(0, 48) || ("Base " + player.name);
         emit({ k: "s", v: VERSION, d: [{ t: "base", l: label, x, y, z, dim, by: player.name }] });
-        notifyPlayerSafe(player, "§a[Nebula Map]§r Base §f" + label + "§r marquée (" + x + ", " + y + ", " + z + ").");
+        notifyPlayerSafe(player, "§a[Nebula Map]§r Base §f" + label + "§r marquee (" + x + ", " + y + ", " + z + ").");
         return;
       }
 
@@ -1235,7 +1499,7 @@ if (world.beforeEvents && world.beforeEvents.chatSend) {
         }
         label = label.trim().slice(0, 48) || type;
         emit({ k: "s", v: VERSION, d: [{ t: type, l: label, x, y, z, dim, by: player.name }] });
-        notifyPlayerSafe(player, "§a[Nebula Map]§r Pin §e[" + type + "]§r §f" + label + "§r enregistré (" + x + ", " + y + ", " + z + ").");
+        notifyPlayerSafe(player, "§a[Nebula Map]§r Pin §e[" + type + "]§r §f" + label + "§r enregistre (" + x + ", " + y + ", " + z + ").");
         return;
       }
 
@@ -1247,8 +1511,22 @@ if (world.beforeEvents && world.beforeEvents.chatSend) {
           return;
         }
         emit({ k: "sd", v: VERSION, d: { l: label, by: player.name } });
-        notifyPlayerSafe(player, "§c[Nebula Map]§r Suppression du repère §f" + label + "§r demandée.");
+        notifyPlayerSafe(player, "§c[Nebula Map]§r Suppression du repere §f" + label + "§r demandee.");
       }
+    } catch {}
+  });
+}
+
+if (GUI_ENABLED && GUI_TRIGGER_ITEM && world.afterEvents && world.afterEvents.itemUse) {
+  world.afterEvents.itemUse.subscribe((ev) => {
+    try {
+      const player = ev.source;
+      if (!player || player.typeId !== "minecraft:player") return;
+      if (!ev.itemStack || ev.itemStack.typeId !== GUI_TRIGGER_ITEM) return;
+      if (!player.isSneaking) return;
+      system.runTimeout(() => {
+        void openMainGui(player);
+      }, 2);
     } catch {}
   });
 }
@@ -1280,13 +1558,14 @@ if (world.afterEvents && world.afterEvents.entityDie) {
 =====================================
 1. Upload this .mcpack in Nebula Craft -> Worlds -> Behavior Packs, OR extract into:
    bedrock/server/worlds/<your-world>/behavior_packs/${COMPANION_PACK_FOLDER}/
-2. Enable it in world_behavior_packs.json (pack_id: ${COMPANION_PACK_UUID}, version: [2, 0, 0]).
+2. Enable it in world_behavior_packs.json (pack_id: ${COMPANION_PACK_UUID}, version: ${JSON.stringify(COMPANION_PACK_VERSION_TUPLE)}).
 3. Restart your Bedrock server and open the Live Map tab.
 
 Features:
 - Streams live player positions, trails, mobs, and death markers.
 - Samples a 4x4 terrain height + block + biome grid per chunk via system.runJob().
-- Supports in-game chat commands: !base <nom>, !pin [type] <nom>, !delpin <nom>, !maphelp.
+- Native In-Game GUI (@minecraft/server-ui): ${guiEnabled ? `Enabled (!map / !gui / !menu, item trigger: ${triggerItemFr})` : 'Disabled'}.
+- Supports in-game chat commands: !map, !gui, !menu, !base <nom>, !pin [type] <nom>, !delpin <nom>, !maphelp.
 - Sample radius: ${radius} blocks | Max entities per cycle: ${maxEntities}.
 - Console lines prefixed with NC_MAP: are automatically intercepted and hidden from the dashboard console.
 `;
@@ -1296,13 +1575,10 @@ Features:
 
 /**
  * Generates the stable, zero-crash Nebula Craft Live Map Bridge `.mcpack` archive.
- * Uses only stable `@minecraft/server` console.log output so no experimental
- * network module or permissions.json changes are required.
+ * Uses only stable `@minecraft/server` + `@minecraft/server-ui` APIs so no
+ * experimental toggles or permissions.json changes are required.
  */
-export function buildCompanionPackStream(options?: {
-  sampleRadius?: number;
-  maxEntities?: number;
-}): NodeJS.ReadableStream {
+export function buildCompanionPackStream(options?: CompanionPackBuildOptions): NodeJS.ReadableStream {
   const { manifest, scriptSource, readme } = buildCompanionPackFiles(options);
   const zip = new yazl.ZipFile();
   zip.addBuffer(Buffer.from(JSON.stringify(manifest, null, 2), 'utf8'), 'manifest.json');
@@ -1371,7 +1647,7 @@ export async function getCompanionPackStatusForWorld(worldDirectory: string | nu
 /** Installs or updates the bridge pack inside a world and merges it into world_behavior_packs.json without overwriting other packs. */
 export async function installCompanionPackToWorld(
   worldDirectory: string,
-  options?: { sampleRadius?: number; maxEntities?: number },
+  options?: CompanionPackBuildOptions,
 ): Promise<LiveMapPackStatus> {
   const { manifest, scriptSource, readme } = buildCompanionPackFiles(options);
   const packDir = path.join(worldDirectory, 'behavior_packs', COMPANION_PACK_FOLDER);
@@ -1385,8 +1661,8 @@ export async function installCompanionPackToWorld(
   const entries = await readBehaviorPackList(worldDirectory);
   const exists = entries.some((e) => e.pack_id.toLowerCase() === COMPANION_PACK_UUID.toLowerCase());
   const nextEntries = exists
-    ? entries.map((e) => (e.pack_id.toLowerCase() === COMPANION_PACK_UUID.toLowerCase() ? { pack_id: COMPANION_PACK_UUID, version: [2, 0, 0] as [number, number, number] } : e))
-    : [...entries, { pack_id: COMPANION_PACK_UUID, version: [2, 0, 0] as [number, number, number] }];
+    ? entries.map((e) => (e.pack_id.toLowerCase() === COMPANION_PACK_UUID.toLowerCase() ? { pack_id: COMPANION_PACK_UUID, version: [...COMPANION_PACK_VERSION_TUPLE] as [number, number, number] } : e))
+    : [...entries, { pack_id: COMPANION_PACK_UUID, version: [...COMPANION_PACK_VERSION_TUPLE] as [number, number, number] }];
   await writeBehaviorPackList(worldDirectory, nextEntries);
 
   return getCompanionPackStatusForWorld(worldDirectory);

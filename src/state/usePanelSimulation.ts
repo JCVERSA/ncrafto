@@ -3907,6 +3907,8 @@ export function usePanelSimulation() {
         hideBridgeLogs: typeof patch.hideBridgeLogs === 'boolean' ? patch.hideBridgeLogs : prev.settings.hideBridgeLogs,
         seedPreviewEnabled: typeof patch.seedPreviewEnabled === 'boolean' ? patch.seedPreviewEnabled : prev.settings.seedPreviewEnabled,
         autoInstallOnNewWorlds: typeof patch.autoInstallOnNewWorlds === 'boolean' ? patch.autoInstallOnNewWorlds : prev.settings.autoInstallOnNewWorlds,
+        inGameGuiEnabled: typeof patch.inGameGuiEnabled === 'boolean' ? patch.inGameGuiEnabled : prev.settings.inGameGuiEnabled,
+        guiTriggerItem: patch.guiTriggerItem ?? prev.settings.guiTriggerItem,
       },
     }));
     notify('success', 'Map settings saved', 'Demo map preferences updated.');
@@ -4068,7 +4070,7 @@ export function usePanelSimulation() {
         worldFolder: activeWorld?.folder ?? activeConfig.levelName,
         installed: true,
         active: true,
-        version: '2.0.0',
+        version: '2.1.0',
       }));
       notify('success', 'Companion pack active', 'Demo world updated with Live Map Bridge.');
       return true;

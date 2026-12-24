@@ -9,6 +9,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  Gamepad2,
   Layers,
   LocateFixed,
   MapPin,
@@ -35,6 +36,7 @@ import type { PanelSimulation } from '../state/usePanelSimulation.ts';
 import type {
   LiveMapDeathMarker,
   LiveMapEntityMarker,
+  LiveMapGuiTriggerItem,
   LiveMapPlayerMarker,
   LiveMapStructureMarker,
   LiveMapStructureType,
@@ -161,6 +163,13 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
     yMeasured: boolean;
   } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [packGuiModalOpen, setPackGuiModalOpen] = useState(false);
+  const [guiScreen, setGuiScreen] = useState<'main' | 'base' | 'pin' | 'info' | 'delpin' | 'help'>('main');
+  const [guiBaseName, setGuiBaseName] = useState('Base Principale');
+  const [guiPinType, setGuiPinType] = useState<LiveMapStructureType>('village');
+  const [guiPinName, setGuiPinName] = useState('');
+  const [guiIncludeY, setGuiIncludeY] = useState(true);
+  const [guiDeleteName, setGuiDeleteName] = useState('');
   const [packBusy, setPackBusy] = useState(false);
   const [scanBusy, setScanBusy] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -1342,7 +1351,7 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
                 : !liveMap.settings.enabled
                   ? 'Paused'
                   : liveMap.bridgeConnected
-                    ? `Live Bridge v${liveMap.packVersion ?? '2.0.0'}`
+                    ? `Live Bridge v${liveMap.packVersion ?? '2.1.0'}`
                     : 'Awaiting companion pack'}
             </span>
           </div>
@@ -1362,6 +1371,18 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
           >
             <Crosshair size={13} aria-hidden="true" />
             <span>Spawn</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setGuiScreen('main');
+              setPackGuiModalOpen(true);
+            }}
+            className="nether-btn nether-btn--quiet h-8 px-3 text-xs whitespace-nowrap shrink-0"
+            title="Preview & test the in-game Bedrock Pack GUI (@minecraft/server-ui)"
+          >
+            <Gamepad2 size={13} aria-hidden="true" />
+            <span>Pack GUI</span>
           </button>
           <button
             type="button"
@@ -1732,29 +1753,58 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
             </div>
           </div>
 
-          <div className="flex flex-col gap-2 border-t border-white/[0.06] pt-3 sm:flex-row sm:items-center sm:justify-between">
-            <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[#F3EEFC]">
-              <input
-                type="checkbox"
-                checked={liveMap.settings.autoInstallOnNewWorlds}
-                onChange={(e) => void sim.updateLiveMapSettings({ autoInstallOnNewWorlds: e.target.checked })}
-                className="h-4 w-4 rounded accent-[#A78BFA]"
-              />
-              <span>Auto-install &amp; enable Live Map Bridge on every newly created world</span>
-            </label>
+          <div className="flex flex-col gap-3 border-t border-white/[0.06] pt-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-wrap items-center gap-4">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[#F3EEFC]">
+                <input
+                  type="checkbox"
+                  checked={liveMap.settings.inGameGuiEnabled}
+                  onChange={(e) => void sim.updateLiveMapSettings({ inGameGuiEnabled: e.target.checked })}
+                  className="h-4 w-4 rounded accent-[#A78BFA]"
+                />
+                <span>In-game Bedrock GUI (<span className="font-mono text-[#69E5EA]">!map</span> / <span className="font-mono text-[#69E5EA]">!gui</span>)</span>
+              </label>
+              <div className="flex items-center gap-2">
+                <label htmlFor="map-gui-trigger-select" className="text-xs text-[#A297BC]">
+                  Sneak + Item Trigger
+                </label>
+                <select
+                  id="map-gui-trigger-select"
+                  aria-label="In-game GUI trigger item"
+                  value={liveMap.settings.guiTriggerItem}
+                  disabled={!liveMap.settings.inGameGuiEnabled}
+                  onChange={(e) => void sim.updateLiveMapSettings({ guiTriggerItem: e.target.value as LiveMapGuiTriggerItem })}
+                  className="h-8 rounded-lg bg-[#0B0912] px-2 text-xs text-[#F3EEFC] ring-1 ring-white/[0.08] disabled:opacity-50"
+                >
+                  <option value="compass">Compass (Boussole)</option>
+                  <option value="recovery_compass">Recovery Compass</option>
+                  <option value="clock">Clock (Horloge)</option>
+                  <option value="none">Chat only (!map / !gui)</option>
+                </select>
+              </div>
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[#F3EEFC]">
+                <input
+                  type="checkbox"
+                  checked={liveMap.settings.autoInstallOnNewWorlds}
+                  onChange={(e) => void sim.updateLiveMapSettings({ autoInstallOnNewWorlds: e.target.checked })}
+                  className="h-4 w-4 rounded accent-[#A78BFA]"
+                />
+                <span>Auto-install on new worlds</span>
+              </label>
+            </div>
             {packStatus.installed && (
               <button
                 type="button"
                 disabled={packBusy}
                 onClick={() => void handleRemovePack()}
-                className="text-xs text-[#FF8F92] hover:underline self-start sm:self-center"
+                className="text-xs text-[#FF8F92] hover:underline self-start lg:self-center whitespace-nowrap"
               >
                 Remove pack from active world
               </button>
             )}
           </div>
           <p className="text-[11px] text-[#A297BC]">
-            Companion pack v2.0.0 streams 4x4 terrain relief, chat pins (<span className="font-mono text-[#F3EEFC]">!base</span>, <span className="font-mono text-[#F3EEFC]">!pin</span>), and player death points safely via <span className="font-mono text-[#F3EEFC]">system.runJob()</span>.
+            Companion pack v2.1.0 includes native Bedrock forms (<span className="font-mono text-[#F3EEFC]">@minecraft/server-ui</span>) via <span className="font-mono text-[#F3EEFC]">!map</span> / <span className="font-mono text-[#F3EEFC]">!gui</span> or Sneak + Trigger Item, plus 4x4 terrain relief and death markers. Click <span className="text-[#F3EEFC]">Update Pack</span> after changing pack settings.
           </p>
         </section>
       )}
@@ -2138,22 +2188,38 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
               <div className="space-y-3">
                 {/* Active World Pack + Chat Commands + LevelDB Summary */}
                 {canAdmin && (
-                  <div className="rounded-xl bg-[#0B0912]/70 p-3 ring-1 ring-white/[0.06] space-y-1.5">
+                  <div className="rounded-xl bg-[#0B0912]/70 p-3 ring-1 ring-white/[0.06] space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-semibold text-[#F3EEFC]">Bridge Pack</span>
                       <span className={`inline-flex items-center gap-1 font-mono text-[10px] ${packStatus.active ? 'text-[#9BE6B0]' : 'text-[#FFB875]'}`}>
                         {packStatus.active && <CheckCircle2 size={10} />}
-                        {packStatus.active ? `Active v${packStatus.version ?? '2.0.0'}` : packStatus.installed ? 'Inactive' : 'Not installed'}
+                        {packStatus.active ? `Active v${packStatus.version ?? '2.1.0'}` : packStatus.installed ? 'Inactive' : 'Not installed'}
                       </span>
                     </div>
                     <p className="text-[10px] leading-relaxed text-[#A297BC]">
-                      In-game chat: <span className="font-mono text-[#F3EEFC]">!base &lt;nom&gt;</span>, <span className="font-mono text-[#F3EEFC]">!pin [type] &lt;nom&gt;</span>, <span className="font-mono text-[#F3EEFC]">!delpin &lt;nom&gt;</span>
+                      In-game GUI: <span className="font-mono text-[#69E5EA]">!map</span> / <span className="font-mono text-[#69E5EA]">!gui</span>
+                      {liveMap.settings.inGameGuiEnabled && liveMap.settings.guiTriggerItem !== 'none'
+                        ? ` ou Sneak + ${liveMap.settings.guiTriggerItem === 'recovery_compass' ? 'Recovery Compass' : liveMap.settings.guiTriggerItem === 'clock' ? 'Clock' : 'Boussole'}`
+                        : ''}
+                      {' · '}
+                      Chat: <span className="font-mono text-[#F3EEFC]">!base</span>, <span className="font-mono text-[#F3EEFC]">!pin</span>, <span className="font-mono text-[#F3EEFC]">!delpin</span>
                     </p>
                     {liveMap.levelDbScan.scannedAt && (
                       <p className="text-[10px] text-[#69E5EA] tabular-nums">
                         1:1 Scan: {liveMap.levelDbScan.chunkCount} chunks ({liveMap.levelDbScan.sourceLabel})
                       </p>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGuiScreen('main');
+                        setPackGuiModalOpen(true);
+                      }}
+                      className="nether-btn nether-btn--quiet h-7 w-full text-[11px]"
+                    >
+                      <Gamepad2 size={12} aria-hidden="true" />
+                      <span>Preview In-Game GUI</span>
+                    </button>
                   </div>
                 )}
 
@@ -2213,6 +2279,288 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
           </section>
         </aside>
       </div>
+
+      {/* Interactive Bedrock In-Game Pack GUI Preview & Quick Pin Modal */}
+      {packGuiModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="In-game Bedrock Pack GUI preview"
+        >
+          <div className="nc-surface w-full max-w-md rounded-2xl border border-white/[0.12] bg-[#161221] p-5 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] pb-3">
+              <div>
+                <div className="flex items-center gap-2 text-xs font-mono text-[#69E5EA]">
+                  <Gamepad2 size={14} aria-hidden="true" />
+                  <span>Bedrock UI · @minecraft/server-ui v1.3.0</span>
+                </div>
+                <h2 className="mt-1 text-base font-bold text-[#F3EEFC]">
+                  {guiScreen === 'main'
+                    ? 'Nebula Craft · Live Map'
+                    : guiScreen === 'base'
+                      ? 'Marquer ma Base'
+                      : guiScreen === 'pin'
+                        ? 'Ajouter un Pin / Repère'
+                        : guiScreen === 'info'
+                          ? 'Coords, Biome & Portail'
+                          : guiScreen === 'delpin'
+                            ? 'Supprimer un Pin'
+                            : 'Aide Commandes Chat'}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPackGuiModalOpen(false)}
+                aria-label="Close Pack GUI preview"
+                className="rounded-lg p-1 text-[#A297BC] hover:bg-white/[0.06] hover:text-[#F3EEFC]"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {(() => {
+              const refPlayer = dimPlayers[0] ?? liveMap.players[0];
+              const refX = Math.round(refPlayer?.x ?? camera.x);
+              const refY = Math.round(refPlayer?.y ?? 72);
+              const refZ = Math.round(refPlayer?.z ?? camera.z);
+              const refDim = refPlayer?.dimension ?? dimension;
+              const sampler = createBiomeAtlasSampler(effectiveSeedText);
+              const refBiome = sampler.sample(refX, refZ, refDim, depthMode).name;
+              const refLinked = getLinkedCoords(refX, refZ, refDim);
+
+              if (guiScreen === 'main') {
+                return (
+                  <div className="space-y-3">
+                    <div className="rounded-xl bg-[#0B0912] p-3 font-mono text-xs text-[#B8AED0] ring-1 ring-white/[0.06] space-y-1 tabular-nums">
+                      <div>Position : <span className="text-[#F3EEFC]">X {refX} · Y {refY} · Z {refZ}</span></div>
+                      <div>Monde : <span className="text-[#69E5EA]">{DIMENSION_META[refDim].short}</span> · Biome : <span className="text-[#9BE6B0]">{refBiome}</span></div>
+                      <div className="pt-1 text-[10px] text-[#A297BC]">
+                        Ouverture en jeu : <span className="text-[#F3EEFC]">!map</span> / <span className="text-[#F3EEFC]">!gui</span>
+                        {liveMap.settings.inGameGuiEnabled && liveMap.settings.guiTriggerItem !== 'none'
+                          ? ` ou Sneak + ${liveMap.settings.guiTriggerItem === 'recovery_compass' ? 'Recovery Compass' : liveMap.settings.guiTriggerItem === 'clock' ? 'Horloge' : 'Boussole'}`
+                          : ''}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2">
+                      <button type="button" onClick={() => setGuiScreen('base')} className="nether-btn nether-btn--quiet h-9 justify-start px-3 text-xs">
+                        <Compass size={14} className="text-[#9BE6B0]" />
+                        <span>Marquer ma Base</span>
+                      </button>
+                      <button type="button" onClick={() => setGuiScreen('pin')} className="nether-btn nether-btn--quiet h-9 justify-start px-3 text-xs">
+                        <MapPin size={14} className="text-[#E8C66A]" />
+                        <span>Ajouter un Pin / Repère</span>
+                      </button>
+                      <button type="button" onClick={() => setGuiScreen('info')} className="nether-btn nether-btn--quiet h-9 justify-start px-3 text-xs">
+                        <LocateFixed size={14} className="text-[#69E5EA]" />
+                        <span>Coords, Biome &amp; Portail 1:8</span>
+                      </button>
+                      <button type="button" onClick={() => setGuiScreen('delpin')} className="nether-btn nether-btn--quiet h-9 justify-start px-3 text-xs text-[#FF8F92]">
+                        <Trash2 size={14} />
+                        <span>Supprimer un Pin</span>
+                      </button>
+                      <button type="button" onClick={() => setGuiScreen('help')} className="nether-btn nether-btn--quiet h-9 justify-start px-3 text-xs">
+                        <Search size={14} className="text-[#A78BFA]" />
+                        <span>Aide Commandes Chat</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              }
+
+              if (guiScreen === 'base') {
+                return (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!canOperate) return;
+                      const ok = await sim.addMapStructure({
+                        type: 'base',
+                        label: guiBaseName.trim() || 'Base Principale',
+                        x: refX,
+                        y: guiIncludeY ? refY : null,
+                        z: refZ,
+                        dimension: refDim,
+                      });
+                      if (ok) {
+                        setPackGuiModalOpen(false);
+                      }
+                    }}
+                    className="space-y-3"
+                  >
+                    <p className="font-mono text-[11px] text-[#9BE6B0] tabular-nums">
+                      Position cible : X {refX} · Y {refY} · Z {refZ} ({DIMENSION_META[refDim].short})
+                    </p>
+                    <div className="space-y-1">
+                      <label className="text-xs text-[#B8AED0]">Nom de la base</label>
+                      <input
+                        type="text"
+                        value={guiBaseName}
+                        onChange={(e) => setGuiBaseName(e.target.value)}
+                        className="h-9 w-full rounded-lg bg-[#0B0912] px-3 text-xs text-[#F3EEFC] ring-1 ring-white/[0.08]"
+                        required
+                      />
+                    </div>
+                    <label className="flex items-center gap-2 text-xs text-[#F3EEFC]">
+                      <input type="checkbox" checked={guiIncludeY} onChange={(e) => setGuiIncludeY(e.target.checked)} className="accent-[#9BE6B0]" />
+                      <span>Inclure l&apos;altitude Y ({refY})</span>
+                    </label>
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <button type="button" onClick={() => setGuiScreen('main')} className="nether-btn nether-btn--quiet h-8 px-3 text-xs">
+                        Retour
+                      </button>
+                      {canOperate && (
+                        <button type="submit" className="nether-btn nether-btn--primary h-8 px-3 text-xs">
+                          Envoyer sur la Carte
+                        </button>
+                      )}
+                    </div>
+                  </form>
+                );
+              }
+
+              if (guiScreen === 'pin') {
+                return (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!canOperate) return;
+                      const ok = await sim.addMapStructure({
+                        type: guiPinType,
+                        label: guiPinName.trim() || STRUCTURE_META[guiPinType].label,
+                        x: refX,
+                        y: guiIncludeY ? refY : null,
+                        z: refZ,
+                        dimension: refDim,
+                      });
+                      if (ok) {
+                        setGuiPinName('');
+                        setPackGuiModalOpen(false);
+                      }
+                    }}
+                    className="space-y-3"
+                  >
+                    <div className="space-y-1">
+                      <label className="text-xs text-[#B8AED0]">Type de structure / repère</label>
+                      <select
+                        value={guiPinType}
+                        onChange={(e) => setGuiPinType(e.target.value as LiveMapStructureType)}
+                        className="h-9 w-full rounded-lg bg-[#0B0912] px-2.5 text-xs text-[#F3EEFC] ring-1 ring-white/[0.08]"
+                      >
+                        {(Object.keys(STRUCTURE_META) as LiveMapStructureType[]).map((key) => (
+                          <option key={key} value={key}>{STRUCTURE_META[key].label}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs text-[#B8AED0]">Nom du repère</label>
+                      <input
+                        type="text"
+                        value={guiPinName}
+                        onChange={(e) => setGuiPinName(e.target.value)}
+                        placeholder="Ex: Village Nord"
+                        className="h-9 w-full rounded-lg bg-[#0B0912] px-3 text-xs text-[#F3EEFC] ring-1 ring-white/[0.08]"
+                      />
+                    </div>
+                    <label className="flex items-center gap-2 text-xs text-[#F3EEFC]">
+                      <input type="checkbox" checked={guiIncludeY} onChange={(e) => setGuiIncludeY(e.target.checked)} className="accent-[#A78BFA]" />
+                      <span>Inclure l&apos;altitude Y ({refY})</span>
+                    </label>
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <button type="button" onClick={() => setGuiScreen('main')} className="nether-btn nether-btn--quiet h-8 px-3 text-xs">
+                        Retour
+                      </button>
+                      {canOperate && (
+                        <button type="submit" className="nether-btn nether-btn--primary h-8 px-3 text-xs">
+                          Enregistrer Pin
+                        </button>
+                      )}
+                    </div>
+                  </form>
+                );
+              }
+
+              if (guiScreen === 'info') {
+                return (
+                  <div className="space-y-3">
+                    <div className="rounded-xl bg-[#0B0912] p-3 font-mono text-xs text-[#B8AED0] ring-1 ring-white/[0.06] space-y-1.5 tabular-nums">
+                      <div>Position : <span className="text-[#F3EEFC]">X {refX} · Y {refY} · Z {refZ}</span></div>
+                      <div>Dimension : <span className="text-[#69E5EA]">{DIMENSION_META[refDim].label}</span></div>
+                      <div>Biome : <span className="text-[#9BE6B0]">{refBiome}</span></div>
+                      <div>Chunk : <span className="text-[#F3EEFC]">C {Math.floor(refX / 16)}, {Math.floor(refZ / 16)}</span></div>
+                      <div>
+                        {refLinked
+                          ? <>Portail {refLinked.label} (1:8) : <span className="text-[#FFB875]">X {refLinked.x} · Z {refLinked.z}</span></>
+                          : <span className="text-[#A297BC]">Ratio Portail 1:8 non applicable dans L&apos;End</span>}
+                      </div>
+                    </div>
+                    <button type="button" onClick={() => setGuiScreen('main')} className="nether-btn nether-btn--quiet h-8 w-full text-xs">
+                      Retour au Menu
+                    </button>
+                  </div>
+                );
+              }
+
+              if (guiScreen === 'delpin') {
+                const match = liveMap.structures.find(
+                  (s) => s.label.toLowerCase() === guiDeleteName.trim().toLowerCase(),
+                );
+                return (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!canAdmin || !match) return;
+                      const ok = await sim.deleteMapStructure(match.id);
+                      if (ok) {
+                        setGuiDeleteName('');
+                        setPackGuiModalOpen(false);
+                      }
+                    }}
+                    className="space-y-3"
+                  >
+                    <div className="space-y-1">
+                      <label className="text-xs text-[#B8AED0]">Nom exact du repère</label>
+                      <input
+                        type="text"
+                        value={guiDeleteName}
+                        onChange={(e) => setGuiDeleteName(e.target.value)}
+                        placeholder={liveMap.structures[0]?.label ?? 'Ex: Base Principale'}
+                        className="h-9 w-full rounded-lg bg-[#0B0912] px-3 text-xs text-[#F3EEFC] ring-1 ring-white/[0.08]"
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <button type="button" onClick={() => setGuiScreen('main')} className="nether-btn nether-btn--quiet h-8 px-3 text-xs">
+                        Retour
+                      </button>
+                      {canAdmin && (
+                        <button type="submit" disabled={!match} className="nether-btn nether-btn--quiet h-8 px-3 text-xs text-[#FF8F92] disabled:opacity-40">
+                          Supprimer Pin
+                        </button>
+                      )}
+                    </div>
+                  </form>
+                );
+              }
+
+              return (
+                <div className="space-y-3">
+                  <div className="rounded-xl bg-[#0B0912] p-3 text-xs text-[#B8AED0] ring-1 ring-white/[0.06] space-y-1.5">
+                    <div><span className="font-mono text-[#69E5EA]">!map</span> / <span className="font-mono text-[#69E5EA]">!gui</span> — Ouvrir ce menu GUI Bedrock</div>
+                    <div><span className="font-mono text-[#F3EEFC]">!base &lt;nom&gt;</span> — Marquer sa base</div>
+                    <div><span className="font-mono text-[#F3EEFC]">!pin [type] &lt;nom&gt;</span> — Ajouter un repère</div>
+                    <div><span className="font-mono text-[#F3EEFC]">!delpin &lt;nom&gt;</span> — Supprimer un repère</div>
+                    <div><span className="font-mono text-[#F3EEFC]">Sneak + Item</span> — Ouvrir le GUI rapidement</div>
+                  </div>
+                  <button type="button" onClick={() => setGuiScreen('main')} className="nether-btn nether-btn--quiet h-8 w-full text-xs">
+                    Retour au Menu
+                  </button>
+                </div>
+              );
+            })()}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
