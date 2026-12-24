@@ -772,6 +772,7 @@ cmd_update() {
     if [[ -n "$dirty" ]]; then
       fail "Modifications locales détectées ; update annulé sans toucher aux fichiers. Chemins : $(printf '%s\n' "$dirty" | cut -c4- | paste -sd, - | sed 's/,/, /g')"
       printf '  Inspecte avec « git -C %s diff », puis « git -C %s stash push -u » avant de relancer ncraft update.\n' "$APP_DIR" "$APP_DIR" >&2
+      printf '  La remisée contient tes modifications : « git -C %s stash list », « git -C %s stash pop » pour les récupérer ; ne la jette jamais sans l’avoir inspectée.\n' "$APP_DIR" "$APP_DIR" >&2
       restore_runtime_versions || true
       return 1
     fi
