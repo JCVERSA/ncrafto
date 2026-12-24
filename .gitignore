@@ -7,29 +7,12 @@ coverage/
 .env*
 !.env.example
 
-# Runtime data; keep the manually curated catalogue in Git.
-data/state.json
-data/bedrock-chatbot/
-data/worlds.json
-data/.world-import-*/
-data/.world-upload-*.zip
-data/panel.pid
-data/panel.pid.*
-data/playit/
-data/state.json.*.tmp
-data/state.json.corrupt-*
-data/server.log*
-data/runtime/
-data/snapshots/
-data/recovery.json
-data/recovery.json.*.tmp
-data/monitoring.json
-data/monitoring.json.*.tmp
-data/players.json
-data/players.json.*.tmp
-data/audit.json
-data/audit.json.*.tmp
-data/panel-users.json
-data/panel-users.json.*.tmp
-data/*.zip
+# Runtime data. Everything the panel writes under DATA_DIR (default `data/`) is
+# ignored, with the manually curated version catalogue as the only exception.
+# The panel also writes .ncraft-runtime-settings.json, welcome-message.json,
+# allowlist/bans/moderation-settings.json and .ncraft-world-switch.pending.json
+# there; an explicit list kept drifting behind and left `ncraft update` blocked
+# by untracked runtime files.
+data/*
+!data/versions.json
 bedrock/server/

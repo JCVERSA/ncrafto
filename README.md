@@ -289,7 +289,7 @@ Mount `DATA_DIR` and, if needed, `BEDROCK_SERVER_DIR` as persistent volumes for 
 | `data/recovery.json`, `data/monitoring.json`, `data/players.json` | Crash-recovery policy, 30s resource alert thresholds/history, and observed XUID roster metadata. |
 | `~/.portwarp/` | Private Portwarp CLI profile for the current Linux user; managed only by `pwrp`, never copied to `.env` or moved by Nebula Craft. |
 | `data/server.log` | Rotating Bedrock log, limited to 10 MiB with a `.1` copy. |
-| `data/panel.log`, `data/panel.pid` | `ncraft` manager log and PID. |
+| `data/panel.log`, `data/panel.pid` | `ncraft` manager log and PID. Everything under `data/` is runtime state and Git-ignored, except the curated `data/versions.json` catalogue. |
 | `data/playit/` | Private default agent secret file; an existing Playit configuration at `~/.local/share/playit/secret.toml` may also be reused. |
 | `data/versions.json` | Manually maintained catalog; never replaced by `.env` or a Deploy operation. |
 | `data/runtime/` | Local OpenSSL 1.1 dependencies for older BDS versions; ignored by Git. |

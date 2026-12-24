@@ -46,6 +46,30 @@ test('paths are reported verbatim, including nested and generated ones', () => {
   assert.deepEqual(result.blocked, ['data/panel.pid.unverified-20261224T042339', 'docs/ARCHITECTURE.md']);
 });
 
+test('untracked runtime files inside DATA_DIR never block an update', () => {
+  const dirty = '?? data/.ncraft-runtime-settings.json\n?? data/welcome-message.json\n?? data/allowlist.json';
+  const result = classifyChanges(dirty, { runtimeDirectory: 'data' });
+  assert.equal(result.classification, 'runtime');
+  assert.deepEqual(result.runtime, ['data/.ncraft-runtime-settings.json', 'data/welcome-message.json', 'data/allowlist.json']);
+
+  // An untracked file outside the runtime directory is a real change.
+  const outside = classifyChanges('?? scripts/notes.md', { runtimeDirectory: 'data' });
+  assert.equal(outside.classification, 'blocked');
+
+  // Without a runtime directory nothing untracked is excused.
+  assert.equal(classifyChanges('?? data/welcome-message.json').classification, 'blocked');
+  // A custom in-repo DATA_DIR is honoured, and a prefix match must be a path segment.
+  assert.equal(classifyChanges('?? storage/x.json', { runtimeDirectory: 'storage' }).classification, 'runtime');
+  assert.equal(classifyChanges('?? storage2/x.json', { runtimeDirectory: 'storage' }).classification, 'blocked');
+});
+
+test('only the tracked catalogue is parked before the fast-forward', async () => {
+  const manager = await readFile(path.join(projectDirectory, 'manage.sh'), 'utf8');
+  assert.match(manager, /grep -qx 'data\/versions\.json'/);
+  assert.match(manager, /node "\$UPDATE_GUARD" "\$runtime_prefix"/);
+  assert.match(manager, /realpath --relative-to="\$APP_DIR" "\$PANEL_DATA_DIR"/);
+});
+
 test('manage.sh normalises mode-only permissions instead of refusing', async () => {
   const manager = await readFile(path.join(projectDirectory, 'manage.sh'), 'utf8');
   assert.match(manager, /restore_mode_only_changes\(\)/);

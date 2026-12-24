@@ -241,17 +241,22 @@ restore_runtime_versions() {
 # setup both produce it). Restore the recorded mode when — and only when — the
 # diff for every dirty path contains no line change at all.
 restore_mode_only_changes() {
-  local line path restored=()
-  while IFS= read -r line; do
-    [[ -n "$line" ]] || continue
-    path="${line:3}"
+  local path line restored=() candidates=()
+  if (( $# > 0 )); then
+    candidates=("$@")
+  else
+    while IFS= read -r line; do
+      [[ -n "$line" ]] || continue
+      candidates+=("${line:3}")
+    done <<< "$(git -C "$APP_DIR" status --porcelain --untracked-files=normal)"
+  fi
+  for path in "${candidates[@]}"; do
     # Porcelain quotes unusual paths; those are never treated as harmless.
     [[ "$path" != \"* ]] || return 1
-    [[ "${line:0:2}" == ' M' ]] || return 1
     [[ "$(git -C "$APP_DIR" diff --summary HEAD -- "$path")" == " mode change "* ]] || return 1
     [[ -z "$(git -C "$APP_DIR" diff --numstat HEAD -- "$path" | awk '$1 != 0 || $2 != 0')" ]] || return 1
     restored+=("$path")
-  done <<< "$(git -C "$APP_DIR" status --porcelain --untracked-files=normal)"
+  done
   (( ${#restored[@]} > 0 )) || return 1
   if ! git -C "$APP_DIR" checkout HEAD -- "${restored[@]}"; then
     fail 'Restauration des permissions locales impossible ; update annulé.'
@@ -818,22 +823,41 @@ cmd_update() {
   require_repo || return 1
   load_runtime_paths || return 1
   load_panel_config || return 1
-  local dirty guard was_running=0 old_rev new_rev bind_result attempt=0
+  local dirty guard classification was_running=0 old_rev new_rev bind_result attempt=0 runtime_prefix paths
+  local -a blocked_paths=()
+  # Runtime state lives in DATA_DIR; with the default it sits inside the clone.
+  runtime_prefix="$(realpath --relative-to="$APP_DIR" "$PANEL_DATA_DIR" 2>/dev/null || true)"
+  [[ "$runtime_prefix" == /* || "$runtime_prefix" == ../* ]] && runtime_prefix=""
   dirty="$(git -C "$APP_DIR" status --porcelain --untracked-files=normal)"
   if [[ -n "$dirty" ]]; then
-    # Two harmless classes are normalised in place; anything else refuses below.
+    # Runtime state never blocks; permission-only changes are normalised in
+    # place; everything else is refused below with its real paths.
     while [[ -n "$dirty" ]] && (( attempt < 3 )); do
       attempt=$((attempt + 1))
-      guard="$(printf '%s\n' "$dirty" | node "$UPDATE_GUARD")"
-      if [[ "${guard%%$'\n'*}" == runtime ]]; then
-        park_runtime_versions || return 1
-      elif ! restore_mode_only_changes; then
-        break
-      fi
-      dirty="$(git -C "$APP_DIR" status --porcelain --untracked-files=normal)"
+      guard="$(printf '%s\n' "$dirty" | node "$UPDATE_GUARD" "$runtime_prefix")"
+      classification="${guard%%$'\n'*}"
+      paths="$(printf '%s\n' "$guard" | tail -n +2)"
+      case "$classification" in
+        clean) break ;;
+        runtime)
+          if printf '%s\n' "$paths" | grep -qx 'data/versions.json'; then
+            park_runtime_versions || return 1
+            dirty="$(git -C "$APP_DIR" status --porcelain --untracked-files=normal)"
+            continue
+          fi
+          # Untracked state inside DATA_DIR is left untouched: the update never writes it.
+          info "Fichiers d’exécution dans DATA_DIR, ignorés par la mise à jour : $(printf '%s\n' "$paths" | paste -sd, - | sed 's/,/, /g')"
+          break ;;
+        *)
+          # Only the blocked paths are candidates; runtime state stays exempt.
+          mapfile -t blocked_paths <<< "$paths"
+          restore_mode_only_changes "${blocked_paths[@]}" || break
+          dirty="$(git -C "$APP_DIR" status --porcelain --untracked-files=normal)" ;;
+      esac
     done
-    if [[ -n "$dirty" ]]; then
-      fail "Modifications locales détectées ; update annulé sans toucher aux fichiers. Chemins : $(printf '%s\n' "$dirty" | cut -c4- | paste -sd, - | sed 's/,/, /g')"
+    guard="$(printf '%s\n' "$dirty" | node "$UPDATE_GUARD" "$runtime_prefix" || true)"
+    if [[ "${guard%%$'\n'*}" == blocked ]]; then
+      fail "Modifications locales détectées ; update annulé sans toucher aux fichiers. Chemins : $(printf '%s\n' "$guard" | tail -n +2 | paste -sd, - | sed 's/,/, /g')"
       printf '  Inspecte avec « git -C %s diff », puis « git -C %s stash push -u » avant de relancer ncraft update.\n' "$APP_DIR" "$APP_DIR" >&2
       printf '  La remisée contient tes modifications : « git -C %s stash list », « git -C %s stash pop » pour les récupérer ; ne la jette jamais sans l’avoir inspectée.\n' "$APP_DIR" "$APP_DIR" >&2
       restore_runtime_versions || true
