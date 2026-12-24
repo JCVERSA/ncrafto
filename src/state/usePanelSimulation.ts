@@ -13,6 +13,7 @@ import {
   createInitialNotifications,
   createInitialPacks,
   createInitialPlayers,
+  createInitialPlayerRecords,
   createInitialSnapshots,
   createInitialWorlds,
   DEFAULT_MONITORING_SETTINGS,
@@ -23,6 +24,12 @@ import {
   DEFAULT_WELCOME_MESSAGE,
   DEFAULT_GAMERULES_SNAPSHOT,
 } from '../data/mockPanelData.ts';
+import {
+  buildRecordsCsvClient,
+  createEmptyPlayerRecords,
+  hydratePlayerRecords,
+  sanitizeTagClient,
+} from '../data/playerDefaults.ts';
 import type {
   ActivityCategory,
   ActivityEvent,
@@ -47,8 +54,21 @@ import type {
   PanelRole,
   PanelTabId,
   PanelToast,
+  BulkPlayerActionRequest,
+  BulkPlayerActionResult,
   PipelineStep,
+  BanAppealStatus,
   PlayerActionPayload,
+  PlayerAnnouncementTemplate,
+  PlayerKit,
+  PlayerLiveEvent,
+  PlayerLiveEventType,
+  PlayerMacro,
+  PlayerModerationPolicy,
+  PlayerRecordsSnapshot,
+  PlayerUndoEntry,
+  PlayerWarningSeverity,
+  PlayerWaypoint,
   RecoverySettings,
   RecoveryState,
   ScheduledRestartSettings,
@@ -265,6 +285,9 @@ export function usePanelSimulation() {
   const [welcomeMessage, setWelcomeMessage] = useState<WelcomeMessageSettings>(DEFAULT_WELCOME_MESSAGE);
   const [gamerules, setGamerules] = useState<GamerulesSnapshot>(DEFAULT_GAMERULES_SNAPSHOT);
   const [players, setPlayers] = useState<ManagedPlayer[]>(() => createInitialPlayers());
+  const [playerRecords, setPlayerRecords] = useState<PlayerRecordsSnapshot>(() => createInitialPlayerRecords());
+  const [focusedPlayerName, setFocusedPlayerName] = useState<string | null>(null);
+  const [playerUndoByName, setPlayerUndoByName] = useState<Record<string, PlayerUndoEntry>>({});
   const [allowlistEnabled, setAllowlistEnabledState] = useState(false);
   const [allowlistEntries, setAllowlistEntries] = useState<AllowlistEntry[]>(() => createInitialAllowlist());
   const [banEntries, setBanEntries] = useState<BanEntry[]>(() => createInitialBans());
@@ -451,6 +474,8 @@ export function usePanelSimulation() {
     setWorlds([]);
     setPacks([]);
     setPlayers([]);
+    setPlayerRecords(createEmptyPlayerRecords());
+    setPlayerUndoByName({});
     setBackendPlayersOnline(0);
     setSnapshots([]);
     setAllowlistEntries([]);
@@ -531,6 +556,7 @@ export function usePanelSimulation() {
     if (snap.snapshots) setSnapshots(snap.snapshots);
     if (snap.snapshotSettings) setSnapshotSettings((prev) => ({ ...prev, ...snap.snapshotSettings }));
     if (snap.players) setPlayers(snap.players);
+    if (snap.playerRecords) setPlayerRecords(hydratePlayerRecords(snap.playerRecords));
     if (typeof snap.allowlistEnabled === 'boolean') setAllowlistEnabledState(snap.allowlistEnabled);
     if (snap.allowlistEntries) setAllowlistEntries(snap.allowlistEntries);
     if (snap.banEntries) setBanEntries(snap.banEntries);
@@ -633,6 +659,9 @@ export function usePanelSimulation() {
             totalPlaytimeSeconds?: number;
           }>;
           playersOnline?: number | null;
+          playerRecords?: PlayerRecordsSnapshot;
+          event?: PlayerLiveEvent;
+          records?: PlayerRecordsSnapshot;
           state?: Parameters<typeof extractNcraftServerUpdate>[0];
           error?: string;
         };
@@ -642,6 +671,9 @@ export function usePanelSimulation() {
           }
           if (Array.isArray(msg.players)) {
             setPlayers(mapNcraftPlayers(msg.players, activeConfigAdminXuidsRef.current));
+          }
+          if (msg.playerRecords && typeof msg.playerRecords === 'object') {
+            setPlayerRecords(hydratePlayerRecords(msg.playerRecords));
           }
           if (typeof msg.playersOnline === 'number') {
             setBackendPlayersOnline(msg.playersOnline);
@@ -671,6 +703,14 @@ export function usePanelSimulation() {
           if (typeof msg.playersOnline === 'number') {
             setBackendPlayersOnline(msg.playersOnline);
           }
+        } else if (msg.type === 'player-event' && msg.event) {
+          const incoming = msg.event;
+          setPlayerRecords((prev) => {
+            if (prev.events.some((ev) => ev.id === incoming.id)) return prev;
+            return { ...prev, events: [incoming, ...prev.events].slice(0, 250) };
+          });
+        } else if (msg.type === 'player-records' && msg.records) {
+          setPlayerRecords(hydratePlayerRecords(msg.records));
         } else if (msg.type === 'state' && msg.state) {
           const update = extractNcraftServerUpdate(msg.state);
           if (update.serverStatus) setServerStatus(update.serverStatus);
@@ -2508,10 +2548,23 @@ export function usePanelSimulation() {
         const nextOp = !p.isOperator;
         pushLog('BDS', `${nextOp ? 'Opped' : 'De-opped'}: ${p.name} (simulated)`, 'info');
         recordActivity('security', nextOp ? 'Granted operator' : 'Revoked operator', `${p.name} (${p.xuid})`);
+        setPlayerRecords((records) => ({
+          ...records,
+          events: [{
+            id: `pe-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            type: 'op' as const,
+            playerId: p.id,
+            playerName: p.name,
+            summary: `${nextOp ? 'Granted' : 'Revoked'} operator role for ${p.name}.`,
+            actor: demoUser,
+            timestamp: new Date().toISOString(),
+            durationSeconds: null,
+          }, ...records.events].slice(0, 250),
+        }));
         return { ...p, isOperator: nextOp };
       }),
     );
-  }, [backendConnected, capabilities.canAdmin, notify, players, pushLog, recordActivity, refreshBackendState]);
+  }, [backendConnected, capabilities.canAdmin, demoUser, notify, players, pushLog, recordActivity, refreshBackendState]);
 
   const togglePlayerPresence = useCallback((playerId: string) => {
     if (!capabilities.canOperate) return;
@@ -2526,12 +2579,39 @@ export function usePanelSimulation() {
         if (p.id !== playerId) return p;
         const baseTotal = p.totalPlaytimeSeconds ?? 0;
         let nextTotal = baseTotal;
+        let sessionDuration: number | null = null;
         if (p.online && p.sessionStartedAt) {
           const started = Date.parse(p.sessionStartedAt);
           if (!Number.isNaN(started) && nowMs > started) {
-            nextTotal += Math.floor((nowMs - started) / 1000);
+            sessionDuration = Math.floor((nowMs - started) / 1000);
+            nextTotal += sessionDuration;
           }
         }
+        const wasOnline = p.online;
+        const startedAt = p.sessionStartedAt;
+        setPlayerRecords((records) => ({
+          ...records,
+          events: [{
+            id: `pe-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            type: (wasOnline ? 'leave' : 'join') as 'leave' | 'join',
+            playerId: p.id,
+            playerName: p.name,
+            summary: wasOnline ? `${p.name} left the server.` : `${p.name} joined the server.`,
+            actor: 'server',
+            timestamp: nowIso,
+            durationSeconds: sessionDuration,
+          }, ...records.events].slice(0, 250),
+          sessions: wasOnline && startedAt && sessionDuration !== null
+            ? [{
+                id: `sess-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                playerId: p.id,
+                playerName: p.name,
+                startedAt,
+                endedAt: nowIso,
+                durationSeconds: sessionDuration,
+              }, ...records.sessions].slice(0, 500)
+            : records.sessions,
+        }));
         return {
           ...p,
           online: !p.online,
@@ -2570,6 +2650,19 @@ export function usePanelSimulation() {
       notify('warning', `${target.name} kicked`, 'Simulated disconnect sent to Bedrock console.');
       const nowMs = Date.now();
       const nowIso = new Date(nowMs).toISOString();
+      setPlayerRecords((records) => ({
+        ...records,
+        events: [{
+          id: `pe-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          type: 'kick' as const,
+          playerId: target.id,
+          playerName: target.name,
+          summary: `Kicked ${target.name}: Removed by moderator`,
+          actor: demoUser,
+          timestamp: nowIso,
+          durationSeconds: null,
+        }, ...records.events].slice(0, 250),
+      }));
       return prev.map((p) => {
         if (p.id !== playerId) return p;
         const baseTotal = p.totalPlaytimeSeconds ?? 0;
@@ -2585,7 +2678,7 @@ export function usePanelSimulation() {
         };
       });
     });
-  }, [activeConfig.levelName, activeWorld?.name, backendConnected, capabilities.canOperate, notify, players, pushLog, recordActivity]);
+  }, [activeConfig.levelName, activeWorld?.name, backendConnected, capabilities.canOperate, demoUser, notify, players, pushLog, recordActivity]);
 
   const whisperPlayer = useCallback((playerId: string, message: string) => {
     if (!capabilities.canOperate) {
@@ -2609,8 +2702,44 @@ export function usePanelSimulation() {
     pushLog('EXEC', `> /tell ${target.name} ${clean}`, 'exec');
     pushLog('CHAT', `[Server -> ${target.name}] ${clean}`, 'success');
     recordActivity('lifecycle', 'Sent whisper', `Whispered ${target.name}: "${clean}"`);
+    setPlayerRecords((records) => ({
+      ...records,
+      events: [{
+        id: `pe-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        type: 'whisper' as const,
+        playerId: target.id,
+        playerName: target.name,
+        summary: `Whispered ${target.name}: "${clean.slice(0, 80)}${clean.length > 80 ? '…' : ''}"`,
+        actor: demoUser,
+        timestamp: new Date().toISOString(),
+        durationSeconds: null,
+      }, ...records.events].slice(0, 250),
+    }));
     notify('success', `Whispered ${target.name}`, clean);
-  }, [backendConnected, capabilities.canOperate, notify, players, pushLog, recordActivity]);
+  }, [backendConnected, capabilities.canOperate, demoUser, notify, players, pushLog, recordActivity]);
+
+  const appendDemoPlayerEvent = useCallback((input: {
+    type: PlayerLiveEventType;
+    playerId: string;
+    playerName: string;
+    summary: string;
+    durationSeconds?: number | null;
+  }) => {
+    const ev: PlayerLiveEvent = {
+      id: `pe-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      type: input.type,
+      playerId: input.playerId,
+      playerName: input.playerName,
+      summary: input.summary,
+      actor: demoUser,
+      timestamp: new Date().toISOString(),
+      durationSeconds: input.durationSeconds ?? null,
+    };
+    setPlayerRecords((prev) => ({
+      ...prev,
+      events: [ev, ...prev.events].slice(0, 250),
+    }));
+  }, [demoUser]);
 
   const runPlayerAction = useCallback(async (playerId: string, payload: PlayerActionPayload): Promise<boolean> => {
     if (!capabilities.canOperate) {
@@ -2624,6 +2753,28 @@ export function usePanelSimulation() {
     const target = players.find((p) => p.id === playerId);
     if (!target) return false;
 
+    const actionLabel = payload.action === 'gamemode'
+      ? `Set ${target.name} to ${payload.gamemode}`
+      : payload.action === 'heal'
+        ? `Healed & fed ${target.name}`
+        : payload.action === 'clear-effects'
+          ? `Cleared effects on ${target.name}`
+          : payload.action === 'effect'
+            ? `Applied ${payload.effect.replace(/_/g, ' ')} (lvl ${(payload.amplifier ?? 0) + 1}, ${payload.durationSeconds ?? 120}s) to ${target.name}`
+            : payload.action === 'give-xp'
+              ? `Gave ${payload.levels ?? 5} XP levels to ${target.name}`
+              : payload.action === 'tp-spawn'
+                ? `Teleported ${target.name} to spawn`
+                : payload.action === 'tp-coords'
+                  ? `Teleported ${target.name} to ${payload.x}, ${payload.y}, ${payload.z}`
+                  : payload.action === 'kill'
+                    ? `Killed ${target.name}`
+                    : payload.action === 'clear-inventory'
+                      ? `Cleared inventory of ${target.name}`
+                      : payload.action === 'give'
+                        ? `Gave ${payload.amount ?? 1}x ${payload.item} to ${target.name}`
+                        : `Teleported ${target.name} to ${payload.targetName}`;
+
     if (backendConnected) {
       const res = await apiRequest<{ ok?: boolean }>('/api/server/players/action', {
         method: 'POST',
@@ -2636,43 +2787,1015 @@ export function usePanelSimulation() {
         notify('error', 'Player action failed', res.error);
         return false;
       }
-      const actionLabel = payload.action === 'gamemode'
-        ? `Set ${target.name} to ${payload.gamemode}`
-        : payload.action === 'heal'
-          ? `Healed & fed ${target.name}`
-          : payload.action === 'clear-effects'
-            ? `Cleared effects on ${target.name}`
-            : payload.action === 'give-xp'
-              ? `Gave ${payload.levels ?? 5} XP levels to ${target.name}`
-              : payload.action === 'tp-spawn'
-                ? `Teleported ${target.name} to spawn`
-                : payload.action === 'kill'
-                  ? `Killed ${target.name}`
-                  : payload.action === 'clear-inventory'
-                    ? `Cleared inventory of ${target.name}`
-                    : payload.action === 'give'
-                      ? `Gave ${payload.amount ?? 1}x ${payload.item} to ${target.name}`
-                      : `Teleported ${target.name} to ${payload.targetName}`;
+      if (payload.action === 'effect' || payload.action === 'gamemode' || payload.action === 'tp-coords' || payload.action === 'tp-player') {
+        const undoEntry: PlayerUndoEntry = payload.action === 'effect'
+          ? { playerName: target.name, label: `Clear ${payload.effect.replace(/_/g, ' ')}`, restorePayload: { action: 'clear-effects' }, timestamp: new Date().toISOString() }
+          : payload.action === 'gamemode'
+            ? { playerName: target.name, label: 'Restore Survival mode', restorePayload: { action: 'gamemode', gamemode: 'survival' }, timestamp: new Date().toISOString() }
+            : { playerName: target.name, label: 'Return to Spawn', restorePayload: { action: 'tp-spawn' }, timestamp: new Date().toISOString() };
+        setPlayerUndoByName((prev) => ({ ...prev, [target.name.toLowerCase()]: undoEntry }));
+      }
       notify('success', 'Action dispatched', actionLabel);
       return true;
     }
 
     if (payload.action === 'gamemode') {
       pushLog('EXEC', `> gamemode ${payload.gamemode} "${target.name}"`, 'exec');
-      notify('success', 'Gamemode updated', `Set ${target.name} to ${payload.gamemode}.`);
     } else if (payload.action === 'heal') {
       pushLog('EXEC', `> effect "${target.name}" instant_health 1 10 true`, 'exec');
-      notify('success', 'Player healed', `Applied Instant Health & Saturation to ${target.name}.`);
     } else if (payload.action === 'clear-effects') {
       pushLog('EXEC', `> effect "${target.name}" clear`, 'exec');
-      notify('success', 'Effects cleared', `Cleared active status effects on ${target.name}.`);
+    } else if (payload.action === 'effect') {
+      pushLog('EXEC', `> effect "${target.name}" ${payload.effect} ${payload.durationSeconds ?? 120} ${payload.amplifier ?? 0} true`, 'exec');
+    } else if (payload.action === 'tp-spawn') {
+      pushLog('EXEC', `> tp "${target.name}" 0 ~ 0`, 'exec');
+    } else if (payload.action === 'tp-coords') {
+      pushLog('EXEC', `> tp "${target.name}" ${payload.x} ${payload.y} ${payload.z}`, 'exec');
     } else if (payload.action === 'tp-player') {
       pushLog('EXEC', `> tp "${target.name}" "${payload.targetName}"`, 'exec');
-      notify('success', 'Teleported', `Teleported ${target.name} to ${payload.targetName}.`);
+    } else if (payload.action === 'give-xp') {
+      pushLog('EXEC', `> xp ${payload.levels ?? 5}L "${target.name}"`, 'exec');
+    } else if (payload.action === 'give') {
+      pushLog('EXEC', `> give "${target.name}" ${payload.item} ${payload.amount ?? 1}`, 'exec');
+    } else if (payload.action === 'kill') {
+      pushLog('EXEC', `> kill "${target.name}"`, 'exec');
+    } else if (payload.action === 'clear-inventory') {
+      pushLog('EXEC', `> clear "${target.name}"`, 'exec');
     }
-    recordActivity('lifecycle', 'Player quick action', `${payload.action} -> ${target.name}`);
+    if (payload.action === 'effect' || payload.action === 'gamemode' || payload.action === 'tp-coords' || payload.action === 'tp-player') {
+      const undoEntry: PlayerUndoEntry = payload.action === 'effect'
+        ? { playerName: target.name, label: `Clear ${payload.effect.replace(/_/g, ' ')}`, restorePayload: { action: 'clear-effects' }, timestamp: new Date().toISOString() }
+        : payload.action === 'gamemode'
+          ? { playerName: target.name, label: 'Restore Survival mode', restorePayload: { action: 'gamemode', gamemode: 'survival' }, timestamp: new Date().toISOString() }
+          : { playerName: target.name, label: 'Return to Spawn', restorePayload: { action: 'tp-spawn' }, timestamp: new Date().toISOString() };
+      setPlayerUndoByName((prev) => ({ ...prev, [target.name.toLowerCase()]: undoEntry }));
+    }
+    notify('success', 'Action dispatched', actionLabel);
+    recordActivity('lifecycle', 'Player quick action', actionLabel);
+    appendDemoPlayerEvent({
+      type: 'preset',
+      playerId: target.id,
+      playerName: target.name,
+      summary: actionLabel,
+    });
     return true;
-  }, [backendConnected, capabilities.canOperate, notify, players, pushLog, recordActivity, serverStatus]);
+  }, [appendDemoPlayerEvent, backendConnected, capabilities.canOperate, notify, players, pushLog, recordActivity, serverStatus]);
+
+  const issuePlayerWarning = useCallback(async (params: {
+    playerId: string;
+    playerName: string;
+    reason: string;
+    severity: PlayerWarningSeverity;
+    notifyInGame: boolean;
+  }): Promise<{ ok: boolean; error?: string }> => {
+    if (!capabilities.canOperate) {
+      notify('error', 'Action restricted', 'Operator role or higher is required.');
+      return { ok: false, error: 'Operator role required.' };
+    }
+    const cleanReason = params.reason.trim();
+    if (!cleanReason) return { ok: false, error: 'Enter a reason first.' };
+
+    if (backendConnected) {
+      const res = await apiRequest<{ records?: PlayerRecordsSnapshot }>('/api/server/players/warnings', {
+        method: 'POST',
+        body: {
+          playerId: params.playerId,
+          playerName: params.playerName,
+          reason: cleanReason,
+          severity: params.severity,
+          notifyInGame: params.notifyInGame,
+        },
+      });
+      if (!res.ok) {
+        notify('error', 'Could not save warning', res.error);
+        return { ok: false, error: res.error };
+      }
+      if (res.data.records) setPlayerRecords(hydratePlayerRecords(res.data.records));
+      notify('warning', params.severity === 'strike' ? 'Strike issued' : 'Warning logged', `${params.playerName}: ${cleanReason}`);
+      return { ok: true };
+    }
+
+    const now = new Date().toISOString();
+    const record = {
+      id: `warn-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      caseNumber: playerRecords.nextCaseNumber,
+      playerId: params.playerId,
+      playerName: params.playerName,
+      reason: cleanReason,
+      severity: params.severity,
+      active: true,
+      createdBy: demoUser,
+      createdAt: now,
+      resolvedAt: null,
+      resolvedBy: null,
+      notifiedInGame: Boolean(params.notifyInGame && serverStatus === 'running'),
+    };
+    if (record.notifiedInGame) {
+      pushLog('EXEC', `> tell "${params.playerName}" [${params.severity.toUpperCase()}] ${cleanReason}`, 'exec');
+    }
+    setPlayerRecords((prev) => ({
+      ...prev,
+      nextCaseNumber: Math.max(prev.nextCaseNumber, (record.caseNumber ?? 1000) + 1),
+      warnings: [{ ...record, caseNumber: prev.nextCaseNumber }, ...prev.warnings],
+    }));
+    appendDemoPlayerEvent({
+      type: params.severity,
+      playerId: params.playerId,
+      playerName: params.playerName,
+      summary: `${params.severity === 'strike' ? 'Strike' : 'Warning'} issued: ${cleanReason}`,
+    });
+    recordActivity('security', params.severity === 'strike' ? 'Issued strike' : 'Issued warning', `${params.playerName}: ${cleanReason}`);
+    notify('warning', params.severity === 'strike' ? 'Strike issued' : 'Warning logged', `${params.playerName}: ${cleanReason}`);
+    return { ok: true };
+  }, [appendDemoPlayerEvent, backendConnected, capabilities.canOperate, demoUser, notify, playerRecords.nextCaseNumber, pushLog, recordActivity, serverStatus]);
+
+  const togglePlayerWarningActive = useCallback(async (warningId: string, active: boolean) => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner can resolve or reopen warnings.');
+      return;
+    }
+    if (backendConnected) {
+      const res = await apiRequest<{ records?: PlayerRecordsSnapshot }>(`/api/server/players/warnings/${encodeURIComponent(warningId)}`, {
+        method: 'PATCH',
+        body: { active },
+      });
+      if (!res.ok) {
+        notify('error', 'Update failed', res.error);
+        return;
+      }
+      if (res.data.records) setPlayerRecords(res.data.records);
+      notify('success', active ? 'Record reopened' : 'Record resolved', 'Player moderation history updated.');
+      return;
+    }
+    const now = new Date().toISOString();
+    setPlayerRecords((prev) => {
+      const target = prev.warnings.find((w) => w.id === warningId);
+      if (!target) return prev;
+      appendDemoPlayerEvent({
+        type: target.severity,
+        playerId: target.playerId,
+        playerName: target.playerName,
+        summary: `${active ? 'Reopened' : 'Resolved'} ${target.severity}: ${target.reason}`,
+      });
+      return {
+        ...prev,
+        warnings: prev.warnings.map((w) => w.id === warningId
+          ? { ...w, active, resolvedAt: active ? null : now, resolvedBy: active ? null : demoUser }
+          : w),
+      };
+    });
+    notify('success', active ? 'Record reopened' : 'Record resolved', 'Moderation history updated.');
+  }, [appendDemoPlayerEvent, backendConnected, capabilities.canAdmin, demoUser, notify]);
+
+  const deletePlayerWarning = useCallback(async (warningId: string) => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner can delete warnings.');
+      return;
+    }
+    if (backendConnected) {
+      const res = await apiRequest<{ records?: PlayerRecordsSnapshot }>(`/api/server/players/warnings/${encodeURIComponent(warningId)}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) {
+        notify('error', 'Delete failed', res.error);
+        return;
+      }
+      if (res.data.records) setPlayerRecords(res.data.records);
+      notify('info', 'Record deleted', 'Removed from player history.');
+      return;
+    }
+    setPlayerRecords((prev) => ({
+      ...prev,
+      warnings: prev.warnings.filter((w) => w.id !== warningId),
+    }));
+    notify('info', 'Record deleted', 'Removed from player history.');
+  }, [backendConnected, capabilities.canAdmin, notify]);
+
+  const addPlayerNote = useCallback(async (params: {
+    playerId: string;
+    playerName: string;
+    content: string;
+    pinned?: boolean;
+  }): Promise<{ ok: boolean; error?: string }> => {
+    if (!capabilities.canOperate) {
+      notify('error', 'Action restricted', 'Operator role or higher is required.');
+      return { ok: false, error: 'Operator role required.' };
+    }
+    const clean = params.content.trim();
+    if (!clean) return { ok: false, error: 'Enter a note before saving.' };
+    if (backendConnected) {
+      const res = await apiRequest<{ records?: PlayerRecordsSnapshot }>('/api/server/players/notes', {
+        method: 'POST',
+        body: {
+          playerId: params.playerId,
+          playerName: params.playerName,
+          content: clean,
+          pinned: Boolean(params.pinned),
+        },
+      });
+      if (!res.ok) {
+        notify('error', 'Could not save note', res.error);
+        return { ok: false, error: res.error };
+      }
+      if (res.data.records) setPlayerRecords(res.data.records);
+      notify('success', 'Note saved', `Added staff note for ${params.playerName}.`);
+      return { ok: true };
+    }
+    const note = {
+      id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      playerId: params.playerId,
+      playerName: params.playerName,
+      content: clean,
+      author: demoUser,
+      createdAt: new Date().toISOString(),
+      pinned: Boolean(params.pinned),
+    };
+    setPlayerRecords((prev) => ({
+      ...prev,
+      notes: [note, ...prev.notes],
+    }));
+    appendDemoPlayerEvent({
+      type: 'note',
+      playerId: params.playerId,
+      playerName: params.playerName,
+      summary: `Staff note added: ${clean.slice(0, 80)}${clean.length > 80 ? '…' : ''}`,
+    });
+    notify('success', 'Note saved', `Added staff note for ${params.playerName}.`);
+    return { ok: true };
+  }, [appendDemoPlayerEvent, backendConnected, capabilities.canOperate, demoUser, notify]);
+
+  const togglePlayerNotePin = useCallback(async (noteId: string) => {
+    if (!capabilities.canOperate) return;
+    if (backendConnected) {
+      const res = await apiRequest<{ records?: PlayerRecordsSnapshot }>(`/api/server/players/notes/${encodeURIComponent(noteId)}`, {
+        method: 'PATCH',
+      });
+      if (res.ok && res.data.records) setPlayerRecords(res.data.records);
+      return;
+    }
+    setPlayerRecords((prev) => ({
+      ...prev,
+      notes: prev.notes.map((n) => (n.id === noteId ? { ...n, pinned: !n.pinned } : n)),
+    }));
+  }, [backendConnected, capabilities.canOperate]);
+
+  const deletePlayerNote = useCallback(async (noteId: string) => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner can delete staff notes.');
+      return;
+    }
+    if (backendConnected) {
+      const res = await apiRequest<{ records?: PlayerRecordsSnapshot }>(`/api/server/players/notes/${encodeURIComponent(noteId)}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) {
+        notify('error', 'Delete failed', res.error);
+        return;
+      }
+      if (res.data.records) setPlayerRecords(res.data.records);
+      notify('info', 'Note deleted', 'Removed staff note.');
+      return;
+    }
+    setPlayerRecords((prev) => ({
+      ...prev,
+      notes: prev.notes.filter((n) => n.id !== noteId),
+    }));
+    notify('info', 'Note deleted', 'Removed staff note.');
+  }, [backendConnected, capabilities.canAdmin, notify]);
+
+  const runBulkPlayerAction = useCallback(async (request: BulkPlayerActionRequest): Promise<BulkPlayerActionResult | null> => {
+    if (!capabilities.canOperate) {
+      notify('error', 'Action restricted', 'Operator role or higher is required.');
+      return null;
+    }
+    if (request.action === 'allowlist-add' && !capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner can bulk-add players to the allowlist.');
+      return null;
+    }
+    if (request.playerNames.length === 0) return null;
+    const offlineAllowed = request.action === 'allowlist-add' || request.action === 'warn' || request.action === 'tag-add' || request.action === 'tag-remove';
+    if (!offlineAllowed && serverStatus !== 'running') {
+      notify('warning', 'Server offline', 'Start the server first to run live bulk actions.');
+      return null;
+    }
+
+    if (backendConnected) {
+      const res = await apiRequest<BulkPlayerActionResult & { records?: PlayerRecordsSnapshot; moderation?: { allowlist?: Array<{ name: string; xuid: string; ignoresPlayerLimit: boolean; addedAt: string }> } }>(
+        '/api/server/players/bulk-action',
+        { method: 'POST', body: request },
+      );
+      if (!res.ok) {
+        notify('error', 'Bulk action failed', res.error);
+        return null;
+      }
+      if (res.data.records) {
+        setPlayerRecords(hydratePlayerRecords(res.data.records));
+      }
+      if (res.data.moderation?.allowlist) {
+        setAllowlistEntries(res.data.moderation.allowlist.map((entry) => ({
+          id: `allow-${entry.name.toLowerCase()}`,
+          name: entry.name,
+          xuid: entry.xuid || '',
+          note: entry.ignoresPlayerLimit ? 'Bypasses player limit' : 'Allowed player',
+          addedAt: entry.addedAt,
+          addedBy: demoUser,
+        })));
+      }
+      notify(
+        res.data.failed.length > 0 ? 'warning' : 'success',
+        `Bulk ${request.action} complete`,
+        `${res.data.succeeded.length}/${res.data.total} players updated${res.data.failed.length ? ` · ${res.data.failed.length} skipped` : ''}.`,
+      );
+      return res.data;
+    }
+
+    const succeeded: string[] = [];
+    const failed: Array<{ name: string; error: string }> = [];
+    for (const name of request.playerNames) {
+      const key = name.toLowerCase();
+      if (request.action === 'allowlist-add') {
+        const player = players.find((p) => p.name.toLowerCase() === key);
+        setAllowlistEntries((prev) => {
+          if (prev.some((e) => e.name.toLowerCase() === key)) return prev;
+          return [{
+            id: `al-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            name,
+            xuid: player?.xuid || '2535400000000000',
+            note: 'Added via bulk action',
+            addedAt: new Date().toISOString(),
+            addedBy: demoUser,
+          }, ...prev];
+        });
+        succeeded.push(name);
+      } else if (request.action === 'kick') {
+        const nowMs = Date.now();
+        const nowIso = new Date(nowMs).toISOString();
+        setPlayers((prev) => prev.map((p) => {
+          if (p.name.toLowerCase() !== key || !p.online) return p;
+          const started = p.sessionStartedAt ? Date.parse(p.sessionStartedAt) : Number.NaN;
+          const extra = !Number.isNaN(started) && nowMs > started ? Math.floor((nowMs - started) / 1000) : 0;
+          return { ...p, online: false, pingMs: null, lastSeenAt: nowIso, sessionStartedAt: null, totalPlaytimeSeconds: (p.totalPlaytimeSeconds ?? 0) + extra };
+        }));
+        pushLog('EXEC', `> kick "${name}" ${request.reason || 'Removed by moderator'}`, 'exec');
+        succeeded.push(name);
+      } else if (request.action === 'warn') {
+        const reason = request.reason?.trim() || 'Bulk moderation warning';
+        const nowIso = new Date().toISOString();
+        setPlayerRecords((prev) => ({
+          ...prev,
+          nextCaseNumber: prev.nextCaseNumber + 1,
+          warnings: [{
+            id: `warn-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            caseNumber: prev.nextCaseNumber,
+            playerId: players.find((p) => p.name.toLowerCase() === key)?.id ?? name,
+            playerName: name,
+            reason,
+            severity: 'warning',
+            active: true,
+            createdBy: demoUser,
+            createdAt: nowIso,
+            resolvedAt: null,
+            resolvedBy: null,
+            notifiedInGame: serverStatus === 'running',
+          }, ...prev.warnings],
+        }));
+        succeeded.push(name);
+      } else if (request.action === 'tag-add' || request.action === 'tag-remove') {
+        const cleanTag = sanitizeTagClient(request.tag ?? '');
+        if (!cleanTag) {
+          failed.push({ name, error: 'Invalid tag.' });
+          continue;
+        }
+        setPlayerRecords((prev) => {
+          const current = [...(prev.tags[key] ?? [])];
+          const next = request.action === 'tag-add'
+            ? (current.some((t) => t.toLowerCase() === cleanTag.toLowerCase()) ? current : [...current, cleanTag].slice(0, 12))
+            : current.filter((t) => t.toLowerCase() !== cleanTag.toLowerCase());
+          return { ...prev, tags: { ...prev.tags, [key]: next } };
+        });
+        pushLog('EXEC', `> tag "${name}" ${request.action === 'tag-add' ? 'add' : 'remove'} ${cleanTag}`, 'exec');
+        succeeded.push(name);
+      } else if (request.action === 'effect') {
+        pushLog('EXEC', `> effect "${name}" ${request.effect ?? 'speed'} ${request.durationSeconds ?? 120} ${request.amplifier ?? 0} true`, 'exec');
+        succeeded.push(name);
+      } else if (request.action === 'give-xp') {
+        pushLog('EXEC', `> xp ${request.levels ?? 5}L "${name}"`, 'exec');
+        succeeded.push(name);
+      } else if (request.action === 'kit') {
+        const kit = playerRecords.kits.find((k) => k.id === request.kitId);
+        if (!kit) {
+          failed.push({ name, error: 'Kit not found.' });
+          continue;
+        }
+        pushLog('EXEC', `> give kit "${kit.name}" -> "${name}" (${kit.items.length} items)`, 'exec');
+        succeeded.push(name);
+      } else if (request.action === 'title') {
+        pushLog('EXEC', `> title "${name}" title ${request.title ?? ''}`, 'exec');
+        succeeded.push(name);
+      } else {
+        pushLog('EXEC', `> bulk ${request.action} "${name}"`, 'exec');
+        succeeded.push(name);
+      }
+    }
+    const summary = `Bulk ${request.action}: ${succeeded.length}/${request.playerNames.length} succeeded.`;
+    appendDemoPlayerEvent({
+      type: 'bulk',
+      playerId: 'bulk',
+      playerName: `${succeeded.length} players`,
+      summary,
+    });
+    recordActivity('security', 'Bulk player action', summary);
+    notify('success', `Bulk ${request.action} complete`, `${succeeded.length}/${request.playerNames.length} players updated.`);
+    return { action: request.action, total: request.playerNames.length, succeeded, failed };
+  }, [appendDemoPlayerEvent, backendConnected, capabilities.canAdmin, capabilities.canOperate, demoUser, notify, playerRecords.kits, players, pushLog, recordActivity, serverStatus]);
+
+  const focusPlayer = useCallback((playerName: string) => {
+    const clean = playerName.trim();
+    if (!clean) return;
+    setFocusedPlayerName(clean);
+    setActiveTab('players');
+  }, [setActiveTab]);
+
+  const clearFocusedPlayer = useCallback(() => {
+    setFocusedPlayerName(null);
+  }, []);
+
+  const undoLastPlayerAction = useCallback(async (playerName: string): Promise<boolean> => {
+    const entry = playerUndoByName[playerName.toLowerCase()];
+    if (!entry) return false;
+    const player = players.find((p) => p.name.toLowerCase() === playerName.toLowerCase());
+    if (!player) return false;
+    const ok = await runPlayerAction(player.id, entry.restorePayload);
+    if (ok) {
+      setPlayerUndoByName((prev) => {
+        const next = { ...prev };
+        delete next[playerName.toLowerCase()];
+        return next;
+      });
+    }
+    return ok;
+  }, [playerUndoByName, players, runPlayerAction]);
+
+  const sendPlayerMessage = useCallback(async (params: {
+    target: string;
+    mode: 'title' | 'actionbar' | 'chat';
+    title: string;
+    subtitle?: string;
+  }): Promise<boolean> => {
+    if (!capabilities.canOperate) {
+      notify('error', 'Action restricted', 'Operator role or higher is required.');
+      return false;
+    }
+    if (serverStatus !== 'running') {
+      notify('warning', 'Server offline', 'Start the Bedrock server first to send live messages.');
+      return false;
+    }
+    const cleanTitle = params.title.trim();
+    const cleanSubtitle = (params.subtitle ?? '').trim();
+    if (!cleanTitle) {
+      notify('warning', 'Message required', 'Enter text before sending.');
+      return false;
+    }
+    if (backendConnected) {
+      const res = await apiRequest<{ ok?: boolean; records?: PlayerRecordsSnapshot }>('/api/server/players/message', {
+        method: 'POST',
+        body: { target: params.target, mode: params.mode, title: cleanTitle, subtitle: cleanSubtitle },
+      });
+      if (!res.ok) {
+        notify('error', 'Message failed', res.error);
+        return false;
+      }
+      if (res.data.records) setPlayerRecords(hydratePlayerRecords(res.data.records));
+      notify('success', 'Message delivered', `Sent ${params.mode} to ${params.target === '@a' ? 'all players' : params.target}.`);
+      return true;
+    }
+    pushLog('EXEC', `> ${params.mode} ${params.target} ${cleanTitle}${cleanSubtitle ? ` / ${cleanSubtitle}` : ''}`, 'exec');
+    appendDemoPlayerEvent({
+      type: params.mode === 'title' ? 'title' : 'announcement',
+      playerId: params.target === '@a' ? 'server' : params.target,
+      playerName: params.target === '@a' ? 'Everyone' : params.target,
+      summary: `Sent ${params.mode} to ${params.target === '@a' ? 'all players' : params.target}: "${cleanTitle.slice(0, 60)}"`,
+    });
+    notify('success', 'Message delivered', `Simulated ${params.mode} to ${params.target === '@a' ? 'all players' : params.target}.`);
+    return true;
+  }, [appendDemoPlayerEvent, backendConnected, capabilities.canOperate, notify, pushLog, serverStatus]);
+
+  const runServerQuickAction = useCallback(async (action: 'heal-all' | 'tp-all-spawn' | 'clear-ground-items' | 'slow-lobby' | 'clear-all-effects'): Promise<boolean> => {
+    if (!capabilities.canOperate) {
+      notify('error', 'Action restricted', 'Operator role or higher is required.');
+      return false;
+    }
+    if (serverStatus !== 'running') {
+      notify('warning', 'Server offline', 'Start the Bedrock server first to run server-wide actions.');
+      return false;
+    }
+    const labels: Record<typeof action, string> = {
+      'heal-all': 'Healed and fed all online players.',
+      'tp-all-spawn': 'Summoned all online players to spawn.',
+      'clear-ground-items': 'Cleared dropped ground items.',
+      'slow-lobby': 'Applied 30s lobby slowness to all players.',
+      'clear-all-effects': 'Cleared active effects from all players.',
+    };
+    if (backendConnected) {
+      const res = await apiRequest<{ ok?: boolean; records?: PlayerRecordsSnapshot }>('/api/server/players/server-action', {
+        method: 'POST',
+        body: { action },
+      });
+      if (!res.ok) {
+        notify('error', 'Server action failed', res.error);
+        return false;
+      }
+      if (res.data.records) setPlayerRecords(hydratePlayerRecords(res.data.records));
+      notify('success', 'Server action sent', labels[action]);
+      return true;
+    }
+    pushLog('EXEC', `> server-action ${action}`, 'exec');
+    appendDemoPlayerEvent({
+      type: 'server-action',
+      playerId: 'server',
+      playerName: 'Server',
+      summary: labels[action],
+    });
+    notify('success', 'Server action sent', labels[action]);
+    return true;
+  }, [appendDemoPlayerEvent, backendConnected, capabilities.canOperate, notify, pushLog, serverStatus]);
+
+  const togglePlayerFreeze = useCallback(async (params: {
+    playerId: string;
+    playerName: string;
+    freeze: boolean;
+    reason?: string;
+    previousGamemode?: 'survival' | 'creative' | 'adventure' | 'spectator' | null;
+    returnToSpawn?: boolean;
+  }): Promise<boolean> => {
+    if (!capabilities.canOperate) {
+      notify('error', 'Action restricted', 'Operator role or higher is required.');
+      return false;
+    }
+    if (backendConnected) {
+      const res = await apiRequest<{ ok?: boolean; records?: PlayerRecordsSnapshot }>('/api/server/players/freeze', {
+        method: 'POST',
+        body: {
+          playerId: params.playerId,
+          name: params.playerName,
+          freeze: params.freeze,
+          reason: params.reason,
+          previousGamemode: params.previousGamemode,
+          returnToSpawn: params.returnToSpawn,
+        },
+      });
+      if (!res.ok) {
+        notify('error', params.freeze ? 'Freeze failed' : 'Release failed', res.error);
+        return false;
+      }
+      if (res.data.records) setPlayerRecords(hydratePlayerRecords(res.data.records));
+      notify(params.freeze ? 'warning' : 'success', params.freeze ? `${params.playerName} frozen` : `${params.playerName} released`, params.freeze ? (params.reason || 'Moved to holding cell.') : 'Normal movement & gamemode restored.');
+      return true;
+    }
+    const key = params.playerName.toLowerCase();
+    const jailWp = playerRecords.waypoints.find((w) => w.isJail) ?? playerRecords.waypoints[0] ?? null;
+    setPlayerRecords((prev) => {
+      const rest = prev.frozen.filter((f) => f.playerName.toLowerCase() !== key);
+      return {
+        ...prev,
+        frozen: params.freeze
+          ? [{
+              playerId: params.playerId,
+              playerName: params.playerName,
+              reason: params.reason?.trim() || 'Temporarily held by staff',
+              frozenBy: demoUser,
+              frozenAt: new Date().toISOString(),
+              previousGamemode: params.previousGamemode ?? 'survival',
+              waypointId: jailWp?.id ?? null,
+            }, ...rest]
+          : rest,
+      };
+    });
+    appendDemoPlayerEvent({
+      type: params.freeze ? 'freeze' : 'unfreeze',
+      playerId: params.playerId,
+      playerName: params.playerName,
+      summary: params.freeze
+        ? `Froze ${params.playerName} in holding: ${params.reason?.trim() || 'Temporarily held by staff'}`
+        : `Released ${params.playerName} from holding.`,
+    });
+    pushLog('EXEC', `> ${params.freeze ? 'freeze' : 'release'} "${params.playerName}"`, 'exec');
+    notify(params.freeze ? 'warning' : 'success', params.freeze ? `${params.playerName} frozen` : `${params.playerName} released`, params.freeze ? (params.reason || 'Moved to holding cell.') : 'Normal movement & gamemode restored.');
+    return true;
+  }, [appendDemoPlayerEvent, backendConnected, capabilities.canOperate, demoUser, notify, playerRecords.waypoints, pushLog]);
+
+  const updatePlayerTag = useCallback(async (playerName: string, tag: string, mode: 'add' | 'remove'): Promise<boolean> => {
+    if (!capabilities.canOperate) {
+      notify('error', 'Action restricted', 'Operator role or higher is required.');
+      return false;
+    }
+    const cleanTag = sanitizeTagClient(tag);
+    if (!cleanTag) {
+      notify('warning', 'Invalid tag', 'Use 1–20 letters, numbers, dashes, or underscores.');
+      return false;
+    }
+    if (backendConnected) {
+      const res = await apiRequest<{ ok?: boolean; records?: PlayerRecordsSnapshot }>('/api/server/players/tags', {
+        method: 'POST',
+        body: { name: playerName, tag: cleanTag, mode },
+      });
+      if (!res.ok) {
+        notify('error', 'Tag update failed', res.error);
+        return false;
+      }
+      if (res.data.records) setPlayerRecords(hydratePlayerRecords(res.data.records));
+      notify('success', mode === 'add' ? 'Tag added' : 'Tag removed', `${cleanTag} on ${playerName}`);
+      return true;
+    }
+    const key = playerName.toLowerCase();
+    setPlayerRecords((prev) => {
+      const current = [...(prev.tags[key] ?? [])];
+      const next = mode === 'add'
+        ? (current.some((t) => t.toLowerCase() === cleanTag.toLowerCase()) ? current : [...current, cleanTag].slice(0, 12))
+        : current.filter((t) => t.toLowerCase() !== cleanTag.toLowerCase());
+      return { ...prev, tags: { ...prev.tags, [key]: next } };
+    });
+    appendDemoPlayerEvent({
+      type: 'tag',
+      playerId: playerName,
+      playerName,
+      summary: `${mode === 'add' ? 'Added' : 'Removed'} tag "${cleanTag}" on ${playerName}.`,
+    });
+    pushLog('EXEC', `> tag "${playerName}" ${mode} ${cleanTag}`, 'exec');
+    notify('success', mode === 'add' ? 'Tag added' : 'Tag removed', `${cleanTag} on ${playerName}`);
+    return true;
+  }, [appendDemoPlayerEvent, backendConnected, capabilities.canOperate, notify, pushLog]);
+
+  const saveWaypoint = useCallback(async (wp: Omit<PlayerWaypoint, 'id'> & { id?: string }): Promise<boolean> => {
+    if (!capabilities.canOperate) {
+      notify('error', 'Action restricted', 'Operator role or higher is required.');
+      return false;
+    }
+    if (backendConnected) {
+      const res = await apiRequest<{ records?: PlayerRecordsSnapshot }>('/api/server/players/waypoints', {
+        method: 'POST',
+        body: wp,
+      });
+      if (!res.ok) {
+        notify('error', 'Waypoint failed', res.error);
+        return false;
+      }
+      if (res.data.records) setPlayerRecords(hydratePlayerRecords(res.data.records));
+      notify('success', 'Waypoint saved', `${wp.name} (${wp.x}, ${wp.y}, ${wp.z})`);
+      return true;
+    }
+    const nextWp: PlayerWaypoint = { ...wp, id: wp.id || `wp-${Date.now()}` };
+    setPlayerRecords((prev) => {
+      const cleared = nextWp.isJail ? prev.waypoints.map((w) => ({ ...w, isJail: false })) : prev.waypoints;
+      const exists = cleared.some((w) => w.id === nextWp.id);
+      return { ...prev, waypoints: exists ? cleared.map((w) => (w.id === nextWp.id ? nextWp : w)) : [...cleared, nextWp] };
+    });
+    notify('success', 'Waypoint saved', `${nextWp.name} (${nextWp.x}, ${nextWp.y}, ${nextWp.z})`);
+    return true;
+  }, [backendConnected, capabilities.canOperate, notify]);
+
+  const deleteWaypoint = useCallback(async (id: string): Promise<boolean> => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner can delete waypoints.');
+      return false;
+    }
+    if (backendConnected) {
+      const res = await apiRequest<{ records?: PlayerRecordsSnapshot }>(`/api/server/players/waypoints/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (!res.ok) { notify('error', 'Delete failed', res.error); return false; }
+      if (res.data.records) setPlayerRecords(hydratePlayerRecords(res.data.records));
+      notify('info', 'Waypoint deleted', 'Removed from saved teleport list.');
+      return true;
+    }
+    setPlayerRecords((prev) => ({ ...prev, waypoints: prev.waypoints.filter((w) => w.id !== id) }));
+    notify('info', 'Waypoint deleted', 'Removed from saved teleport list.');
+    return true;
+  }, [backendConnected, capabilities.canAdmin, notify]);
+
+  const saveAnnouncement = useCallback(async (tpl: Omit<PlayerAnnouncementTemplate, 'id'> & { id?: string }): Promise<boolean> => {
+    if (!capabilities.canOperate) {
+      notify('error', 'Action restricted', 'Operator role or higher is required.');
+      return false;
+    }
+    if (backendConnected) {
+      const res = await apiRequest<{ records?: PlayerRecordsSnapshot }>('/api/server/players/announcements', {
+        method: 'POST',
+        body: tpl,
+      });
+      if (!res.ok) { notify('error', 'Template failed', res.error); return false; }
+      if (res.data.records) setPlayerRecords(hydratePlayerRecords(res.data.records));
+      notify('success', 'Template saved', tpl.label);
+      return true;
+    }
+    const nextTpl: PlayerAnnouncementTemplate = { ...tpl, id: tpl.id || `ann-${Date.now()}` };
+    setPlayerRecords((prev) => {
+      const exists = prev.announcements.some((a) => a.id === nextTpl.id);
+      return { ...prev, announcements: exists ? prev.announcements.map((a) => (a.id === nextTpl.id ? nextTpl : a)) : [...prev.announcements, nextTpl] };
+    });
+    notify('success', 'Template saved', nextTpl.label);
+    return true;
+  }, [backendConnected, capabilities.canOperate, notify]);
+
+  const deleteAnnouncement = useCallback(async (id: string): Promise<boolean> => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner can delete templates.');
+      return false;
+    }
+    if (backendConnected) {
+      const res = await apiRequest<{ records?: PlayerRecordsSnapshot }>(`/api/server/players/announcements/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (!res.ok) { notify('error', 'Delete failed', res.error); return false; }
+      if (res.data.records) setPlayerRecords(hydratePlayerRecords(res.data.records));
+      notify('info', 'Template deleted', 'Removed announcement preset.');
+      return true;
+    }
+    setPlayerRecords((prev) => ({ ...prev, announcements: prev.announcements.filter((a) => a.id !== id) }));
+    notify('info', 'Template deleted', 'Removed announcement preset.');
+    return true;
+  }, [backendConnected, capabilities.canAdmin, notify]);
+
+  const saveKit = useCallback(async (kit: Omit<PlayerKit, 'id'> & { id?: string }): Promise<boolean> => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner can create or edit kits.');
+      return false;
+    }
+    if (backendConnected) {
+      const res = await apiRequest<{ records?: PlayerRecordsSnapshot }>('/api/server/players/kits', { method: 'POST', body: kit });
+      if (!res.ok) { notify('error', 'Kit save failed', res.error); return false; }
+      if (res.data.records) setPlayerRecords(hydratePlayerRecords(res.data.records));
+      notify('success', 'Kit saved', `${kit.name} (${kit.items.length} items)`);
+      return true;
+    }
+    const nextKit: PlayerKit = { ...kit, id: kit.id || `kit-${Date.now()}` };
+    setPlayerRecords((prev) => {
+      const exists = prev.kits.some((k) => k.id === nextKit.id);
+      return { ...prev, kits: exists ? prev.kits.map((k) => (k.id === nextKit.id ? nextKit : k)) : [...prev.kits, nextKit] };
+    });
+    notify('success', 'Kit saved', `${nextKit.name} (${nextKit.items.length} items)`);
+    return true;
+  }, [backendConnected, capabilities.canAdmin, notify]);
+
+  const deleteKit = useCallback(async (id: string): Promise<boolean> => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner can delete kits.');
+      return false;
+    }
+    if (backendConnected) {
+      const res = await apiRequest<{ records?: PlayerRecordsSnapshot }>(`/api/server/players/kits/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (!res.ok) { notify('error', 'Delete failed', res.error); return false; }
+      if (res.data.records) setPlayerRecords(hydratePlayerRecords(res.data.records));
+      notify('info', 'Kit deleted', 'Removed kit preset.');
+      return true;
+    }
+    setPlayerRecords((prev) => ({ ...prev, kits: prev.kits.filter((k) => k.id !== id) }));
+    notify('info', 'Kit deleted', 'Removed kit preset.');
+    return true;
+  }, [backendConnected, capabilities.canAdmin, notify]);
+
+  const giveKit = useCallback(async (playerName: string, kitId: string): Promise<boolean> => {
+    if (!capabilities.canOperate) {
+      notify('error', 'Action restricted', 'Operator role or higher is required.');
+      return false;
+    }
+    if (serverStatus !== 'running') {
+      notify('warning', 'Server offline', 'Start the Bedrock server first to deliver kits.');
+      return false;
+    }
+    const kit = playerRecords.kits.find((k) => k.id === kitId);
+    if (!kit) return false;
+    if (backendConnected) {
+      const res = await apiRequest<{ ok?: boolean; records?: PlayerRecordsSnapshot }>('/api/server/players/kit/give', {
+        method: 'POST',
+        body: { name: playerName, kitId },
+      });
+      if (!res.ok) { notify('error', 'Kit delivery failed', res.error); return false; }
+      if (res.data.records) setPlayerRecords(hydratePlayerRecords(res.data.records));
+      notify('success', 'Kit delivered', `${kit.name} → ${playerName}`);
+      return true;
+    }
+    pushLog('EXEC', `> give kit "${kit.name}" -> "${playerName}" (${kit.items.length} items)`, 'exec');
+    appendDemoPlayerEvent({
+      type: 'kit',
+      playerId: playerName,
+      playerName,
+      summary: `Delivered kit "${kit.name}" (${kit.items.length} items) to ${playerName}.`,
+    });
+    notify('success', 'Kit delivered', `${kit.name} → ${playerName}`);
+    return true;
+  }, [appendDemoPlayerEvent, backendConnected, capabilities.canOperate, notify, playerRecords.kits, pushLog, serverStatus]);
+
+  const saveMacro = useCallback(async (macro: Omit<PlayerMacro, 'id'> & { id?: string }): Promise<boolean> => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner can manage macros.');
+      return false;
+    }
+    if (backendConnected) {
+      const res = await apiRequest<{ records?: PlayerRecordsSnapshot }>('/api/server/players/macros', { method: 'POST', body: macro });
+      if (!res.ok) { notify('error', 'Macro save failed', res.error); return false; }
+      if (res.data.records) setPlayerRecords(hydratePlayerRecords(res.data.records));
+      notify('success', 'Macro saved', `${macro.name} (${macro.steps.length} steps)`);
+      return true;
+    }
+    const nextMacro: PlayerMacro = { ...macro, id: macro.id || `macro-${Date.now()}` };
+    setPlayerRecords((prev) => {
+      const exists = prev.macros.some((m) => m.id === nextMacro.id);
+      return { ...prev, macros: exists ? prev.macros.map((m) => (m.id === nextMacro.id ? nextMacro : m)) : [...prev.macros, nextMacro] };
+    });
+    notify('success', 'Macro saved', `${nextMacro.name} (${nextMacro.steps.length} steps)`);
+    return true;
+  }, [backendConnected, capabilities.canAdmin, notify]);
+
+  const deleteMacro = useCallback(async (id: string): Promise<boolean> => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner can delete macros.');
+      return false;
+    }
+    if (backendConnected) {
+      const res = await apiRequest<{ records?: PlayerRecordsSnapshot }>(`/api/server/players/macros/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (!res.ok) { notify('error', 'Delete failed', res.error); return false; }
+      if (res.data.records) setPlayerRecords(hydratePlayerRecords(res.data.records));
+      notify('info', 'Macro deleted', 'Removed action macro.');
+      return true;
+    }
+    setPlayerRecords((prev) => ({ ...prev, macros: prev.macros.filter((m) => m.id !== id) }));
+    notify('info', 'Macro deleted', 'Removed action macro.');
+    return true;
+  }, [backendConnected, capabilities.canAdmin, notify]);
+
+  const runMacro = useCallback(async (playerName: string, macroId: string): Promise<boolean> => {
+    if (!capabilities.canOperate) {
+      notify('error', 'Action restricted', 'Operator role or higher is required.');
+      return false;
+    }
+    if (serverStatus !== 'running') {
+      notify('warning', 'Server offline', 'Start the Bedrock server first to run macros.');
+      return false;
+    }
+    const macro = playerRecords.macros.find((m) => m.id === macroId);
+    if (!macro) return false;
+    if (backendConnected) {
+      const res = await apiRequest<{ ok?: boolean; records?: PlayerRecordsSnapshot }>('/api/server/players/macro/run', {
+        method: 'POST',
+        body: { name: playerName, macroId },
+      });
+      if (!res.ok) { notify('error', 'Macro failed', res.error); return false; }
+      if (res.data.records) setPlayerRecords(hydratePlayerRecords(res.data.records));
+      notify('success', 'Macro executed', `${macro.name} → ${playerName}`);
+      return true;
+    }
+    pushLog('EXEC', `> macro "${macro.name}" -> "${playerName}" (${macro.steps.length} steps)`, 'exec');
+    appendDemoPlayerEvent({
+      type: 'macro',
+      playerId: playerName,
+      playerName,
+      summary: `Ran macro "${macro.name}" (${macro.steps.length} steps) on ${playerName}.`,
+    });
+    notify('success', 'Macro executed', `${macro.name} → ${playerName}`);
+    return true;
+  }, [appendDemoPlayerEvent, backendConnected, capabilities.canOperate, notify, playerRecords.macros, pushLog, serverStatus]);
+
+  const saveBanAppeal = useCallback(async (input: {
+    banId: string;
+    playerName: string;
+    status: BanAppealStatus;
+    note: string;
+  }): Promise<boolean> => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner can update ban appeals.');
+      return false;
+    }
+    if (backendConnected) {
+      const res = await apiRequest<{ records?: PlayerRecordsSnapshot }>('/api/server/players/appeals', {
+        method: 'POST',
+        body: input,
+      });
+      if (!res.ok) { notify('error', 'Appeal update failed', res.error); return false; }
+      if (res.data.records) setPlayerRecords(hydratePlayerRecords(res.data.records));
+      notify('success', 'Appeal saved', `${input.playerName} marked ${input.status}.`);
+      return true;
+    }
+    setPlayerRecords((prev) => ({
+      ...prev,
+      appeals: {
+        ...prev.appeals,
+        [input.banId]: {
+          banId: input.banId,
+          playerName: input.playerName,
+          status: input.status,
+          note: input.note.trim(),
+          updatedBy: demoUser,
+          updatedAt: new Date().toISOString(),
+        },
+      },
+    }));
+    appendDemoPlayerEvent({
+      type: 'appeal',
+      playerId: input.banId,
+      playerName: input.playerName,
+      summary: `Ban appeal for ${input.playerName} marked ${input.status}.`,
+    });
+    notify('success', 'Appeal saved', `${input.playerName} marked ${input.status}.`);
+    return true;
+  }, [appendDemoPlayerEvent, backendConnected, capabilities.canAdmin, demoUser, notify]);
+
+  const updateModerationPolicy = useCallback(async (patch: Partial<PlayerModerationPolicy>): Promise<boolean> => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner can change moderation policy.');
+      return false;
+    }
+    if (backendConnected) {
+      const res = await apiRequest<{ records?: PlayerRecordsSnapshot }>('/api/server/players/policy', {
+        method: 'PUT',
+        body: patch,
+      });
+      if (!res.ok) { notify('error', 'Policy save failed', res.error); return false; }
+      if (res.data.records) setPlayerRecords(hydratePlayerRecords(res.data.records));
+      notify('success', 'Moderation policy saved', 'Thresholds, expiry, and alert rules updated.');
+      return true;
+    }
+    setPlayerRecords((prev) => {
+      const rawUrl = patch.webhookUrl !== undefined ? patch.webhookUrl.trim() : prev.policy.webhookUrl;
+      let maskedUrl = rawUrl;
+      if (rawUrl && !rawUrl.includes('••••')) {
+        try {
+          const parsed = new URL(rawUrl);
+          if (parsed.protocol === 'https:') {
+            maskedUrl = `https://${parsed.hostname}/••••`;
+          }
+        } catch {
+          // keep as-is in demo preview
+        }
+      }
+      return {
+        ...prev,
+        policy: {
+          ...prev.policy,
+          ...patch,
+          webhookUrl: patch.webhookUrl === '' ? '' : maskedUrl,
+          webhookEvents: {
+            ...prev.policy.webhookEvents,
+            ...(patch.webhookEvents ?? {}),
+          },
+        },
+      };
+    });
+    notify('success', 'Moderation policy saved', 'Thresholds, expiry, and alert rules updated.');
+    return true;
+  }, [backendConnected, capabilities.canAdmin, notify]);
+
+  const testModerationWebhook = useCallback(async (webhookUrl?: string): Promise<boolean> => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner can test webhooks.');
+      return false;
+    }
+    if (backendConnected) {
+      const res = await apiRequest<{ ok?: boolean }>('/api/server/players/webhook/test', {
+        method: 'POST',
+        body: { webhookUrl: webhookUrl ?? '' },
+      });
+      if (!res.ok) { notify('error', 'Webhook test failed', res.error); return false; }
+      notify('success', 'Webhook verified', 'Test alert delivered over HTTPS.');
+      return true;
+    }
+    const candidate = (webhookUrl || playerRecords.policy.webhookUrl || '').trim();
+    if (!candidate || (!candidate.startsWith('https://') && !candidate.includes('••••'))) {
+      notify('error', 'HTTPS URL required', 'Enter a valid https:// webhook endpoint to test.');
+      return false;
+    }
+    notify('success', 'Webhook verified', 'Demo Mode: HTTPS endpoint format validated.');
+    return true;
+  }, [backendConnected, capabilities.canAdmin, notify, playerRecords.policy.webhookUrl]);
+
+  const exportPlayerRecords = useCallback(async (format: 'csv' | 'json'): Promise<boolean> => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner can export moderation records.');
+      return false;
+    }
+    if (backendConnected) {
+      const res = await apiDownloadFile(
+        `/api/server/players/records/export?format=${format}`,
+        `nebula-player-records.${format}`,
+      );
+      if (!res.ok) {
+        notify('error', 'Export failed', res.error);
+        return false;
+      }
+      notify('success', 'Records exported', `Downloaded ${res.fileName}.`);
+      return true;
+    }
+    const content = format === 'csv'
+      ? buildRecordsCsvClient(playerRecords)
+      : `${JSON.stringify(playerRecords, null, 2)}\n`;
+    const blob = new Blob([content], { type: format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `nebula-player-records.${format}`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    notify('success', 'Records exported', `Downloaded nebula-player-records.${format}.`);
+    return true;
+  }, [backendConnected, capabilities.canAdmin, notify, playerRecords]);
 
   const toggleAllowlistEnabled = useCallback((enabled: boolean) => {
     if (!capabilities.canAdmin) {
@@ -3152,6 +4275,12 @@ export function usePanelSimulation() {
     updateGamerules,
     syncGamerulesFromServer,
     players,
+    playerRecords,
+    focusedPlayerName,
+    focusPlayer,
+    clearFocusedPlayer,
+    playerUndoByName,
+    undoLastPlayerAction,
     onlinePlayersCount,
     lookupBedrockPlayer,
     togglePlayerOp,
@@ -3159,6 +4288,31 @@ export function usePanelSimulation() {
     kickPlayer,
     whisperPlayer,
     runPlayerAction,
+    sendPlayerMessage,
+    runServerQuickAction,
+    togglePlayerFreeze,
+    updatePlayerTag,
+    saveWaypoint,
+    deleteWaypoint,
+    saveAnnouncement,
+    deleteAnnouncement,
+    saveKit,
+    deleteKit,
+    giveKit,
+    saveMacro,
+    deleteMacro,
+    runMacro,
+    saveBanAppeal,
+    updateModerationPolicy,
+    testModerationWebhook,
+    exportPlayerRecords,
+    issuePlayerWarning,
+    togglePlayerWarningActive,
+    deletePlayerWarning,
+    addPlayerNote,
+    togglePlayerNotePin,
+    deletePlayerNote,
+    runBulkPlayerAction,
     allowlistEnabled,
     allowlistEntries,
     banEntries,

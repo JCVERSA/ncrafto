@@ -108,7 +108,7 @@ export const SidebarNav = memo(function SidebarNav({
     <aside
       aria-label="Primary navigation"
       data-collapsed={collapsed ? 'true' : 'false'}
-      className={`hidden md:flex md:shrink-0 md:flex-col nc-sidebar-aside sticky top-0 z-40 h-screen h-dvh overflow-hidden transition-[width] duration-[var(--duration-view)] ease-[var(--ease-settle)] ${
+      className={`hidden md:flex md:fixed md:inset-y-0 md:left-0 md:shrink-0 md:flex-col nc-sidebar-aside z-40 h-screen h-dvh overflow-hidden transition-[width] duration-[var(--duration-view)] ease-[var(--ease-settle)] ${
         collapsed ? 'md:w-[72px]' : 'md:w-[248px]'
       }`}
     >

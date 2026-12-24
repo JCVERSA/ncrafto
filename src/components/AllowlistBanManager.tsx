@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { PanelSimulation } from '../state/usePanelSimulation.ts';
-import type { BanDurationPreset } from '../types/panel.ts';
+import type { BanAppealStatus, BanDurationPreset } from '../types/panel.ts';
 import { formatTimestamp, isValidBedrockGamertag } from '../state/panelSimulationCore.ts';
 import { convertXuid } from '../utils/xuid.ts';
 import { useNebulaMotion } from '../motion/MotionProvider.tsx';
@@ -59,9 +59,15 @@ export function formatBanCountdown(expiresAt: string | null, nowMs: number): {
   return { label: `${minutes}m left`, permanent: false, expired: false };
 }
 
-export function AllowlistBanManager({ sim }: { sim: PanelSimulation }) {
+export function AllowlistBanManager({
+  sim,
+  initialTab = 'allowlist',
+}: {
+  sim: PanelSimulation;
+  initialTab?: ModerationTab;
+}) {
   const { reducedMotion } = useNebulaMotion();
-  const [tab, setTab] = useState<ModerationTab>('allowlist');
+  const [tab, setTab] = useState<ModerationTab>(initialTab);
   const [query, setQuery] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -80,6 +86,11 @@ export function AllowlistBanManager({ sim }: { sim: PanelSimulation }) {
   const [banDuration, setBanDuration] = useState<BanDurationPreset>('24h');
   const [banError, setBanError] = useState<string | null>(null);
   const [lookingUpBan, setLookingUpBan] = useState(false);
+
+  // Ban appeal editor state
+  const [editingAppealId, setEditingAppealId] = useState<string | null>(null);
+  const [appealStatus, setAppealStatus] = useState<BanAppealStatus>('open');
+  const [appealNote, setAppealNote] = useState('');
 
   const canAdmin = sim.capabilities.canAdmin;
   const isViewer = sim.capabilities.isViewer;
@@ -618,6 +629,7 @@ export function AllowlistBanManager({ sim }: { sim: PanelSimulation }) {
                     <tr>
                       <th>Player</th>
                       <th>Reason</th>
+                      <th>Appeal</th>
                       <th>XUID</th>
                       <th>Expiry</th>
                       <th className="text-right">Action</th>
@@ -626,6 +638,8 @@ export function AllowlistBanManager({ sim }: { sim: PanelSimulation }) {
                   <tbody>
                     {filteredBans.map((entry) => {
                       const expiry = formatBanCountdown(entry.expiresAt, nowMs);
+                      const appeal = sim.playerRecords.appeals[entry.id];
+                      const isEditing = editingAppealId === entry.id;
                       return (
                         <tr key={entry.id}>
                           <td>
@@ -639,17 +653,101 @@ export function AllowlistBanManager({ sim }: { sim: PanelSimulation }) {
                                 roundedClass="rounded-lg"
                               />
                               <div>
-                                <div className="font-semibold text-[#F3EEFC] whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  onClick={() => sim.focusPlayer(entry.name)}
+                                  className="font-semibold text-[#F3EEFC] hover:text-[#A78BFA] whitespace-nowrap text-left"
+                                >
                                   {entry.name}
-                                </div>
+                                </button>
                                 <div className="text-[11px] text-[#A297BC] whitespace-nowrap">
                                   by {entry.createdBy}
                                 </div>
                               </div>
                             </div>
                           </td>
-                          <td className="text-xs text-[#B8AED0] max-w-[260px]">
+                          <td className="text-xs text-[#B8AED0] max-w-[240px]">
                             {entry.reason}
+                          </td>
+                          <td className="text-xs max-w-[220px]">
+                            {isEditing && canAdmin ? (
+                              <form
+                                onSubmit={(e) => {
+                                  e.preventDefault();
+                                  void sim.saveBanAppeal({
+                                    banId: entry.id,
+                                    playerName: entry.name,
+                                    status: appealStatus,
+                                    note: appealNote,
+                                  }).then((ok) => {
+                                    if (ok) setEditingAppealId(null);
+                                  });
+                                }}
+                                className="space-y-1.5"
+                              >
+                                <select
+                                  value={appealStatus}
+                                  onChange={(e) => setAppealStatus(e.target.value as BanAppealStatus)}
+                                  aria-label="Appeal status"
+                                  className="h-7 w-full rounded-lg bg-[#08060E] px-2 text-[11px] text-[#F3EEFC] ring-1 ring-white/[0.1]"
+                                >
+                                  <option value="open">Open</option>
+                                  <option value="approved">Approved</option>
+                                  <option value="denied">Denied</option>
+                                </select>
+                                <input
+                                  type="text"
+                                  value={appealNote}
+                                  onChange={(e) => setAppealNote(e.target.value)}
+                                  placeholder="Appeal note…"
+                                  className="h-7 w-full rounded-lg bg-[#08060E] px-2 text-[11px] text-[#F3EEFC] ring-1 ring-white/[0.1]"
+                                />
+                                <div className="flex items-center gap-1.5">
+                                  <button type="submit" className="h-6 rounded bg-[#7C3AED] px-2 text-[10px] font-semibold text-white">
+                                    Save
+                                  </button>
+                                  <button type="button" onClick={() => setEditingAppealId(null)} className="text-[10px] text-[#A297BC] hover:text-[#F3EEFC]">
+                                    Cancel
+                                  </button>
+                                </div>
+                              </form>
+                            ) : (
+                              <div className="space-y-0.5">
+                                <div className="flex items-center gap-2">
+                                  <span
+                                    className={`font-mono text-[11px] font-medium capitalize ${
+                                      !appeal
+                                        ? 'text-[#A297BC]'
+                                        : appeal.status === 'approved'
+                                          ? 'text-[#9BE6B0]'
+                                          : appeal.status === 'denied'
+                                            ? 'text-[#FF8F92]'
+                                            : 'text-[#FFB875]'
+                                    }`}
+                                  >
+                                    {appeal ? appeal.status : 'No appeal'}
+                                  </span>
+                                  {canAdmin && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingAppealId(entry.id);
+                                        setAppealStatus(appeal?.status ?? 'open');
+                                        setAppealNote(appeal?.note ?? '');
+                                      }}
+                                      className="text-[10px] text-[#A78BFA] hover:underline"
+                                    >
+                                      {appeal ? 'Edit' : 'Log'}
+                                    </button>
+                                  )}
+                                </div>
+                                {appeal?.note && (
+                                  <p className="truncate text-[11px] text-[#A297BC]" title={appeal.note}>
+                                    {appeal.note}
+                                  </p>
+                                )}
+                              </div>
+                            )}
                           </td>
                           <td className="font-mono text-xs text-[#A297BC] tabular-nums whitespace-nowrap">
                             <div className="inline-flex items-center gap-1.5">
@@ -676,12 +774,12 @@ export function AllowlistBanManager({ sim }: { sim: PanelSimulation }) {
                                 expiry.permanent
                                   ? 'text-[#FF8F92]'
                                   : expiry.expired
-                                    ? 'text-[#A297BC]'
+                                    ? 'text-[#9BE6B0]'
                                     : 'text-[#FFB875]'
                               }`}
                             >
                               <Clock size={12} aria-hidden="true" />
-                              {expiry.label}
+                              {expiry.expired ? 'Expired · Ready to unban' : expiry.label}
                             </span>
                           </td>
                           <td className="text-right whitespace-nowrap">

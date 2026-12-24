@@ -29,6 +29,16 @@ import { SnapshotManagerError, tryCreateBeforeStopSnapshot, type BedrockSnapshot
 import type { BedrockRecoveryManager } from '../bedrock/recovery.ts';
 import type { PlayerRoster } from '../bedrock/playerRoster.ts';
 import {
+  ALLOWED_KIT_ITEMS,
+  ALLOWED_PLAYER_EFFECTS,
+  DEFAULT_POLICY,
+  buildRecordsCsv,
+  sanitizeCommandMessage,
+  sanitizeTag,
+  sendWebhookPayload,
+  type PlayerRecordsManager,
+} from '../bedrock/playerRecords.ts';
+import {
   DEFAULT_WELCOME_MESSAGE_SETTINGS,
   WelcomeMessageError,
   type WelcomeMessageManager,
@@ -254,6 +264,7 @@ export interface ServerRouteDependencies {
   snapshots: BedrockSnapshotManager;
   recovery: BedrockRecoveryManager;
   players: PlayerRoster;
+  playerRecords?: PlayerRecordsManager;
   network: BedrockNetworkMonitor;
   monitoring: MonitoringService;
   audit: AuditLog;
@@ -1512,6 +1523,13 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
         ignoresPlayerLimit: request.body?.ignoresPlayerLimit,
       });
       await audit(request, 'allowlist-entry-added', `Added ${entry.name} to allowlist.`);
+      await dependencies.playerRecords?.recordEvent({
+        type: 'allowlist',
+        playerId: entry.xuid || entry.name,
+        playerName: entry.name,
+        summary: `Added ${entry.name} to the allowlist.`,
+        actor: principal.username,
+      }).catch(() => undefined);
       response.status(201).json({ entry, moderation: dependencies.moderation.getSnapshot() });
     } catch (error) {
       response.status(400).json({ error: error instanceof Error ? error.message : 'Invalid allowlist entry.' });
@@ -1528,6 +1546,13 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
         return;
       }
       await audit(request, 'allowlist-entry-removed', `Removed ${request.params.name} from allowlist.`);
+      await dependencies.playerRecords?.recordEvent({
+        type: 'allowlist',
+        playerId: request.params.name,
+        playerName: request.params.name,
+        summary: `Removed ${request.params.name} from the allowlist.`,
+        actor: principal.username,
+      }).catch(() => undefined);
       response.json({ removed: true, moderation: dependencies.moderation.getSnapshot() });
     } catch (error) {
       response.status(400).json({ error: error instanceof Error ? error.message : 'Unable to remove allowlist entry.' });
@@ -1563,6 +1588,13 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
         bannedBy: principal.username,
       });
       await audit(request, 'player-banned', `Banned ${ban.name}: ${ban.reason}`);
+      await dependencies.playerRecords?.recordEvent({
+        type: 'ban',
+        playerId: ban.xuid || ban.name,
+        playerName: ban.name,
+        summary: `Banned ${ban.name}: ${ban.reason}`,
+        actor: principal.username,
+      }).catch(() => undefined);
       response.status(201).json({ ban, moderation: dependencies.moderation.getSnapshot() });
     } catch (error) {
       response.status(400).json({ error: error instanceof Error ? error.message : 'Invalid ban entry.' });
@@ -1573,12 +1605,23 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
     const principal = currentPrincipal(request, response, 'admin');
     if (!principal) return;
     try {
+      const existingBan = dependencies.moderation.getSnapshot().bans.find(
+        (entry) => entry.id.toLowerCase() === request.params.id.trim().toLowerCase()
+          || entry.name.toLowerCase() === request.params.id.trim().toLowerCase(),
+      );
       const removed = await dependencies.moderation.removeBan(request.params.id);
       if (!removed) {
         response.status(404).json({ error: 'Ban record not found.' });
         return;
       }
       await audit(request, 'player-unbanned', `Removed ban ${request.params.id}.`);
+      await dependencies.playerRecords?.recordEvent({
+        type: 'unban',
+        playerId: existingBan?.xuid || existingBan?.name || request.params.id,
+        playerName: existingBan?.name || request.params.id,
+        summary: `Unbanned ${existingBan?.name || request.params.id}.`,
+        actor: principal.username,
+      }).catch(() => undefined);
       response.json({ removed: true, moderation: dependencies.moderation.getSnapshot() });
     } catch (error) {
       response.status(400).json({ error: error instanceof Error ? error.message : 'Unable to remove ban.' });
@@ -1606,6 +1649,13 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
       return;
     }
     await audit(request, 'player-kicked', `Kicked ${playerName}: ${reason}`);
+    await dependencies.playerRecords?.recordEvent({
+      type: 'kick',
+      playerId: playerName,
+      playerName,
+      summary: `Kicked ${playerName}: ${reason}`,
+      actor: principal.username,
+    }).catch(() => undefined);
     response.json({ ok: true, playerName });
   });
 
@@ -1628,6 +1678,13 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
       return;
     }
     await audit(request, 'player-whispered', `Sent message to ${playerName}.`);
+    await dependencies.playerRecords?.recordEvent({
+      type: 'whisper',
+      playerId: playerName,
+      playerName,
+      summary: `Whispered ${playerName}: "${message.slice(0, 80)}${message.length > 80 ? '…' : ''}"`,
+      actor: principal.username,
+    }).catch(() => undefined);
     response.json({ ok: true, playerName });
   });
 
@@ -1721,13 +1778,810 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
         return;
       }
       detail = `Teleported ${playerName} to ${targetName}.`;
+    } else if (action === 'effect') {
+      const effectId = typeof request.body?.effect === 'string' ? request.body.effect.trim().toLowerCase() : '';
+      if (!ALLOWED_PLAYER_EFFECTS.has(effectId)) {
+        response.status(400).json({ error: 'Unsupported status effect preset.' });
+        return;
+      }
+      const rawDuration = Number(request.body?.durationSeconds ?? 120);
+      const durationSeconds = Number.isFinite(rawDuration) ? Math.max(5, Math.min(3600, Math.round(rawDuration))) : 120;
+      const rawAmplifier = Number(request.body?.amplifier ?? 0);
+      const amplifier = Number.isFinite(rawAmplifier) ? Math.max(0, Math.min(5, Math.round(rawAmplifier))) : 0;
+      if (!dependencies.bedrockConsole.sendCommand(`effect "${playerName}" ${effectId} ${durationSeconds} ${amplifier} true`)) {
+        response.status(409).json({ error: 'Unable to apply effect preset via Bedrock stdin.' });
+        return;
+      }
+      detail = `Applied ${effectId} (lvl ${amplifier + 1}, ${durationSeconds}s) to ${playerName}.`;
+    } else if (action === 'tp-coords') {
+      const x = Number(request.body?.x);
+      const y = Number(request.body?.y);
+      const z = Number(request.body?.z);
+      if (
+        !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)
+        || Math.abs(x) > 30_000_000 || Math.abs(z) > 30_000_000 || y < -64 || y > 320
+      ) {
+        response.status(400).json({ error: 'Enter valid world coordinates (X/Z within ±30M, Y between -64 and 320).' });
+        return;
+      }
+      const rx = Math.round(x * 100) / 100;
+      const ry = Math.round(y * 100) / 100;
+      const rz = Math.round(z * 100) / 100;
+      if (!dependencies.bedrockConsole.sendCommand(`tp "${playerName}" ${rx} ${ry} ${rz}`)) {
+        response.status(409).json({ error: 'Unable to teleport player to coordinates via Bedrock stdin.' });
+        return;
+      }
+      detail = `Teleported ${playerName} to ${rx}, ${ry}, ${rz}.`;
     } else {
       response.status(400).json({ error: 'Unsupported player quick action.' });
       return;
     }
 
     await audit(request, 'player-quick-action', detail);
+    await dependencies.playerRecords?.recordEvent({
+      type: 'preset',
+      playerId: playerName,
+      playerName,
+      summary: detail,
+      actor: principal.username,
+    }).catch(() => undefined);
     response.json({ ok: true, action, playerName });
+  });
+
+  // Player Manager (Live): warnings, strikes, staff notes, session history, live feed & bulk actions
+  router.get('/players/records', (request, response) => {
+    response.setHeader('Cache-Control', 'no-store');
+    const principal = currentPrincipal(request, response, 'operator');
+    if (!principal) return;
+    if (!dependencies.playerRecords) {
+      response.json({
+        warnings: [], notes: [], events: [], sessions: [],
+        tags: {}, frozen: [], waypoints: [], announcements: [], kits: [], macros: [], appeals: {},
+        policy: { ...DEFAULT_POLICY, webhookEvents: { ...DEFAULT_POLICY.webhookEvents } },
+        nextCaseNumber: 1001,
+      });
+      return;
+    }
+    response.json(dependencies.playerRecords.getSnapshot({ maskWebhook: true }));
+  });
+
+  router.post('/players/warnings', requireOperator, requireSameOrigin, async (request, response) => {
+    const principal = currentPrincipal(request, response, 'operator');
+    if (!principal) return;
+    if (!dependencies.playerRecords) {
+      response.status(503).json({ error: 'Player records service is unavailable.' });
+      return;
+    }
+    const playerId = typeof request.body?.playerId === 'string' ? request.body.playerId.trim().slice(0, 128) : '';
+    const playerName = typeof request.body?.playerName === 'string' ? request.body.playerName.trim() : '';
+    const reason = typeof request.body?.reason === 'string' ? request.body.reason.trim() : '';
+    const severity = request.body?.severity === 'strike' ? 'strike' : 'warning';
+    const notifyInGame = Boolean(request.body?.notifyInGame);
+    if (!/^[A-Za-z0-9_ ]{2,20}$/.test(playerName)) {
+      response.status(400).json({ error: 'Invalid player gamertag.' });
+      return;
+    }
+    let notifiedInGame = false;
+    if (notifyInGame && dependencies.bedrockConsole.isRunning && dependencies.bedrockConsole.isReady) {
+      const label = severity === 'strike' ? 'STRIKE' : 'WARNING';
+      notifiedInGame = dependencies.bedrockConsole.sendCommand(`tell "${playerName}" [${label}] ${reason.slice(0, 160)}`);
+    }
+    try {
+      const { warning } = await dependencies.playerRecords.addWarning({
+        playerId: playerId || playerName,
+        playerName,
+        reason,
+        severity,
+        createdBy: principal.username,
+        notifiedInGame,
+      });
+      await audit(request, 'player-warning-issued', `Issued ${severity} to ${playerName}: ${warning.reason}`);
+      response.status(201).json({ warning, records: dependencies.playerRecords.getSnapshot({ maskWebhook: true }) });
+    } catch (error) {
+      response.status(400).json({ error: error instanceof Error ? error.message : 'Unable to issue warning.' });
+    }
+  });
+
+  router.patch('/players/warnings/:id', requireSameOrigin, async (request, response) => {
+    const principal = currentPrincipal(request, response, 'admin');
+    if (!principal) return;
+    if (!dependencies.playerRecords) {
+      response.status(503).json({ error: 'Player records service is unavailable.' });
+      return;
+    }
+    const active = Boolean(request.body?.active);
+    const warning = await dependencies.playerRecords.setWarningActive(request.params.id, active, principal.username);
+    if (!warning) {
+      response.status(404).json({ error: 'Warning record not found.' });
+      return;
+    }
+    await audit(request, 'player-warning-updated', `${active ? 'Reopened' : 'Resolved'} ${warning.severity} for ${warning.playerName}.`);
+    response.json({ warning, records: dependencies.playerRecords.getSnapshot({ maskWebhook: true }) });
+  });
+
+  router.delete('/players/warnings/:id', requireSameOrigin, async (request, response) => {
+    const principal = currentPrincipal(request, response, 'admin');
+    if (!principal) return;
+    if (!dependencies.playerRecords) {
+      response.status(503).json({ error: 'Player records service is unavailable.' });
+      return;
+    }
+    const removed = await dependencies.playerRecords.deleteWarning(request.params.id);
+    if (!removed) {
+      response.status(404).json({ error: 'Warning record not found.' });
+      return;
+    }
+    await audit(request, 'player-warning-deleted', `Deleted warning record ${request.params.id}.`);
+    response.json({ removed: true, records: dependencies.playerRecords.getSnapshot({ maskWebhook: true }) });
+  });
+
+  router.post('/players/notes', requireOperator, requireSameOrigin, async (request, response) => {
+    const principal = currentPrincipal(request, response, 'operator');
+    if (!principal) return;
+    if (!dependencies.playerRecords) {
+      response.status(503).json({ error: 'Player records service is unavailable.' });
+      return;
+    }
+    const playerId = typeof request.body?.playerId === 'string' ? request.body.playerId.trim().slice(0, 128) : '';
+    const playerName = typeof request.body?.playerName === 'string' ? request.body.playerName.trim() : '';
+    const content = typeof request.body?.content === 'string' ? request.body.content.trim() : '';
+    const pinned = Boolean(request.body?.pinned);
+    if (!/^[A-Za-z0-9_ ]{2,20}$/.test(playerName)) {
+      response.status(400).json({ error: 'Invalid player gamertag.' });
+      return;
+    }
+    try {
+      const { note } = await dependencies.playerRecords.addNote({
+        playerId: playerId || playerName,
+        playerName,
+        content,
+        author: principal.username,
+        pinned,
+      });
+      await audit(request, 'player-note-added', `Added staff note for ${playerName}.`);
+      response.status(201).json({ note, records: dependencies.playerRecords.getSnapshot({ maskWebhook: true }) });
+    } catch (error) {
+      response.status(400).json({ error: error instanceof Error ? error.message : 'Unable to save note.' });
+    }
+  });
+
+  router.patch('/players/notes/:id', requireOperator, requireSameOrigin, async (request, response) => {
+    const principal = currentPrincipal(request, response, 'operator');
+    if (!principal) return;
+    if (!dependencies.playerRecords) {
+      response.status(503).json({ error: 'Player records service is unavailable.' });
+      return;
+    }
+    const note = await dependencies.playerRecords.toggleNotePin(request.params.id);
+    if (!note) {
+      response.status(404).json({ error: 'Note not found.' });
+      return;
+    }
+    response.json({ note, records: dependencies.playerRecords.getSnapshot({ maskWebhook: true }) });
+  });
+
+  router.delete('/players/notes/:id', requireSameOrigin, async (request, response) => {
+    const principal = currentPrincipal(request, response, 'admin');
+    if (!principal) return;
+    if (!dependencies.playerRecords) {
+      response.status(503).json({ error: 'Player records service is unavailable.' });
+      return;
+    }
+    const removed = await dependencies.playerRecords.deleteNote(request.params.id);
+    if (!removed) {
+      response.status(404).json({ error: 'Note not found.' });
+      return;
+    }
+    await audit(request, 'player-note-deleted', `Deleted staff note ${request.params.id}.`);
+    response.json({ removed: true, records: dependencies.playerRecords.getSnapshot({ maskWebhook: true }) });
+  });
+
+  router.post('/players/bulk-action', requireOperator, requireSameOrigin, async (request, response) => {
+    const principal = currentPrincipal(request, response, 'operator');
+    if (!principal) return;
+    const rawNames: unknown = request.body?.playerNames;
+    const action = typeof request.body?.action === 'string' ? request.body.action.trim() : '';
+    if (!Array.isArray(rawNames) || rawNames.length === 0 || rawNames.length > 50) {
+      response.status(400).json({ error: 'Select between 1 and 50 players.' });
+      return;
+    }
+    const uniqueNames = [...new Set(
+      rawNames
+        .filter((item): item is string => typeof item === 'string')
+        .map((item) => item.trim())
+        .filter((item) => /^[A-Za-z0-9_ ]{2,20}$/.test(item)),
+    )];
+    if (uniqueNames.length === 0) {
+      response.status(400).json({ error: 'No valid player gamertags were provided.' });
+      return;
+    }
+    if (action === 'allowlist-add' && !hasMinimumRole(principal.role, 'admin')) {
+      response.status(403).json({ error: 'Admin role is required to bulk-add players to the allowlist.' });
+      return;
+    }
+    if (action !== 'allowlist-add' && action !== 'warn' && action !== 'tag-add' && action !== 'tag-remove' && (!dependencies.bedrockConsole.isRunning || !dependencies.bedrockConsole.isReady)) {
+      response.status(409).json({ error: 'Server is not running.' });
+      return;
+    }
+
+    const succeeded: string[] = [];
+    const failed: Array<{ name: string; error: string }> = [];
+
+    for (const playerName of uniqueNames) {
+      try {
+        if (action === 'allowlist-add') {
+          const local = dependencies.players.list().find((p) => p.name.toLowerCase() === playerName.toLowerCase());
+          await dependencies.moderation.addAllowlist({ name: playerName, xuid: local?.xuid ?? '' });
+          succeeded.push(playerName);
+        } else if (action === 'heal') {
+          const ok = dependencies.bedrockConsole.sendCommand(`effect "${playerName}" instant_health 1 10 true`)
+            && dependencies.bedrockConsole.sendCommand(`effect "${playerName}" saturation 1 10 true`);
+          if (ok) succeeded.push(playerName);
+          else failed.push({ name: playerName, error: 'Console rejected command.' });
+        } else if (action === 'clear-effects') {
+          if (dependencies.bedrockConsole.sendCommand(`effect "${playerName}" clear`)) succeeded.push(playerName);
+          else failed.push({ name: playerName, error: 'Console rejected command.' });
+        } else if (action === 'gamemode') {
+          const gamemode = typeof request.body?.gamemode === 'string' ? request.body.gamemode.trim().toLowerCase() : '';
+          if (!['survival', 'creative', 'adventure', 'spectator'].includes(gamemode)) {
+            response.status(400).json({ error: 'Invalid gamemode.' });
+            return;
+          }
+          if (dependencies.bedrockConsole.sendCommand(`gamemode ${gamemode} "${playerName}"`)) succeeded.push(playerName);
+          else failed.push({ name: playerName, error: 'Console rejected command.' });
+        } else if (action === 'tp-spawn') {
+          if (dependencies.bedrockConsole.sendCommand(`tp "${playerName}" 0 ~ 0`)) succeeded.push(playerName);
+          else failed.push({ name: playerName, error: 'Console rejected command.' });
+        } else if (action === 'tp-player') {
+          const targetName = typeof request.body?.targetName === 'string' ? request.body.targetName.trim() : '';
+          if (!/^[A-Za-z0-9_ ]{2,20}$/.test(targetName)) {
+            response.status(400).json({ error: 'Choose a valid destination player.' });
+            return;
+          }
+          if (playerName.toLowerCase() === targetName.toLowerCase()) {
+            succeeded.push(playerName);
+            continue;
+          }
+          if (dependencies.bedrockConsole.sendCommand(`tp "${playerName}" "${targetName}"`)) succeeded.push(playerName);
+          else failed.push({ name: playerName, error: 'Console rejected command.' });
+        } else if (action === 'whisper') {
+          const message = sanitizeCommandMessage(request.body?.message, 200);
+          if (!message) {
+            response.status(400).json({ error: 'Enter a message to whisper.' });
+            return;
+          }
+          if (dependencies.bedrockConsole.sendCommand(`tell "${playerName}" ${message}`)) succeeded.push(playerName);
+          else failed.push({ name: playerName, error: 'Console rejected command.' });
+        } else if (action === 'kick') {
+          const reason = sanitizeCommandMessage(request.body?.reason, 120) || 'Removed by moderator';
+          if (dependencies.bedrockConsole.sendCommand(`kick "${playerName}" ${reason}`)) succeeded.push(playerName);
+          else failed.push({ name: playerName, error: 'Console rejected command.' });
+        } else if (action === 'effect') {
+          const effectId = typeof request.body?.effect === 'string' ? request.body.effect.trim().toLowerCase() : '';
+          if (!ALLOWED_PLAYER_EFFECTS.has(effectId)) {
+            response.status(400).json({ error: 'Unsupported status effect preset.' });
+            return;
+          }
+          const durationSeconds = Math.max(5, Math.min(3600, Math.round(Number(request.body?.durationSeconds) || 120)));
+          const amplifier = Math.max(0, Math.min(5, Math.round(Number(request.body?.amplifier) || 0)));
+          if (dependencies.bedrockConsole.sendCommand(`effect "${playerName}" ${effectId} ${durationSeconds} ${amplifier} true`)) succeeded.push(playerName);
+          else failed.push({ name: playerName, error: 'Console rejected command.' });
+        } else if (action === 'give-xp') {
+          const levels = Math.max(1, Math.min(100, Math.round(Number(request.body?.levels) || 5)));
+          if (dependencies.bedrockConsole.sendCommand(`xp ${levels}L "${playerName}"`)) succeeded.push(playerName);
+          else failed.push({ name: playerName, error: 'Console rejected command.' });
+        } else if (action === 'warn') {
+          const reason = sanitizeCommandMessage(request.body?.reason, 240);
+          if (!reason || !dependencies.playerRecords) {
+            response.status(400).json({ error: 'Enter a warning reason.' });
+            return;
+          }
+          await dependencies.playerRecords.addWarning({
+            playerId: playerName,
+            playerName,
+            reason,
+            severity: 'warning',
+            createdBy: principal.username,
+            notifiedInGame: Boolean(dependencies.bedrockConsole.isRunning && dependencies.bedrockConsole.isReady && dependencies.bedrockConsole.sendCommand(`tell "${playerName}" [WARNING] ${reason.slice(0, 160)}`)),
+          });
+          succeeded.push(playerName);
+        } else if (action === 'tag-add' || action === 'tag-remove') {
+          const tag = sanitizeTag(request.body?.tag);
+          if (!tag || !dependencies.playerRecords) {
+            response.status(400).json({ error: 'Enter a valid tag.' });
+            return;
+          }
+          await dependencies.playerRecords.setPlayerTag(playerName, tag, action === 'tag-add' ? 'add' : 'remove', principal.username);
+          if (dependencies.bedrockConsole.isRunning && dependencies.bedrockConsole.isReady) {
+            dependencies.bedrockConsole.sendCommand(`tag "${playerName}" ${action === 'tag-add' ? 'add' : 'remove'} ${tag}`);
+          }
+          succeeded.push(playerName);
+        } else if (action === 'kit') {
+          const kitId = typeof request.body?.kitId === 'string' ? request.body.kitId.trim() : '';
+          const kit = dependencies.playerRecords?.getSnapshot({ maskWebhook: true }).kits.find((k) => k.id === kitId);
+          if (!kit) {
+            response.status(404).json({ error: 'Kit not found.' });
+            return;
+          }
+          let allOk = true;
+          for (const entry of kit.items) {
+            if (!ALLOWED_KIT_ITEMS.has(entry.item)) continue;
+            if (!dependencies.bedrockConsole.sendCommand(`give "${playerName}" ${entry.item} ${entry.amount}`)) {
+              allOk = false;
+            }
+          }
+          if (allOk) succeeded.push(playerName);
+          else failed.push({ name: playerName, error: 'Console rejected one or more kit items.' });
+        } else if (action === 'title') {
+          const titleText = sanitizeCommandMessage(request.body?.title, 120);
+          const subtitleText = sanitizeCommandMessage(request.body?.subtitle, 160);
+          if (!titleText) {
+            response.status(400).json({ error: 'Enter a title message.' });
+            return;
+          }
+          if (subtitleText) {
+            dependencies.bedrockConsole.sendCommand(`title "${playerName}" subtitle ${subtitleText}`);
+          }
+          if (dependencies.bedrockConsole.sendCommand(`title "${playerName}" title ${titleText}`)) succeeded.push(playerName);
+          else failed.push({ name: playerName, error: 'Console rejected title command.' });
+        } else {
+          response.status(400).json({ error: 'Unsupported bulk player action.' });
+          return;
+        }
+      } catch (err) {
+        failed.push({ name: playerName, error: err instanceof Error ? err.message : 'Action failed.' });
+      }
+    }
+
+    const summary = `Bulk ${action}: ${succeeded.length}/${uniqueNames.length} succeeded.`;
+    await audit(request, 'player-bulk-action', summary);
+    await dependencies.playerRecords?.recordEvent({
+      type: 'bulk',
+      playerId: 'bulk',
+      playerName: `${succeeded.length} players`,
+      summary: `${summary}${succeeded.length ? ` (${succeeded.slice(0, 4).join(', ')}${succeeded.length > 4 ? '…' : ''})` : ''}`,
+      actor: principal.username,
+    }).catch(() => undefined);
+
+    response.json({
+      action,
+      total: uniqueNames.length,
+      succeeded,
+      failed,
+      records: dependencies.playerRecords?.getSnapshot({ maskWebhook: true }),
+      ...(action === 'allowlist-add' ? { moderation: dependencies.moderation.getSnapshot() } : {}),
+    });
+  });
+
+  // --- Player Manager (Live) Extended Endpoints ---
+
+  router.post('/players/message', requireOperator, requireSameOrigin, async (request, response) => {
+    const principal = currentPrincipal(request, response, 'operator');
+    if (!principal) return;
+    if (!dependencies.bedrockConsole.isRunning || !dependencies.bedrockConsole.isReady) {
+      response.status(409).json({ error: 'Server is not running.' });
+      return;
+    }
+    const mode = request.body?.mode === 'actionbar' || request.body?.mode === 'chat' ? request.body.mode : 'title';
+    const target = typeof request.body?.target === 'string' ? request.body.target.trim() : '@a';
+    const isGlobal = target === '@a';
+    if (!isGlobal && !/^[A-Za-z0-9_ ]{2,20}$/.test(target)) {
+      response.status(400).json({ error: 'Invalid player target.' });
+      return;
+    }
+    const titleText = sanitizeCommandMessage(request.body?.title, 160);
+    const subtitleText = sanitizeCommandMessage(request.body?.subtitle, 160);
+    if (!titleText) {
+      response.status(400).json({ error: 'Enter a message to send.' });
+      return;
+    }
+    const selector = isGlobal ? '@a' : `"${target}"`;
+    let sent = false;
+    if (mode === 'title') {
+      if (subtitleText) {
+        dependencies.bedrockConsole.sendCommand(`title ${selector} subtitle ${subtitleText}`);
+      }
+      sent = dependencies.bedrockConsole.sendCommand(`title ${selector} title ${titleText.slice(0, 120)}`);
+    } else if (mode === 'actionbar') {
+      sent = dependencies.bedrockConsole.sendCommand(`title ${selector} actionbar ${titleText}`);
+    } else {
+      sent = dependencies.bedrockConsole.sendCommand(isGlobal ? `say ${titleText}` : `tell "${target}" ${titleText}`);
+    }
+    if (!sent) {
+      response.status(409).json({ error: 'Bedrock console rejected the message command.' });
+      return;
+    }
+    const summary = `Sent ${mode} to ${isGlobal ? 'all players' : target}: "${titleText.slice(0, 60)}${titleText.length > 60 ? '…' : ''}"`;
+    await audit(request, 'player-message', summary);
+    await dependencies.playerRecords?.recordEvent({
+      type: mode === 'title' ? 'title' : 'announcement',
+      playerId: isGlobal ? 'server' : target,
+      playerName: isGlobal ? 'Everyone' : target,
+      summary,
+      actor: principal.username,
+    }).catch(() => undefined);
+    response.json({ ok: true, records: dependencies.playerRecords?.getSnapshot({ maskWebhook: true }) });
+  });
+
+  router.post('/players/server-action', requireOperator, requireSameOrigin, async (request, response) => {
+    const principal = currentPrincipal(request, response, 'operator');
+    if (!principal) return;
+    if (!dependencies.bedrockConsole.isRunning || !dependencies.bedrockConsole.isReady) {
+      response.status(409).json({ error: 'Server is not running.' });
+      return;
+    }
+    const action = typeof request.body?.action === 'string' ? request.body.action.trim() : '';
+    let detail = '';
+    if (action === 'heal-all') {
+      const ok = dependencies.bedrockConsole.sendCommand('effect @a instant_health 1 10 true')
+        && dependencies.bedrockConsole.sendCommand('effect @a saturation 1 10 true');
+      if (!ok) { response.status(409).json({ error: 'Console rejected heal-all command.' }); return; }
+      detail = 'Healed and fed all online players.';
+    } else if (action === 'tp-all-spawn') {
+      if (!dependencies.bedrockConsole.sendCommand('tp @a 0 ~ 0')) { response.status(409).json({ error: 'Console rejected teleport command.' }); return; }
+      detail = 'Summoned all online players to spawn.';
+    } else if (action === 'clear-ground-items') {
+      if (!dependencies.bedrockConsole.sendCommand('kill @e[type=item]')) { response.status(409).json({ error: 'Console rejected item cleanup command.' }); return; }
+      detail = 'Cleared dropped ground items.';
+    } else if (action === 'slow-lobby') {
+      const ok = dependencies.bedrockConsole.sendCommand('effect @a slowness 30 2 true')
+        && dependencies.bedrockConsole.sendCommand('effect @a mining_fatigue 30 2 true');
+      if (!ok) { response.status(409).json({ error: 'Console rejected lobby slow command.' }); return; }
+      detail = 'Applied 30s lobby slowness & mining fatigue to all players.';
+    } else if (action === 'clear-all-effects') {
+      if (!dependencies.bedrockConsole.sendCommand('effect @a clear')) { response.status(409).json({ error: 'Console rejected effect clear command.' }); return; }
+      detail = 'Cleared active effects from all players.';
+    } else {
+      response.status(400).json({ error: 'Unsupported server-wide action.' });
+      return;
+    }
+    await audit(request, 'player-server-action', detail);
+    await dependencies.playerRecords?.recordEvent({
+      type: 'server-action',
+      playerId: 'server',
+      playerName: 'Server',
+      summary: detail,
+      actor: principal.username,
+    }).catch(() => undefined);
+    response.json({ ok: true, records: dependencies.playerRecords?.getSnapshot({ maskWebhook: true }) });
+  });
+
+  router.post('/players/freeze', requireOperator, requireSameOrigin, async (request, response) => {
+    const principal = currentPrincipal(request, response, 'operator');
+    if (!principal) return;
+    if (!dependencies.playerRecords) { response.status(503).json({ error: 'Player records service unavailable.' }); return; }
+    const playerName = typeof request.body?.name === 'string' ? request.body.name.trim() : '';
+    const freeze = Boolean(request.body?.freeze);
+    if (!/^[A-Za-z0-9_ ]{2,20}$/.test(playerName)) {
+      response.status(400).json({ error: 'Invalid player gamertag.' });
+      return;
+    }
+    const snap = dependencies.playerRecords.getSnapshot({ maskWebhook: true });
+    if (freeze) {
+      const reason = sanitizeCommandMessage(request.body?.reason, 200) || 'Temporarily held by staff';
+      const jailWp = snap.waypoints.find((w) => w.isJail) ?? snap.waypoints[0] ?? null;
+      const previousGamemode = typeof request.body?.previousGamemode === 'string' && ['survival', 'creative', 'adventure', 'spectator'].includes(request.body.previousGamemode)
+        ? (request.body.previousGamemode as 'survival' | 'creative' | 'adventure' | 'spectator')
+        : null;
+      if (dependencies.bedrockConsole.isRunning && dependencies.bedrockConsole.isReady) {
+        if (jailWp) dependencies.bedrockConsole.sendCommand(`tp "${playerName}" ${jailWp.x} ${jailWp.y} ${jailWp.z}`);
+        dependencies.bedrockConsole.sendCommand(`gamemode adventure "${playerName}"`);
+        dependencies.bedrockConsole.sendCommand(`effect "${playerName}" slowness 3600 10 true`);
+        dependencies.bedrockConsole.sendCommand(`effect "${playerName}" mining_fatigue 3600 10 true`);
+        dependencies.bedrockConsole.sendCommand(`title "${playerName}" title Held by Staff`);
+        dependencies.bedrockConsole.sendCommand(`title "${playerName}" subtitle ${reason.slice(0, 100)}`);
+      }
+      await dependencies.playerRecords.setFrozenState({
+        playerId: typeof request.body?.playerId === 'string' ? request.body.playerId.trim().slice(0, 128) : playerName,
+        playerName,
+        reason,
+        frozenBy: principal.username,
+        frozenAt: new Date().toISOString(),
+        previousGamemode,
+        waypointId: jailWp?.id ?? null,
+      }, playerName, principal.username);
+      await audit(request, 'player-frozen', `Froze ${playerName}: ${reason}`);
+    } else {
+      const existing = snap.frozen.find((f) => f.playerName.toLowerCase() === playerName.toLowerCase());
+      if (dependencies.bedrockConsole.isRunning && dependencies.bedrockConsole.isReady) {
+        dependencies.bedrockConsole.sendCommand(`effect "${playerName}" clear`);
+        const restoreMode = existing?.previousGamemode ?? 'survival';
+        dependencies.bedrockConsole.sendCommand(`gamemode ${restoreMode} "${playerName}"`);
+        if (request.body?.returnToSpawn) {
+          dependencies.bedrockConsole.sendCommand(`tp "${playerName}" 0 ~ 0`);
+        }
+        dependencies.bedrockConsole.sendCommand(`title "${playerName}" actionbar Released by staff`);
+      }
+      await dependencies.playerRecords.setFrozenState(null, playerName, principal.username);
+      await audit(request, 'player-released', `Released ${playerName} from freeze/holding.`);
+    }
+    response.json({ ok: true, records: dependencies.playerRecords.getSnapshot({ maskWebhook: true }) });
+  });
+
+  router.post('/players/tags', requireOperator, requireSameOrigin, async (request, response) => {
+    const principal = currentPrincipal(request, response, 'operator');
+    if (!principal) return;
+    if (!dependencies.playerRecords) { response.status(503).json({ error: 'Player records service unavailable.' }); return; }
+    const playerName = typeof request.body?.name === 'string' ? request.body.name.trim() : '';
+    const mode = request.body?.mode === 'remove' ? 'remove' : 'add';
+    const tag = sanitizeTag(request.body?.tag);
+    if (!/^[A-Za-z0-9_ ]{2,20}$/.test(playerName) || !tag) {
+      response.status(400).json({ error: 'Valid player gamertag and tag are required.' });
+      return;
+    }
+    const tags = await dependencies.playerRecords.setPlayerTag(playerName, tag, mode, principal.username);
+    if (dependencies.bedrockConsole.isRunning && dependencies.bedrockConsole.isReady) {
+      dependencies.bedrockConsole.sendCommand(`tag "${playerName}" ${mode} ${tag}`);
+    }
+    response.json({ ok: true, tags, records: dependencies.playerRecords.getSnapshot({ maskWebhook: true }) });
+  });
+
+  router.post('/players/waypoints', requireOperator, requireSameOrigin, async (request, response) => {
+    const principal = currentPrincipal(request, response, 'operator');
+    if (!principal) return;
+    if (!dependencies.playerRecords) { response.status(503).json({ error: 'Player records service unavailable.' }); return; }
+    try {
+      const waypoint = await dependencies.playerRecords.upsertWaypoint({
+        id: typeof request.body?.id === 'string' ? request.body.id : undefined,
+        name: request.body?.name,
+        x: request.body?.x,
+        y: request.body?.y,
+        z: request.body?.z,
+        dimension: request.body?.dimension,
+        isJail: Boolean(request.body?.isJail),
+      }, principal.username);
+      response.status(201).json({ waypoint, records: dependencies.playerRecords.getSnapshot({ maskWebhook: true }) });
+    } catch (error) {
+      response.status(400).json({ error: error instanceof Error ? error.message : 'Unable to save waypoint.' });
+    }
+  });
+
+  router.delete('/players/waypoints/:id', requireSameOrigin, async (request, response) => {
+    const principal = currentPrincipal(request, response, 'admin');
+    if (!principal) return;
+    if (!dependencies.playerRecords) { response.status(503).json({ error: 'Player records service unavailable.' }); return; }
+    const removed = await dependencies.playerRecords.deleteWaypoint(request.params.id);
+    if (!removed) { response.status(404).json({ error: 'Waypoint not found.' }); return; }
+    response.json({ removed: true, records: dependencies.playerRecords.getSnapshot({ maskWebhook: true }) });
+  });
+
+  router.post('/players/announcements', requireOperator, requireSameOrigin, async (request, response) => {
+    const principal = currentPrincipal(request, response, 'operator');
+    if (!principal) return;
+    if (!dependencies.playerRecords) { response.status(503).json({ error: 'Player records service unavailable.' }); return; }
+    try {
+      const announcement = await dependencies.playerRecords.upsertAnnouncement({
+        id: typeof request.body?.id === 'string' ? request.body.id : undefined,
+        label: request.body?.label,
+        mode: request.body?.mode,
+        title: request.body?.title,
+        subtitle: request.body?.subtitle ?? '',
+      });
+      response.status(201).json({ announcement, records: dependencies.playerRecords.getSnapshot({ maskWebhook: true }) });
+    } catch (error) {
+      response.status(400).json({ error: error instanceof Error ? error.message : 'Unable to save template.' });
+    }
+  });
+
+  router.delete('/players/announcements/:id', requireSameOrigin, async (request, response) => {
+    const principal = currentPrincipal(request, response, 'admin');
+    if (!principal) return;
+    if (!dependencies.playerRecords) { response.status(503).json({ error: 'Player records service unavailable.' }); return; }
+    const removed = await dependencies.playerRecords.deleteAnnouncement(request.params.id);
+    if (!removed) { response.status(404).json({ error: 'Template not found.' }); return; }
+    response.json({ removed: true, records: dependencies.playerRecords.getSnapshot({ maskWebhook: true }) });
+  });
+
+  router.post('/players/kits', requireSameOrigin, async (request, response) => {
+    const principal = currentPrincipal(request, response, 'admin');
+    if (!principal) return;
+    if (!dependencies.playerRecords) { response.status(503).json({ error: 'Player records service unavailable.' }); return; }
+    try {
+      const kit = await dependencies.playerRecords.upsertKit({
+        id: typeof request.body?.id === 'string' ? request.body.id : undefined,
+        name: request.body?.name,
+        description: request.body?.description ?? '',
+        items: Array.isArray(request.body?.items) ? request.body.items : [],
+      });
+      response.status(201).json({ kit, records: dependencies.playerRecords.getSnapshot({ maskWebhook: true }) });
+    } catch (error) {
+      response.status(400).json({ error: error instanceof Error ? error.message : 'Unable to save kit.' });
+    }
+  });
+
+  router.delete('/players/kits/:id', requireSameOrigin, async (request, response) => {
+    const principal = currentPrincipal(request, response, 'admin');
+    if (!principal) return;
+    if (!dependencies.playerRecords) { response.status(503).json({ error: 'Player records service unavailable.' }); return; }
+    const removed = await dependencies.playerRecords.deleteKit(request.params.id);
+    if (!removed) { response.status(404).json({ error: 'Kit not found.' }); return; }
+    response.json({ removed: true, records: dependencies.playerRecords.getSnapshot({ maskWebhook: true }) });
+  });
+
+  router.post('/players/kit/give', requireOperator, requireSameOrigin, async (request, response) => {
+    const principal = currentPrincipal(request, response, 'operator');
+    if (!principal) return;
+    if (!dependencies.playerRecords) { response.status(503).json({ error: 'Player records service unavailable.' }); return; }
+    if (!dependencies.bedrockConsole.isRunning || !dependencies.bedrockConsole.isReady) {
+      response.status(409).json({ error: 'Server is not running.' });
+      return;
+    }
+    const playerName = typeof request.body?.name === 'string' ? request.body.name.trim() : '';
+    const kitId = typeof request.body?.kitId === 'string' ? request.body.kitId.trim() : '';
+    if (!/^[A-Za-z0-9_ ]{2,20}$/.test(playerName)) {
+      response.status(400).json({ error: 'Invalid player gamertag.' });
+      return;
+    }
+    const kit = dependencies.playerRecords.getSnapshot({ maskWebhook: true }).kits.find((k) => k.id === kitId);
+    if (!kit) { response.status(404).json({ error: 'Kit not found.' }); return; }
+    for (const entry of kit.items) {
+      if (!ALLOWED_KIT_ITEMS.has(entry.item)) continue;
+      dependencies.bedrockConsole.sendCommand(`give "${playerName}" ${entry.item} ${entry.amount}`);
+    }
+    await dependencies.playerRecords.recordEvent({
+      type: 'kit',
+      playerId: playerName,
+      playerName,
+      summary: `Delivered kit "${kit.name}" (${kit.items.length} items) to ${playerName}.`,
+      actor: principal.username,
+    }).catch(() => undefined);
+    response.json({ ok: true, records: dependencies.playerRecords.getSnapshot({ maskWebhook: true }) });
+  });
+
+  router.post('/players/macros', requireSameOrigin, async (request, response) => {
+    const principal = currentPrincipal(request, response, 'admin');
+    if (!principal) return;
+    if (!dependencies.playerRecords) { response.status(503).json({ error: 'Player records service unavailable.' }); return; }
+    try {
+      const macro = await dependencies.playerRecords.upsertMacro({
+        id: typeof request.body?.id === 'string' ? request.body.id : undefined,
+        name: request.body?.name,
+        description: request.body?.description ?? '',
+        steps: Array.isArray(request.body?.steps) ? request.body.steps : [],
+      });
+      response.status(201).json({ macro, records: dependencies.playerRecords.getSnapshot({ maskWebhook: true }) });
+    } catch (error) {
+      response.status(400).json({ error: error instanceof Error ? error.message : 'Unable to save macro.' });
+    }
+  });
+
+  router.delete('/players/macros/:id', requireSameOrigin, async (request, response) => {
+    const principal = currentPrincipal(request, response, 'admin');
+    if (!principal) return;
+    if (!dependencies.playerRecords) { response.status(503).json({ error: 'Player records service unavailable.' }); return; }
+    const removed = await dependencies.playerRecords.deleteMacro(request.params.id);
+    if (!removed) { response.status(404).json({ error: 'Macro not found.' }); return; }
+    response.json({ removed: true, records: dependencies.playerRecords.getSnapshot({ maskWebhook: true }) });
+  });
+
+  router.post('/players/macro/run', requireOperator, requireSameOrigin, async (request, response) => {
+    const principal = currentPrincipal(request, response, 'operator');
+    if (!principal) return;
+    if (!dependencies.playerRecords) { response.status(503).json({ error: 'Player records service unavailable.' }); return; }
+    if (!dependencies.bedrockConsole.isRunning || !dependencies.bedrockConsole.isReady) {
+      response.status(409).json({ error: 'Server is not running.' });
+      return;
+    }
+    const playerName = typeof request.body?.name === 'string' ? request.body.name.trim() : '';
+    const macroId = typeof request.body?.macroId === 'string' ? request.body.macroId.trim() : '';
+    if (!/^[A-Za-z0-9_ ]{2,20}$/.test(playerName)) {
+      response.status(400).json({ error: 'Invalid player gamertag.' });
+      return;
+    }
+    const snap = dependencies.playerRecords.getSnapshot({ maskWebhook: true });
+    const macro = snap.macros.find((m) => m.id === macroId);
+    if (!macro) { response.status(404).json({ error: 'Macro not found.' }); return; }
+
+    for (const step of macro.steps) {
+      if (step.kind === 'clear-effects') {
+        dependencies.bedrockConsole.sendCommand(`effect "${playerName}" clear`);
+      } else if (step.kind === 'heal') {
+        dependencies.bedrockConsole.sendCommand(`effect "${playerName}" instant_health 1 10 true`);
+        dependencies.bedrockConsole.sendCommand(`effect "${playerName}" saturation 1 10 true`);
+      } else if (step.kind === 'gamemode' && step.value && ['survival', 'creative', 'adventure', 'spectator'].includes(step.value)) {
+        dependencies.bedrockConsole.sendCommand(`gamemode ${step.value} "${playerName}"`);
+      } else if (step.kind === 'effect' && step.value && ALLOWED_PLAYER_EFFECTS.has(step.value)) {
+        const dur = Math.max(5, Math.min(3600, Math.round(step.durationSeconds ?? 120)));
+        const amp = Math.max(0, Math.min(5, Math.round(step.amplifier ?? 0)));
+        dependencies.bedrockConsole.sendCommand(`effect "${playerName}" ${step.value} ${dur} ${amp} true`);
+      } else if (step.kind === 'tp-waypoint' && step.value) {
+        const wp = snap.waypoints.find((w) => w.id === step.value);
+        if (wp) dependencies.bedrockConsole.sendCommand(`tp "${playerName}" ${wp.x} ${wp.y} ${wp.z}`);
+      } else if (step.kind === 'give-xp') {
+        const lvls = Math.max(1, Math.min(100, Math.round(step.amount ?? 5)));
+        dependencies.bedrockConsole.sendCommand(`xp ${lvls}L "${playerName}"`);
+      } else if (step.kind === 'kit' && step.value) {
+        const kit = snap.kits.find((k) => k.id === step.value);
+        if (kit) {
+          for (const item of kit.items) {
+            if (ALLOWED_KIT_ITEMS.has(item.item)) {
+              dependencies.bedrockConsole.sendCommand(`give "${playerName}" ${item.item} ${item.amount}`);
+            }
+          }
+        }
+      } else if (step.kind === 'title' && step.value) {
+        if (step.subtitle) dependencies.bedrockConsole.sendCommand(`title "${playerName}" subtitle ${sanitizeCommandMessage(step.subtitle, 120)}`);
+        dependencies.bedrockConsole.sendCommand(`title "${playerName}" title ${sanitizeCommandMessage(step.value, 120)}`);
+      }
+    }
+
+    await dependencies.playerRecords.recordEvent({
+      type: 'macro',
+      playerId: playerName,
+      playerName,
+      summary: `Ran macro "${macro.name}" (${macro.steps.length} steps) on ${playerName}.`,
+      actor: principal.username,
+    }).catch(() => undefined);
+    response.json({ ok: true, records: dependencies.playerRecords.getSnapshot({ maskWebhook: true }) });
+  });
+
+  router.post('/players/appeals', requireSameOrigin, async (request, response) => {
+    const principal = currentPrincipal(request, response, 'admin');
+    if (!principal) return;
+    if (!dependencies.playerRecords) { response.status(503).json({ error: 'Player records service unavailable.' }); return; }
+    try {
+      const appeal = await dependencies.playerRecords.upsertAppeal({
+        banId: typeof request.body?.banId === 'string' ? request.body.banId : '',
+        playerName: typeof request.body?.playerName === 'string' ? request.body.playerName : 'Unknown',
+        status: request.body?.status === 'approved' || request.body?.status === 'denied' ? request.body.status : 'open',
+        note: typeof request.body?.note === 'string' ? request.body.note : '',
+        actor: principal.username,
+      });
+      response.json({ appeal, records: dependencies.playerRecords.getSnapshot({ maskWebhook: true }) });
+    } catch (error) {
+      response.status(400).json({ error: error instanceof Error ? error.message : 'Unable to save appeal.' });
+    }
+  });
+
+  router.put('/players/policy', requireSameOrigin, async (request, response) => {
+    const principal = currentPrincipal(request, response, 'admin');
+    if (!principal) return;
+    if (!dependencies.playerRecords) { response.status(503).json({ error: 'Player records service unavailable.' }); return; }
+    try {
+      const policy = await dependencies.playerRecords.updatePolicy(request.body ?? {});
+      await audit(request, 'player-policy-updated', `Updated moderation policy (threshold ${policy.strikeThreshold}, expiry ${policy.strikeExpiryDays}d).`);
+      response.json({ policy, records: dependencies.playerRecords.getSnapshot({ maskWebhook: true }) });
+    } catch (error) {
+      response.status(400).json({ error: error instanceof Error ? error.message : 'Unable to update policy.' });
+    }
+  });
+
+  router.post('/players/webhook/test', requireSameOrigin, async (request, response) => {
+    const principal = currentPrincipal(request, response, 'admin');
+    if (!principal) return;
+    if (!dependencies.playerRecords) { response.status(503).json({ error: 'Player records service unavailable.' }); return; }
+    const submitted = typeof request.body?.webhookUrl === 'string' ? request.body.webhookUrl.trim() : '';
+    const targetUrl = !submitted || submitted.includes('••••')
+      ? dependencies.playerRecords.getWebhookConfig().url
+      : submitted;
+    const sent = await sendWebhookPayload(
+      targetUrl,
+      'Webhook Test',
+      `Nebula Craft moderation alerts connected successfully (triggered by ${principal.username}).`,
+    );
+    if (!sent.ok) {
+      response.status(400).json({ error: sent.error });
+      return;
+    }
+    response.json({ ok: true });
+  });
+
+  router.get('/players/records/export', (request, response) => {
+    response.setHeader('Cache-Control', 'no-store');
+    const principal = currentPrincipal(request, response, 'admin');
+    if (!principal) return;
+    if (!dependencies.playerRecords) { response.status(503).json({ error: 'Player records service unavailable.' }); return; }
+    const format = request.query?.format === 'csv' ? 'csv' : 'json';
+    const snapshot = dependencies.playerRecords.getSnapshot({ maskWebhook: true });
+    if (format === 'csv') {
+      response.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      response.setHeader('Content-Disposition', 'attachment; filename="nebula-player-records.csv"');
+      response.send(buildRecordsCsv(snapshot));
+      return;
+    }
+    response.setHeader('Content-Type', 'application/json; charset=utf-8');
+    response.setHeader('Content-Disposition', 'attachment; filename="nebula-player-records.json"');
+    response.send(`${JSON.stringify(snapshot, null, 2)}\n`);
   });
 
   router.get('/gamerules', (_request, response) => {

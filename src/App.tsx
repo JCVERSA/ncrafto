@@ -26,6 +26,7 @@ import { DemoLoginView } from './views/DemoLoginView.tsx';
 const OverviewView = lazy(() => import('./views/OverviewView.tsx').then((module) => ({ default: module.OverviewView })));
 const DeployView = lazy(() => import('./views/DeployView.tsx').then((module) => ({ default: module.DeployView })));
 const WorldsView = lazy(() => import('./views/WorldsView.tsx').then((module) => ({ default: module.WorldsView })));
+const PlayersView = lazy(() => import('./views/PlayersView.tsx').then((module) => ({ default: module.PlayersView })));
 const DiagnosticsView = lazy(() => import('./views/DiagnosticsView.tsx').then((module) => ({ default: module.DiagnosticsView })));
 const OperationsView = lazy(() => import('./views/OperationsView.tsx').then((module) => ({ default: module.OperationsView })));
 const ConsoleView = lazy(() => import('./views/ConsoleView.tsx').then((module) => ({ default: module.ConsoleView })));
@@ -401,7 +402,11 @@ function DashboardShell() {
           }}
         />
 
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div
+          className={`flex min-w-0 flex-1 flex-col transition-[padding-left] duration-[var(--duration-view)] ease-[var(--ease-settle)] ${
+            effectiveSidebarCollapsed ? 'md:pl-[72px]' : 'md:pl-[248px]'
+          }`}
+        >
           <TopHeader
             activeTab={sim.activeTab}
             activeWorldName={activeWorldName}
@@ -445,9 +450,10 @@ function DashboardShell() {
           />
 
           <main className="nc-density-main mx-auto w-full min-w-0 max-w-[1400px] flex-1 px-3.5 py-5 pb-10 sm:px-6 lg:px-8 lg:py-6">
-            {renderTabPanel('overview', <OverviewView sim={sim} onOpenRoster={() => setRosterOpen(true)} />)}
+            {renderTabPanel('overview', <OverviewView sim={sim} onOpenRoster={() => sim.setActiveTab('players')} />)}
             {renderTabPanel('deploy', <DeployView sim={sim} />)}
             {renderTabPanel('worlds', <WorldsView sim={sim} />)}
+            {renderTabPanel('players', <PlayersView sim={sim} />)}
             {renderTabPanel('diagnostics', <DiagnosticsView sim={sim} />)}
             {renderTabPanel('operations', <OperationsView sim={sim} />)}
             {renderTabPanel('console', <ConsoleView sim={sim} />)}

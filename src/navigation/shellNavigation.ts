@@ -5,6 +5,7 @@ import {
   Rocket01Icon,
   Settings02Icon,
   Stethoscope02Icon,
+  UserGroupIcon,
 } from '@hugeicons/core-free-icons';
 import { PANEL_TABS } from '../state/panelSimulationCore.ts';
 import type { PanelTabId } from '../types/panel.ts';
@@ -13,6 +14,7 @@ export const SHELL_TAB_ICONS = {
   overview: DashboardSquare02Icon,
   deploy: Rocket01Icon,
   worlds: Globe02Icon,
+  players: UserGroupIcon,
   diagnostics: Stethoscope02Icon,
   operations: Settings02Icon,
   console: CommandLineIcon,
@@ -25,7 +27,7 @@ export interface ShellNavGroupConfig {
 }
 
 export const SHELL_NAV_GROUPS: readonly ShellNavGroupConfig[] = [
-  { id: 'workspace', label: 'Workspace', tabIds: ['overview', 'deploy', 'worlds'] },
+  { id: 'workspace', label: 'Workspace', tabIds: ['overview', 'deploy', 'worlds', 'players'] },
   { id: 'runtime', label: 'Runtime', tabIds: ['diagnostics', 'operations', 'console'] },
 ];
 

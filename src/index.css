@@ -450,6 +450,7 @@
 /* Pattern 2 — Joined Surfaces with Two Subtle Tonal Levels */
 .nc-joined {
   border-radius: var(--radius-surface);
+  overflow-anchor: none;
   transition: background-color var(--duration-fast) var(--ease-settle);
 }
 
@@ -485,6 +486,7 @@
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
+  overflow-anchor: none;
   transition:
     grid-template-rows var(--duration-expand) var(--ease-settle),
     opacity var(--duration-fast) var(--ease-exit);

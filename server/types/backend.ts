@@ -436,5 +436,187 @@ export interface GamerulesSnapshot {
   updatedAt: string | null;
 }
 
-export type PlayerQuickAction = 'gamemode' | 'heal' | 'clear-effects' | 'tp-player';
+export type PlayerQuickAction = 'gamemode' | 'heal' | 'clear-effects' | 'tp-player' | 'effect' | 'tp-coords';
 
+export type PlayerWarningSeverity = 'warning' | 'strike';
+
+export interface PlayerWarningRecord {
+  id: string;
+  caseNumber?: number;
+  playerId: string;
+  playerName: string;
+  reason: string;
+  severity: PlayerWarningSeverity;
+  active: boolean;
+  createdBy: string;
+  createdAt: string;
+  resolvedAt: string | null;
+  resolvedBy: string | null;
+  notifiedInGame: boolean;
+}
+
+export interface PlayerStaffNote {
+  id: string;
+  playerId: string;
+  playerName: string;
+  content: string;
+  author: string;
+  createdAt: string;
+  pinned: boolean;
+}
+
+export type PlayerLiveEventType =
+  | 'join'
+  | 'leave'
+  | 'kick'
+  | 'ban'
+  | 'unban'
+  | 'warning'
+  | 'strike'
+  | 'note'
+  | 'op'
+  | 'allowlist'
+  | 'preset'
+  | 'bulk'
+  | 'whisper'
+  | 'freeze'
+  | 'unfreeze'
+  | 'title'
+  | 'announcement'
+  | 'kit'
+  | 'macro'
+  | 'tag'
+  | 'waypoint'
+  | 'appeal'
+  | 'server-action';
+
+export interface PlayerLiveEvent {
+  id: string;
+  type: PlayerLiveEventType;
+  playerId: string;
+  playerName: string;
+  summary: string;
+  actor: string;
+  timestamp: string;
+  durationSeconds: number | null;
+}
+
+export interface PlayerSessionSegment {
+  id: string;
+  playerId: string;
+  playerName: string;
+  startedAt: string;
+  endedAt: string | null;
+  durationSeconds: number;
+}
+
+export type PlayerDimension = 'overworld' | 'nether' | 'the_end';
+
+export interface PlayerWaypoint {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  z: number;
+  dimension: PlayerDimension;
+  isJail?: boolean;
+}
+
+export interface PlayerAnnouncementTemplate {
+  id: string;
+  label: string;
+  mode: 'title' | 'actionbar' | 'chat';
+  title: string;
+  subtitle: string;
+}
+
+export interface PlayerKitItem {
+  item: string;
+  amount: number;
+}
+
+export interface PlayerKit {
+  id: string;
+  name: string;
+  description: string;
+  items: PlayerKitItem[];
+}
+
+export type PlayerMacroStepKind =
+  | 'gamemode'
+  | 'heal'
+  | 'clear-effects'
+  | 'effect'
+  | 'tp-waypoint'
+  | 'give-xp'
+  | 'kit'
+  | 'title';
+
+export interface PlayerMacroStep {
+  kind: PlayerMacroStepKind;
+  value?: string;
+  amount?: number;
+  durationSeconds?: number;
+  amplifier?: number;
+  subtitle?: string;
+}
+
+export interface PlayerMacro {
+  id: string;
+  name: string;
+  description: string;
+  steps: PlayerMacroStep[];
+}
+
+export interface PlayerFrozenState {
+  playerId: string;
+  playerName: string;
+  reason: string;
+  frozenBy: string;
+  frozenAt: string;
+  previousGamemode: GameMode | 'spectator' | null;
+  waypointId: string | null;
+}
+
+export type BanAppealStatus = 'open' | 'approved' | 'denied';
+
+export interface PlayerBanAppeal {
+  banId: string;
+  playerName: string;
+  status: BanAppealStatus;
+  note: string;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface PlayerModerationPolicy {
+  strikeThreshold: number;
+  strikeExpiryDays: number;
+  escalationAction: 'suggest-ban' | 'auto-freeze-note' | 'staff-alert';
+  webhookEnabled: boolean;
+  /** Stored server-side; masked when returned to non-admin roles. */
+  webhookUrl: string;
+  webhookEvents: {
+    onJoinFlagged: boolean;
+    onStrikeThreshold: boolean;
+    onKick: boolean;
+    onBan: boolean;
+    onFreeze: boolean;
+  };
+}
+
+export interface PlayerRecordsSnapshot {
+  warnings: PlayerWarningRecord[];
+  notes: PlayerStaffNote[];
+  events: PlayerLiveEvent[];
+  sessions: PlayerSessionSegment[];
+  tags: Record<string, string[]>;
+  frozen: PlayerFrozenState[];
+  waypoints: PlayerWaypoint[];
+  announcements: PlayerAnnouncementTemplate[];
+  kits: PlayerKit[];
+  macros: PlayerMacro[];
+  appeals: Record<string, PlayerBanAppeal>;
+  policy: PlayerModerationPolicy;
+  nextCaseNumber: number;
+}

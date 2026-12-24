@@ -567,8 +567,15 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
               </span>
             }
           >
-            <div className="grid gap-3.5">
-              <div className="flex justify-end">
+            <div className="grid gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs text-[#A297BC]">
+                  {sim.capabilities.isViewer
+                    ? 'Administrator entries are hidden for viewer role.'
+                    : config.adminXuids.length === 0
+                      ? 'Required before deploy: add 1 to 3 administrators.'
+                      : `${config.adminXuids.length} of 3 slot(s) configured`}
+                </span>
                 <motion.button
                   type="button"
                   disabled={!sim.capabilities.canAdmin || locked || config.adminXuids.length >= 3}
@@ -590,7 +597,14 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
                 </div>
               )}
 
-              <div className="grid gap-2.5">
+              {config.adminXuids.length === 0 ? (
+                sim.capabilities.canAdmin ? (
+                  <div className="rounded-xl border border-dashed border-white/[0.1] bg-[#08060E]/60 px-3.5 py-3 text-xs text-[#A297BC]">
+                    No administrators assigned yet. Click <span className="font-semibold text-[#F3EEFC]">Add Admin</span> to grant in-game operator access by Xbox XUID or Bedrock gamertag.
+                  </div>
+                ) : null
+              ) : (
+                <div className="grid gap-2.5">
                 {config.adminXuids.map((xuid, index) => {
                   const trimmedEntry = xuid.trim();
                   const canResolveGamertag =
@@ -687,7 +701,8 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
                     </div>
                   );
                 })}
-              </div>
+                </div>
+              )}
 
               {adminLookupError && (
                 <p className="text-xs font-medium text-[#FF8F92]">{adminLookupError}</p>
@@ -818,7 +833,7 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
         </div>
 
         {/* Right: Sticky Deployment Summary with Joined Pipeline Footer */}
-        <aside className="xl:col-span-4 xl:sticky xl:top-20 min-w-0">
+        <aside className="xl:col-span-4 xl:sticky xl:top-[68px] xl:self-start xl:max-h-[calc(100dvh-5.25rem)] xl:overflow-y-auto nc-no-scrollbar min-w-0">
           <section className="rounded-2xl bg-[#15111F] overflow-hidden min-w-0">
             <div className="p-5 grid gap-4 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-2 pb-1 min-w-0">

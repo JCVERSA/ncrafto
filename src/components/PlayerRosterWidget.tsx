@@ -118,7 +118,7 @@ export function PlayerRosterWidget({
         className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#1C1728] px-3.5 text-xs font-semibold text-[#F3EEFC] ring-1 ring-white/[0.08] hover:bg-[#241A35] hover:ring-[#A78BFA]/30 transition-colors whitespace-nowrap"
       >
         <Users size={14} className="text-[#A78BFA]" aria-hidden="true" />
-        <span>Open Roster</span>
+        <span>Open Players</span>
         <ArrowRight size={13} className="text-[#A297BC]" aria-hidden="true" />
       </motion.button>
     </section>

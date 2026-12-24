@@ -17,7 +17,7 @@ import {
   type PanelPrincipal,
 } from '../auth.ts';
 import type { StateStore } from '../state.ts';
-import type { ConsoleLog, LogLevel, ManagedPlayer, PanelRole } from '../types/backend.ts';
+import type { ConsoleLog, LogLevel, ManagedPlayer, PanelRole, PlayerLiveEvent, PlayerRecordsSnapshot } from '../types/backend.ts';
 import { isHttpsRequest, isLoopbackHost, isSameOriginRequest } from '../security.ts';
 import { parsePlayerLifecycleDetails } from './playerTracker.ts';
 
@@ -622,6 +622,9 @@ export function attachConsoleWebSocket(
     listForRole: (role: PanelRole) => ManagedPlayer[];
     onChange: (listener: () => void) => () => void;
     onlineCount?: () => number;
+    getRecords?: () => PlayerRecordsSnapshot;
+    onEvent?: (listener: (event: PlayerLiveEvent) => void) => () => void;
+    onRecordsChange?: (listener: () => void) => () => void;
   },
 ): { close: () => Promise<void> } {
   const webSocketServer = new WebSocketServer({ noServer: true, maxPayload: 4096, perMessageDeflate: false });
@@ -692,6 +695,9 @@ export function attachConsoleWebSocket(
       ...(playerFeed ? {
         players: playerFeed.listForRole(initialPrincipal.role),
         playersOnline: playerFeed.onlineCount?.() ?? bedrockConsole.onlinePlayersCount,
+        ...(playerFeed.getRecords && hasMinimumRole(initialPrincipal.role, 'operator')
+          ? { playerRecords: playerFeed.getRecords() }
+          : {}),
       } : {}),
     });
 
@@ -721,6 +727,30 @@ export function attachConsoleWebSocket(
           });
         })
       : () => undefined;
+    const unsubscribePlayerEvents = playerFeed?.onEvent
+      ? playerFeed.onEvent((event) => {
+          const current = resolvePrincipal(webSocket);
+          if (!current) {
+            if (webSocket.readyState === WebSocket.OPEN) webSocket.close(4401, 'Session expired');
+            return;
+          }
+          if (hasMinimumRole(current.role, 'operator')) {
+            send({ type: 'player-event', event });
+          }
+        })
+      : () => undefined;
+    const unsubscribePlayerRecords = playerFeed?.onRecordsChange && playerFeed.getRecords
+      ? playerFeed.onRecordsChange(() => {
+          const current = resolvePrincipal(webSocket);
+          if (!current) {
+            if (webSocket.readyState === WebSocket.OPEN) webSocket.close(4401, 'Session expired');
+            return;
+          }
+          if (hasMinimumRole(current.role, 'operator')) {
+            send({ type: 'player-records', records: playerFeed.getRecords!() });
+          }
+        })
+      : () => undefined;
     const unsubscribeSessions = auth.onSessionChange(() => {
       const current = resolvePrincipal(webSocket);
       if (webSocket.readyState !== WebSocket.OPEN) return;
@@ -743,6 +773,8 @@ export function attachConsoleWebSocket(
       clearInterval(sessionTimer);
       unsubscribeSessions();
       unsubscribePlayers();
+      unsubscribePlayerEvents();
+      unsubscribePlayerRecords();
       bedrockConsole.removeListener('line', onLine);
       stateStore.removeListener('change', onState);
     };

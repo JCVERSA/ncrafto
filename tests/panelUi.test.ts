@@ -18,6 +18,7 @@ import {
   createInitialMetricHistory,
   createInitialNotifications,
   createInitialPacks,
+  createInitialPlayerRecords,
   createInitialPlayers,
   createInitialSnapshots,
   createInitialWorlds,
@@ -95,6 +96,7 @@ const { DeployView } = await import('../src/views/DeployView.tsx');
 const { WorldsView } = await import('../src/views/WorldsView.tsx');
 const { DiagnosticsView } = await import('../src/views/DiagnosticsView.tsx');
 const { OperationsView } = await import('../src/views/OperationsView.tsx');
+const { PlayersView } = await import('../src/views/PlayersView.tsx');
 const { ConsoleView } = await import('../src/views/ConsoleView.tsx');
 const { LiveUptime } = await import('../src/components/LiveUptime.tsx');
 const { NebulaSlider } = await import('../src/components/NebulaSlider.tsx');
@@ -102,6 +104,9 @@ const { TelemetryMetricCell } = await import('../src/components/TelemetryMetricC
 const { DeployStageTrack } = await import('../src/components/DeployStageTrack.tsx');
 const { GamerulesCard } = await import('../src/components/GamerulesCard.tsx');
 const { PlayerRosterDrawer } = await import('../src/components/PlayerRosterDrawer.tsx');
+const { PlayerAnalyticsPanel } = await import('../src/components/players/PlayerAnalyticsPanel.tsx');
+const { PlayerToolkitPanel } = await import('../src/components/players/PlayerToolkitPanel.tsx');
+const { PlayerPolicyPanel } = await import('../src/components/players/PlayerPolicyPanel.tsx');
 
 function createMockSim(role: PanelRole = 'owner'): PanelSimulation {
   const worlds = createInitialWorlds();
@@ -252,6 +257,42 @@ function createMockSim(role: PanelRole = 'owner'): PanelSimulation {
     kickPlayer: noop,
     whisperPlayer: noop,
     runPlayerAction: async () => true,
+    playerRecords: createInitialPlayerRecords(),
+    focusedPlayerName: null,
+    focusPlayer: noop,
+    clearFocusedPlayer: noop,
+    playerUndoByName: {},
+    undoLastPlayerAction: async () => true,
+    sendPlayerMessage: async () => true,
+    runServerQuickAction: async () => true,
+    togglePlayerFreeze: async () => true,
+    updatePlayerTag: async () => true,
+    saveWaypoint: async () => true,
+    deleteWaypoint: async () => true,
+    saveAnnouncement: async () => true,
+    deleteAnnouncement: async () => true,
+    saveKit: async () => true,
+    deleteKit: async () => true,
+    giveKit: async () => true,
+    saveMacro: async () => true,
+    deleteMacro: async () => true,
+    runMacro: async () => true,
+    saveBanAppeal: async () => true,
+    updateModerationPolicy: async () => true,
+    testModerationWebhook: async () => true,
+    exportPlayerRecords: async () => true,
+    issuePlayerWarning: async () => ({ ok: true }),
+    togglePlayerWarningActive: async () => undefined,
+    deletePlayerWarning: async () => undefined,
+    addPlayerNote: async () => ({ ok: true }),
+    togglePlayerNotePin: async () => undefined,
+    deletePlayerNote: async () => undefined,
+    runBulkPlayerAction: async (req) => ({
+      action: req.action,
+      total: req.playerNames.length,
+      succeeded: req.playerNames,
+      failed: [],
+    }),
     allowlistEnabled: false,
     allowlistEntries: createInitialAllowlist(),
     banEntries: createInitialBans(),
@@ -285,10 +326,10 @@ function createMockSim(role: PanelRole = 'owner'): PanelSimulation {
   };
 }
 
-test('panelSimulationCore enforces 6 tabs, validation, diagnostic aggregation, pack dependencies, and simulated Bedrock commands', () => {
+test('panelSimulationCore enforces 7 tabs, validation, diagnostic aggregation, pack dependencies, and simulated Bedrock commands', () => {
   assert.deepEqual(
     PANEL_TABS.map((t) => t.id),
-    ['overview', 'deploy', 'worlds', 'diagnostics', 'operations', 'console'],
+    ['overview', 'deploy', 'worlds', 'players', 'diagnostics', 'operations', 'console'],
   );
   assert.equal(panelTabFromHash('#overview'), 'overview');
   assert.equal(panelTabFromHash('#console'), 'console');
@@ -458,6 +499,16 @@ test('All six dashboard views render cleanly and enforce role-based gating and r
   assert.match(opsOwnerHtml, /Save Welcome Message/);
   assert.match(opsOwnerHtml, /Panel Accounts/);
   assert.match(opsOwnerHtml, /Activity Log/);
+
+  const playersOwnerHtml = renderToStaticMarkup(h(DialogProvider, null, h(PlayersView, { sim: ownerSim })));
+  assert.match(playersOwnerHtml, /Player Manager/);
+  assert.match(playersOwnerHtml, /Live Roster/);
+  assert.match(playersOwnerHtml, /Live Feed/);
+  assert.match(playersOwnerHtml, /Analytics/);
+  assert.match(playersOwnerHtml, /Toolkit/);
+  assert.match(playersOwnerHtml, /Policy/);
+  assert.match(playersOwnerHtml, /Broadcast/);
+  assert.match(playersOwnerHtml, /Export CSV/);
 
   const consoleHtml = renderToStaticMarkup(h(DialogProvider, null, h(ConsoleView, { sim: ownerSim })));
   assert.match(consoleHtml, /Live Bedrock console stream/);
@@ -1291,3 +1342,39 @@ test('Live Bedrock gamerules, auto-backup before stop, playtime stats, and playe
   assert.match(rosterHtml, /Total /);
   assert.match(rosterHtml, />Actions</);
 });
+
+test('Expanded Player Manager panels and Command Palette player search render cleanly', async () => {
+  const ownerSim = createMockSim('owner');
+
+  const analyticsHtml = renderToStaticMarkup(
+    h(PlayerAnalyticsPanel, {
+      sim: ownerSim,
+      onSelectPlayer: () => undefined,
+    }),
+  );
+  assert.match(analyticsHtml, /Avg Session/);
+  assert.match(analyticsHtml, /New vs Returning/);
+  assert.match(analyticsHtml, /Playtime Leaderboard/);
+  assert.match(analyticsHtml, /Activity Heatmap/);
+
+  const toolkitHtml = renderToStaticMarkup(
+    h(PlayerToolkitPanel, { sim: ownerSim }),
+  );
+  assert.match(toolkitHtml, /Waypoints/);
+  assert.match(toolkitHtml, /Announcement/i);
+  assert.match(toolkitHtml, /Kits/);
+  assert.match(toolkitHtml, /Macros/);
+
+  const policyHtml = renderToStaticMarkup(
+    h(PlayerPolicyPanel, { sim: ownerSim }),
+  );
+  assert.match(policyHtml, /Strike Threshold/i);
+  assert.match(policyHtml, /Webhook/i);
+  assert.match(policyHtml, /Export CSV/);
+  assert.match(policyHtml, /Export JSON/);
+
+  const paletteSrc = await readFile(path.resolve('src/components/CommandPalette.tsx'), 'utf8');
+  assert.match(paletteSrc, /group:\s*'Players'/);
+  assert.match(paletteSrc, /focusPlayer/);
+});
+

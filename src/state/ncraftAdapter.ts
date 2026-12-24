@@ -15,6 +15,7 @@ import type {
   MonitoringSettings,
   PanelRole,
   PipelineStep,
+  PlayerRecordsSnapshot,
   RecoverySettings,
   RecoveryState,
   ScheduledRestartSettings,
@@ -32,6 +33,7 @@ import type {
   WorldSource,
 } from '../types/panel.ts';
 import { apiRequest } from './apiClient.ts';
+import { hydratePlayerRecords } from '../data/playerDefaults.ts';
 
 interface NcraftStatusResponse {
   runtimeMode?: 'real' | 'simulated';
@@ -230,6 +232,7 @@ export interface HydratedNcraftState {
   snapshots?: WorldSnapshot[];
   snapshotSettings?: Partial<SnapshotSettings>;
   players?: ManagedPlayer[];
+  playerRecords?: PlayerRecordsSnapshot;
   allowlistEnabled?: boolean;
   allowlistEntries?: AllowlistEntry[];
   banEntries?: BanEntry[];
@@ -357,10 +360,13 @@ export function extractNcraftServerUpdate(rawState: NcraftStatusResponse['state'
  * Fetches live operational state directly from the real n-craft backend endpoints.
  */
 export async function fetchNcraftDashboardState(role: PanelRole): Promise<HydratedNcraftState> {
-  const [statusRes, worldsRes, playersRes, versionsRes, auditRes, usersRes] = await Promise.all([
+  const [statusRes, worldsRes, playersRes, playerRecordsRes, versionsRes, auditRes, usersRes] = await Promise.all([
     apiRequest<NcraftStatusResponse>('/api/server/status'),
     apiRequest<NcraftWorldsResponse>('/api/server/worlds'),
     apiRequest<NcraftPlayersResponse>('/api/server/players'),
+    role !== 'viewer'
+      ? apiRequest<PlayerRecordsSnapshot>('/api/server/players/records')
+      : Promise.resolve({ ok: false as const, status: 403, error: 'restricted' }),
     apiRequest<NcraftVersionsResponse>('/api/server/versions'),
     role === 'owner' || role === 'admin'
       ? apiRequest<NcraftAuditResponse>('/api/server/audit')
@@ -670,6 +676,10 @@ export async function fetchNcraftDashboardState(role: PanelRole): Promise<Hydrat
       ? playersRes.data.admins
       : (out.activeConfig?.adminXuids ?? []);
     out.players = mapNcraftPlayers(playersRes.data.players, admins);
+  }
+
+  if (playerRecordsRes.ok && playerRecordsRes.data && typeof playerRecordsRes.data === 'object') {
+    out.playerRecords = hydratePlayerRecords(playerRecordsRes.data);
   }
 
   if (auditRes.ok && Array.isArray(auditRes.data.events)) {

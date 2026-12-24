@@ -10,6 +10,7 @@ import { BedrockConsole, attachConsoleWebSocket } from './bedrock/console.ts';
 import { DeployPipeline } from './bedrock/deployPipeline.ts';
 import { BedrockMetricsSampler } from './bedrock/processMetrics.ts';
 import { PlayerRoster } from './bedrock/playerRoster.ts';
+import { PlayerRecordsManager } from './bedrock/playerRecords.ts';
 import { BedrockRecoveryManager } from './bedrock/recovery.ts';
 import { BedrockRestartScheduler } from './bedrock/scheduler.ts';
 import { BedrockSnapshotManager, tryCreateBeforeStopSnapshot } from './bedrock/snapshots.ts';
@@ -54,6 +55,7 @@ export interface NebulaServerInstance {
   snapshots: BedrockSnapshotManager;
   recovery: BedrockRecoveryManager;
   players: PlayerRoster;
+  playerRecords: PlayerRecordsManager;
   welcomeMessage: WelcomeMessageManager;
   gamerules: BedrockGamerulesManager;
   moderation: ModerationStore;
@@ -152,6 +154,9 @@ export async function createNebulaServer(options: NebulaServerOptions = {}): Pro
 
   const players = new PlayerRoster(dataDirectory, bedrockConsole);
   await players.initialize();
+
+  const playerRecords = new PlayerRecordsManager(dataDirectory, bedrockConsole);
+  await playerRecords.initialize();
 
   const welcomeMessage = new WelcomeMessageManager(dataDirectory, bedrockConsole, state);
   await welcomeMessage.initialize();
@@ -257,6 +262,7 @@ export async function createNebulaServer(options: NebulaServerOptions = {}): Pro
     snapshots,
     recovery,
     players,
+    playerRecords,
     welcomeMessage,
     gamerules,
     network,
@@ -297,6 +303,7 @@ export async function createNebulaServer(options: NebulaServerOptions = {}): Pro
 
   bedrockConsole.on('exit', (event: { code: number | null; signal: NodeJS.Signals | null; wasReady: boolean; intentional?: boolean }) => {
     void players.markAllOffline().catch(() => undefined);
+    void playerRecords.closeAllOpenSessions().catch(() => undefined);
     if (event.intentional) {
       void state.updateServer({
         status: 'stopped', pid: null, startedAt: null, error: null,
@@ -355,6 +362,19 @@ export async function createNebulaServer(options: NebulaServerOptions = {}): Pro
           };
         },
         onlineCount: () => players.list().filter((player) => player.online).length,
+        getRecords: () => playerRecords.getSnapshot({ maskWebhook: true }),
+        onEvent: (listener) => {
+          playerRecords.on('event', listener);
+          return () => {
+            playerRecords.removeListener('event', listener);
+          };
+        },
+        onRecordsChange: (listener) => {
+          playerRecords.on('change', listener);
+          return () => {
+            playerRecords.removeListener('change', listener);
+          };
+        },
       },
     );
     wsClose = gateway.close;
@@ -370,6 +390,7 @@ export async function createNebulaServer(options: NebulaServerOptions = {}): Pro
       snapshots.shutdown().catch(() => undefined),
       monitoring.shutdown().catch(() => undefined),
       players.shutdown().catch(() => undefined),
+      playerRecords.shutdown().catch(() => undefined),
       welcomeMessage.shutdown().catch(() => undefined),
       gamerules.shutdown().catch(() => undefined),
       metricsSampler.shutdown().catch(() => undefined),
@@ -395,6 +416,7 @@ export async function createNebulaServer(options: NebulaServerOptions = {}): Pro
     snapshots,
     recovery,
     players,
+    playerRecords,
     welcomeMessage,
     gamerules,
     moderation,

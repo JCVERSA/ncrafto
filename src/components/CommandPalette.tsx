@@ -15,6 +15,7 @@ import {
   SlidersHorizontal,
   Square,
   Terminal,
+  Users,
   Wrench,
 } from 'lucide-react';
 import type { PanelSimulation } from '../state/usePanelSimulation.ts';
@@ -34,7 +35,7 @@ interface CommandPaletteProps {
 
 interface PaletteItem {
   id: string;
-  group: 'Navigation' | 'Server Control' | 'Worlds' | 'Preferences & Role';
+  group: 'Navigation' | 'Players' | 'Server Control' | 'Worlds' | 'Preferences & Role';
   label: string;
   hint: string;
   keywords: string;
@@ -66,7 +67,10 @@ export function CommandPalette({
   const {
     activeConfig,
     capabilities,
+    focusPlayer,
     pipelineBusy,
+    playerRecords,
+    players,
     preferences,
     rerunDiagnostics,
     restartServer,
@@ -92,7 +96,14 @@ export function CommandPalette({
       hint: tab.description,
       keywords: `${tab.label} ${tab.shortLabel} ${tab.description}`,
       shortcut: `Alt+${index + 1}`,
-      icon: tab.id === 'console' ? <Terminal size={15} /> : tab.id === 'worlds' ? <Globe size={15} /> : <Server size={15} />,
+      icon:
+        tab.id === 'console'
+          ? <Terminal size={15} />
+          : tab.id === 'worlds'
+            ? <Globe size={15} />
+            : tab.id === 'players'
+              ? <Users size={15} />
+              : <Server size={15} />,
       onSelect: () => setActiveTab(tab.id),
     }));
 
@@ -151,6 +162,21 @@ export function CommandPalette({
         onSelect: () => runNetworkProbe(),
       },
     ];
+
+    const playerItems: PaletteItem[] = players.slice(0, 20).map((player) => {
+      const tags = playerRecords.tags[player.name.toLowerCase()] ?? [];
+      const isFrozen = playerRecords.frozen.some((f) => f.playerName.toLowerCase() === player.name.toLowerCase());
+      const statusLabel = isFrozen ? 'Frozen' : (serverStatus === 'running' && player.online ? 'Online' : 'Offline');
+      return {
+        id: `player-${player.id}`,
+        group: 'Players',
+        label: player.name,
+        hint: [statusLabel, player.isOperator ? 'Op' : '', tags.join(', ')].filter(Boolean).join(' · '),
+        keywords: `player ${player.name} ${player.xuid} ${tags.join(' ')} ${statusLabel}`,
+        icon: <Users size={14} className={isFrozen ? 'text-[#69E5EA]' : (serverStatus === 'running' && player.online ? 'text-[#9BE6B0]' : 'text-[#A297BC]')} />,
+        onSelect: () => focusPlayer(player.name),
+      };
+    });
 
     const worldItems: PaletteItem[] = worlds.slice(0, 4).map((w) => ({
       id: `world-${w.id}`,
@@ -212,14 +238,18 @@ export function CommandPalette({
       })),
     ];
 
-    return [...navItems, ...serverActions, ...worldItems, ...prefItems];
+    return [...navItems, ...playerItems, ...serverActions, ...worldItems, ...prefItems];
   }, [
     activeConfig.serverName,
     capabilities.canOperate,
+    focusPlayer,
     onOpenAbout,
     onOpenSettings,
     open,
     pipelineBusy,
+    playerRecords.frozen,
+    playerRecords.tags,
+    players,
     preferences.sidebarCollapsed,
     rerunDiagnostics,
     restartServer,
@@ -388,7 +418,7 @@ export function CommandPalette({
                 aria-expanded="true"
                 aria-autocomplete="list"
                 aria-controls="nebula-command-list"
-                placeholder="Jump to view, world, role, or server action…"
+                placeholder="Jump to view, player, world, role, or action…"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 className="w-full bg-transparent text-sm text-[#F3EEFC] placeholder:text-[#A297BC] focus:outline-none"
