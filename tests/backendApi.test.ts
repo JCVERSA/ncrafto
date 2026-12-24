@@ -7,7 +7,7 @@ import test from 'node:test';
 import WebSocket from 'ws';
 import { createNebulaServer, type NebulaServerInstance } from '../server/createApp.ts';
 import { parsePlayerLifecycleDetails } from '../server/bedrock/playerTracker.ts';
-import { isSameOriginRequest } from '../server/security.ts';
+import { isHttpsRequest, isSameOriginRequest } from '../server/security.ts';
 import { VersionCatalog } from '../server/versionCatalog.ts';
 import { findBedrockUdpTunnel } from '../server/localtonet/localtonetApi.ts';
 import { McApiClient, type McApiFetch } from '../server/mcApi/mcApiClient.ts';
@@ -106,6 +106,31 @@ test('reverse-proxy origin guard accepts X-Forwarded-Host and Sec-Fetch-Site: sa
     },
   });
   assert.equal(rejectedCrossOrigin, false);
+});
+
+test('tunnel/proxy scheme detection accepts X-Forwarded-Proto and CF-Visitor and rejects malformed signals', () => {
+  assert.equal(isHttpsRequest({ headers: { 'x-forwarded-proto': 'https' } }), true);
+  assert.equal(isHttpsRequest({ headers: { 'x-forwarded-proto': 'HTTPS' } }), true);
+  assert.equal(isHttpsRequest({ headers: { 'cf-visitor': '{"scheme":"https"}' } }), true);
+  assert.equal(isHttpsRequest({ headers: { 'cf-visitor': '{"scheme":"HTTPS"}' } }), true);
+  // Loopback peers on a tunnel: cloudflared keeps the public Host header but the
+  // TLS hint arrives in one of the two headers above, never in socket.encrypted.
+  assert.equal(isHttpsRequest({ headers: { host: 'dash.example.com', 'cf-visitor': '{"scheme":"https"}' } }), true);
+
+  assert.equal(isHttpsRequest({ headers: {} }), false);
+  assert.equal(isHttpsRequest({ headers: { host: 'dash.example.com' } }), false);
+  assert.equal(isHttpsRequest({ headers: { 'cf-visitor': '{"scheme":"http"}' } }), false);
+  assert.equal(isHttpsRequest({ headers: { 'cf-visitor': 'not-json' } }), false);
+  assert.equal(isHttpsRequest({ headers: { 'cf-visitor': '{"scheme":42}' } }), false);
+  assert.equal(isHttpsRequest({ headers: { 'x-forwarded-proto': 'https,http' } }), false);
+  // A duplicate header is ambiguous and must not be trusted.
+  assert.equal(isHttpsRequest({ headers: { 'cf-visitor': ['{"scheme":"https"}', '{"scheme":"https"}'] } }), false);
+  assert.equal(isHttpsRequest({ headers: {}, socket: { encrypted: true } }), true);
+  // CF-Visitor must not become a CSRF bypass: a cross-origin mutation stays rejected.
+  assert.equal(
+    isSameOriginRequest({ headers: { host: 'dash.example.com', 'cf-visitor': '{"scheme":"https"}', origin: 'https://evil.example.com' } }),
+    false,
+  );
 });
 
 test('real n-craft backend handles health, first-run owner claim, 160-build catalog, RBAC, moderation, and WS revocation', async () => {

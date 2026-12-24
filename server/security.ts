@@ -37,6 +37,27 @@ function forwardedProtocol(request: OriginRequest): string | null | undefined {
 }
 
 /**
+ * Cloudflare (edge or `cloudflared` tunnel) also describes the visitor scheme
+ * in `CF-Visitor`. Some tunnel deployments deliver only this header and no
+ * `X-Forwarded-Proto`; accepting it keeps the dashboard reachable without
+ * disabling the HTTPS gate. Anything malformed is treated as "no signal".
+ */
+function cloudflareVisitorProtocol(request: OriginRequest): string | null {
+  const raw = request.headers?.['cf-visitor'];
+  if (Array.isArray(raw) && raw.length !== 1) return null;
+  const value = header(request, 'cf-visitor');
+  if (!value) return null;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!parsed || typeof parsed !== 'object') return null;
+    const scheme = (parsed as { scheme?: unknown }).scheme;
+    return typeof scheme === 'string' ? scheme.trim().toLowerCase() || null : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Direct TLS or the scheme supplied by an external TLS terminator. A forwarded
  * header does not authenticate its sender: the HTTP listener must not be
  * exposed to untrusted clients when HTTPS terminates in a reverse proxy.
@@ -44,7 +65,8 @@ function forwardedProtocol(request: OriginRequest): string | null | undefined {
 export function isHttpsRequest(request: OriginRequest | Request): boolean {
   const originRequest = request as OriginRequest;
   if (originRequest.socket?.encrypted === true) return true;
-  return forwardedProtocol(originRequest)?.toLowerCase() === 'https';
+  if (forwardedProtocol(originRequest)?.toLowerCase() === 'https') return true;
+  return cloudflareVisitorProtocol(originRequest) === 'https';
 }
 
 const LOOPBACK_HOSTNAMES = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
@@ -122,7 +144,7 @@ export function isSameOriginRequest(request: OriginRequest | Request): boolean {
 export const requireHttpsInProduction: RequestHandler = (request, response, next) => {
   if (process.env.NODE_ENV === 'production' && !isHttpsRequest(request)) {
     if (!isLoopbackHost(request.get('host'))) {
-      response.status(400).type('text/plain').send('HTTPS required: open the dashboard over an HTTPS URL.');
+      response.status(400).type('text/plain').send('HTTPS required: open the dashboard over an HTTPS URL. Behind a tunnel or reverse proxy, forward the visitor scheme as X-Forwarded-Proto: https or CF-Visitor.');
       return;
     }
   }
