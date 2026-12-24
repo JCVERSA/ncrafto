@@ -15,13 +15,14 @@ import { BdsVersionBadge } from './BdsVersionBadge.tsx';
 import { CopyableEndpoint } from './CopyableEndpoint.tsx';
 import { LiveUptime } from './LiveUptime.tsx';
 import { NebulaStatus, serverStatusPresentation } from './StatusPill.tsx';
+import { WorldThumbnail } from './WorldThumbnail.tsx';
 import './ServerIdentityDeck.css';
 
 export function ServerIdentityDeck({ sim }: { sim: PanelSimulation }) {
   const { reducedMotion, isTouch } = useNebulaMotion();
   const [expanded, setExpanded] = useState(true);
   const statusInfo = serverStatusPresentation(sim.serverStatus);
-  const onlinePlayers = sim.players.filter((p) => p.online).length;
+  const onlinePlayers = sim.onlinePlayersCount;
   const isBusyTransition =
     sim.serverStatus === 'starting' || sim.serverStatus === 'stopping' || sim.pipelineBusy;
 
@@ -106,23 +107,13 @@ export function ServerIdentityDeck({ sim }: { sim: PanelSimulation }) {
               {/* Left: Server Identity Block */}
               <div className="min-w-0 space-y-3">
                 <div className="flex items-start gap-3.5 sm:gap-4">
-                  <div
-                    className={`relative grid h-12 w-12 sm:h-13 sm:w-13 shrink-0 place-items-center rounded-xl bg-[#120E1B] ring-1 p-2 transition-colors duration-200 ${
-                      sim.serverStatus === 'running'
-                        ? 'ring-[#9BE6B0]/20 shadow-[inset_0_1px_0_rgba(243,238,252,0.08)]'
-                        : sim.serverStatus === 'failed'
-                          ? 'ring-[#FF8F92]/25 shadow-[inset_0_1px_0_rgba(243,238,252,0.08)]'
-                          : sim.serverStatus === 'starting' || sim.serverStatus === 'stopping'
-                            ? 'ring-[#FFB875]/25 shadow-[inset_0_1px_0_rgba(243,238,252,0.08)]'
-                            : 'ring-white/[0.08] shadow-[inset_0_1px_0_rgba(243,238,252,0.06)]'
-                    }`}
-                  >
-                    <img
-                      src="/assets/minecraft/grass-block.webp"
-                      alt=""
-                      className="h-8 w-8 object-contain [image-rendering:pixelated]"
-                    />
-                  </div>
+                  <WorldThumbnail
+                    world={sim.activeWorld}
+                    fallbackName={sim.activeConfig.serverName}
+                    size="lg"
+                    alt={`${sim.activeWorld?.name ?? sim.activeConfig.serverName} world artwork`}
+                    className="nc-identity-deck__emblem-thumb"
+                  />
 
                   <div className="min-w-0 flex-1 space-y-2">
                     <div>
@@ -257,9 +248,9 @@ export function ServerIdentityDeck({ sim }: { sim: PanelSimulation }) {
         </div>
 
         <span className="text-[#8D83A6]">
-          {sim.capabilities.canOperate
-            ? 'Interactive simulation · changes apply live'
-            : 'Viewer mode · read-only exploration'}
+          {!sim.capabilities.canOperate
+            ? 'Viewer mode · read-only exploration'
+            : 'Live self-hosted runtime · changes apply live'}
         </span>
       </div>
     </section>

@@ -21,7 +21,7 @@ export function InteractiveThreeCards({ sim }: { sim: PanelSimulation }) {
       icon: <Server size={15} className="text-[#A78BFA]" aria-hidden="true" />,
       kicker: 'Bedrock Engine',
       title: `BDS ${sim.activeConfig.version}`,
-      detail: `Protocol ${sim.chatbotSnapshot.protocolVersion} · ${sim.serverStatus === 'running' ? 'Online (Sim)' : sim.serverStatus}`,
+      detail: `${sim.tunnel.provider} relay · ${sim.serverStatus === 'running' ? 'Online' : sim.serverStatus}`,
       actionText: 'Configure Deploy',
       onClick: () => sim.setActiveTab('deploy'),
     },
@@ -42,10 +42,10 @@ export function InteractiveThreeCards({ sim }: { sim: PanelSimulation }) {
       accentClass: 'text-[#69E5EA]',
       icon: <Stethoscope size={15} className="text-[#69E5EA]" aria-hidden="true" />,
       kicker: 'Relay & Health',
-      title: `${sim.tunnel.provider} (${sim.lastProbe?.latencyMs ? `${sim.lastProbe.latencyMs} ms` : sim.tunnel.status})`,
+      title: `${sim.tunnel.provider} (${sim.tunnel.status === 'running' && sim.lastProbe?.latencyMs ? `${sim.lastProbe.latencyMs} ms` : sim.tunnel.status.replace(/_/g, ' ')})`,
       detail:
         attentionChecks === 0
-          ? 'All simulated checks passing'
+          ? 'All checks passing'
           : `${attentionChecks} check(s) awaiting attention`,
       actionText: 'Inspect Diagnostics',
       onClick: () => sim.setActiveTab('diagnostics'),

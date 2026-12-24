@@ -121,7 +121,7 @@ export const ConsoleView = memo(function ConsoleView({ sim }: { sim: PanelSimula
           </>
         }
         title="Bedrock Console"
-        description="Simulated Bedrock console stream — not a host Linux shell or OS terminal."
+        description="Live Bedrock console stream — not a host Linux shell or OS terminal."
         actions={
           <>
             <SpringCheck
@@ -223,7 +223,7 @@ export const ConsoleView = memo(function ConsoleView({ sim }: { sim: PanelSimula
             onScroll={handleTerminalScroll}
             role="log"
             aria-live="polite"
-            aria-label="Simulated Bedrock console output"
+            aria-label="Live Bedrock console output"
             className="nether-terminal flex-1 min-h-[280px] border-0 rounded-none"
           >
             {filteredLogs.length === 0 ? (
@@ -234,8 +234,8 @@ export const ConsoleView = memo(function ConsoleView({ sim }: { sim: PanelSimula
                   title={hasFilters ? 'No console lines match filter' : 'Console buffer cleared'}
                   description={
                     hasFilters
-                      ? 'Clear the level filter or search text to inspect recent simulated Bedrock output.'
-                      : 'Send a Bedrock command below or run /help to generate simulated server output.'
+                      ? 'Clear the level filter or search text to inspect recent Bedrock output.'
+                      : 'Send a Bedrock command below or run /help to inspect server output.'
                   }
                   actionLabel={
                     hasFilters
@@ -343,7 +343,7 @@ export const ConsoleView = memo(function ConsoleView({ sim }: { sim: PanelSimula
                 disabled={!sim.capabilities.canOperate}
                 placeholder={
                   sim.capabilities.canOperate
-                    ? 'Enter simulated Bedrock command (ArrowUp for history)…'
+                    ? 'Enter Bedrock server command (ArrowUp for history)…'
                     : 'Viewer role is read-only'
                 }
                 value={commandInput}

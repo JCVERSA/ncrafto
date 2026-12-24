@@ -68,7 +68,21 @@ export function formatTimestamp(iso: string | null): string {
   });
 }
 
+export function isNumericXuid(value: string): boolean {
+  return /^\d{1,20}$/.test(value.trim());
+}
+
+export function isValidBedrockGamertag(value: string): boolean {
+  return /^(?!\d+$)[A-Za-z0-9_ ]{2,20}$/.test(value.trim());
+}
+
+export function isValidAdminEntry(value: string): boolean {
+  const trimmed = value.trim();
+  return isNumericXuid(trimmed) || isValidBedrockGamertag(trimmed);
+}
+
 export function isValidDeployConfiguration(config: DeployConfiguration): boolean {
+  const normalized = config.adminXuids.map((x) => x.trim().toLowerCase());
   return Boolean(
     config.version.trim() &&
     config.serverName.trim() &&
@@ -81,14 +95,14 @@ export function isValidDeployConfiguration(config: DeployConfiguration): boolean
     config.viewDistance <= 32 &&
     config.adminXuids.length >= 1 &&
     config.adminXuids.length <= 3 &&
-    config.adminXuids.every((xuid) => /^\d{1,20}$/.test(xuid.trim())) &&
-    new Set(config.adminXuids.map((x) => x.trim())).size === config.adminXuids.length &&
+    config.adminXuids.every((entry) => isValidAdminEntry(entry)) &&
+    new Set(normalized).size === config.adminXuids.length &&
     config.eulaAccepted,
   );
 }
 
 export function validateDeployFields(config: DeployConfiguration): Array<{ field: string; ok: boolean; message: string }> {
-  const uniqueXuids = new Set(config.adminXuids.map((x) => x.trim()).filter(Boolean));
+  const uniqueEntries = new Set(config.adminXuids.map((x) => x.trim().toLowerCase()).filter(Boolean));
   return [
     { field: 'version', ok: Boolean(config.version.trim()), message: 'Select a target Bedrock Dedicated Server version.' },
     { field: 'serverName', ok: Boolean(config.serverName.trim()), message: 'Server display name cannot be empty.' },
@@ -97,11 +111,11 @@ export function validateDeployFields(config: DeployConfiguration): Array<{ field
       field: 'adminXuids',
       ok: config.adminXuids.length >= 1 &&
         config.adminXuids.length <= 3 &&
-        config.adminXuids.every((x) => /^\d{1,20}$/.test(x.trim())) &&
-        uniqueXuids.size === config.adminXuids.length,
-      message: 'Provide 1–3 unique numeric Xbox XUIDs (up to 20 digits).',
+        config.adminXuids.every((x) => isValidAdminEntry(x)) &&
+        uniqueEntries.size === config.adminXuids.length,
+      message: 'Provide 1–3 unique Xbox XUIDs or Bedrock gamertags (gamertags auto-resolve via mc-api.io).',
     },
-    { field: 'eulaAccepted', ok: config.eulaAccepted, message: 'Accept the simulated Mojang EULA notice to deploy.' },
+    { field: 'eulaAccepted', ok: config.eulaAccepted, message: 'Accept the Mojang EULA notice to deploy.' },
   ];
 }
 

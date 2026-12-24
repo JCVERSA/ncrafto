@@ -4,6 +4,8 @@ export interface GlideSelectOption {
   value: string;
   label: string;
   tag?: string;
+  group?: string;
+  keywords?: string;
 }
 
 interface GlideSelectProps {
@@ -18,6 +20,11 @@ interface GlideSelectProps {
   invalid?: boolean;
   ariaLabel?: string;
   showTags?: boolean;
+  searchable?: boolean;
+  searchPlaceholder?: string;
+  emptyText?: string;
+  grouped?: boolean;
+  menuWidth?: number;
 }
 
 export function GlideSelect({
@@ -32,6 +39,11 @@ export function GlideSelect({
   invalid,
   ariaLabel = 'Select option',
   showTags = true,
+  searchable = false,
+  searchPlaceholder = 'Search versions…',
+  emptyText = 'No matching versions found.',
+  grouped,
+  menuWidth = 340,
 }: GlideSelectProps) {
   return (
     <Runtime
@@ -46,13 +58,17 @@ export function GlideSelect({
       invalid={invalid}
       ariaLabel={ariaLabel}
       showTags={showTags}
+      searchable={searchable}
+      searchPlaceholder={searchPlaceholder}
+      emptyText={emptyText}
+      grouped={grouped}
       accentColor="#A78BFA"
       surfaceColor="#1C1728"
       highlightColor="#2C2140"
       textColor="#F3EEFC"
       size="lg"
       radius={11}
-      menuWidth={340}
+      menuWidth={menuWidth}
       className="ncraft-glide-select"
     />
   );

@@ -204,7 +204,7 @@ export function ExpandableUtilityMenu({ sim }: { sim: PanelSimulation }) {
                 <div className="uiv-util-acc__body space-y-2">
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="font-semibold text-[#F3EEFC]">
-                      Simulated Alerts ({sim.notifications.length})
+                      Recent Alerts ({sim.notifications.length})
                     </span>
                     {sim.notifications.length > 0 && (
                       <button
@@ -218,7 +218,7 @@ export function ExpandableUtilityMenu({ sim }: { sim: PanelSimulation }) {
                   </div>
 
                   {sim.notifications.length === 0 ? (
-                    <p className="text-xs text-[#8D83A6]">All simulated notices cleared.</p>
+                    <p className="text-xs text-[#8D83A6]">All notices cleared.</p>
                   ) : (
                     <ul className="grid gap-1.5">
                       {sim.notifications.slice(0, 3).map((item) => (
@@ -373,10 +373,10 @@ export function ExpandableUtilityMenu({ sim }: { sim: PanelSimulation }) {
                   >
                     <input
                       type="text"
-                      aria-label="Local operator note or simulated broadcast"
+                      aria-label="Operator note or /say broadcast"
                       placeholder={
                         sim.capabilities.canOperate
-                          ? 'Save note & simulate /say broadcast…'
+                          ? 'Save note & send /say broadcast…'
                           : 'Save local operator note…'
                       }
                       value={noteInput}

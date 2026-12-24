@@ -6,7 +6,7 @@ import {
 } from '@hugeicons/core-free-icons';
 import { PanelLeftClose, PanelLeftOpen, SlidersHorizontal } from 'lucide-react';
 import { motion } from 'motion/react';
-import type { PanelRole, PanelTabId, ServerLifecycle } from '../types/panel.ts';
+import type { ManagedWorld, PanelRole, PanelTabId, ServerLifecycle } from '../types/panel.ts';
 import { RESOLVED_NAV_GROUPS } from '../navigation/shellNavigation.ts';
 import { useNebulaMotion } from '../motion/MotionProvider.tsx';
 import { getInteractiveButtonProps } from '../motion/motionPresets.ts';
@@ -14,6 +14,7 @@ import { BdsVersionBadge } from './BdsVersionBadge.tsx';
 import { CollapsedTooltip } from './CollapsedTooltip.tsx';
 import { NebulaBrandMark } from './NebulaBrandMark.tsx';
 import { NebulaStatus, serverStatusPresentation } from './StatusPill.tsx';
+import { WorldThumbnail } from './WorldThumbnail.tsx';
 
 interface SidebarNavProps {
   activeTab: PanelTabId;
@@ -21,6 +22,7 @@ interface SidebarNavProps {
   serverStatus: ServerLifecycle;
   bdsVersion: string;
   activeWorldName: string;
+  activeWorld?: ManagedWorld | null;
   role: PanelRole;
   demoUser: string;
   collapsed: boolean;
@@ -28,6 +30,7 @@ interface SidebarNavProps {
   onOpenSettings: () => void;
   onOpenAbout: () => void;
   onLockDemo: () => void;
+  backendConnected?: boolean;
 }
 
 interface NavIndicatorMetrics {
@@ -42,6 +45,7 @@ export const SidebarNav = memo(function SidebarNav({
   serverStatus,
   bdsVersion,
   activeWorldName,
+  activeWorld,
   role,
   demoUser,
   collapsed,
@@ -49,6 +53,7 @@ export const SidebarNav = memo(function SidebarNav({
   onOpenSettings,
   onOpenAbout,
   onLockDemo,
+  backendConnected = false,
 }: SidebarNavProps) {
   const { reducedMotion, isTouch } = useNebulaMotion();
   const statusInfo = serverStatusPresentation(serverStatus);
@@ -308,10 +313,10 @@ export const SidebarNav = memo(function SidebarNav({
                   {...tooltipProps}
                   className="relative mx-auto grid h-10 w-10 place-items-center rounded-xl bg-[#1C1728] ring-1 ring-white/[0.06] hover:bg-[#241A35] transition-colors"
                 >
-                  <img
-                    src="/assets/minecraft/grass-block.webp"
-                    alt=""
-                    className="h-5 w-5 object-contain [image-rendering:pixelated]"
+                  <WorldThumbnail
+                    world={activeWorld}
+                    fallbackName={activeWorldName}
+                    size="xs"
                   />
                   <span
                     className={`absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rotate-45 rounded-[2px] ring-2 ring-[#15111F] ${
@@ -345,10 +350,10 @@ export const SidebarNav = memo(function SidebarNav({
               </div>
 
               <div className="flex items-center gap-2 min-w-0">
-                <img
-                  src="/assets/minecraft/grass-block.webp"
-                  alt=""
-                  className="h-5 w-5 shrink-0 object-contain [image-rendering:pixelated]"
+                <WorldThumbnail
+                  world={activeWorld}
+                  fallbackName={activeWorldName}
+                  size="xs"
                 />
                 <span className="truncate text-[13px] font-semibold text-[#F3EEFC]">{activeWorldName}</span>
               </div>
@@ -379,7 +384,7 @@ export const SidebarNav = memo(function SidebarNav({
             )}
           </CollapsedTooltip>
 
-          <CollapsedTooltip enabled={collapsed} label="About" secondary="Nebula Craft UI Prototype">
+          <CollapsedTooltip enabled={collapsed} label="About" secondary="Nebula Craft Control Panel">
             {(tooltipProps) => (
               <button
                 type="button"
@@ -400,14 +405,14 @@ export const SidebarNav = memo(function SidebarNav({
         {collapsed ? (
           <CollapsedTooltip
             enabled={collapsed}
-            label="Preview Login UI"
+            label={backendConnected ? 'Log out' : 'Preview Login UI'}
             secondary={`${demoUser} · ${role}`}
           >
             {(tooltipProps) => (
               <button
                 type="button"
                 onClick={onLockDemo}
-                aria-label="Open Demo Login Screen"
+                aria-label={backendConnected ? 'Log out of panel' : 'Open Demo Login Screen'}
                 {...tooltipProps}
                 className="mx-auto grid h-9 w-10 place-items-center rounded-lg bg-[#1C1728] text-[#A78BFA] hover:bg-[#241A35] transition-colors"
               >
@@ -420,17 +425,17 @@ export const SidebarNav = memo(function SidebarNav({
             <div className="min-w-0">
               <p className="truncate text-xs font-semibold text-[#F3EEFC]">{demoUser}</p>
               <p className="font-mono text-[10.5px] capitalize text-[#A78BFA] whitespace-nowrap">
-                Demo · {role}
+                {backendConnected ? 'Live' : 'Demo'} · {role}
               </p>
             </div>
             <button
               type="button"
               onClick={onLockDemo}
-              title="Preview Demo Login Screen"
+              title={backendConnected ? 'Sign out of live backend session' : 'Preview Demo Login Screen'}
               className="inline-flex h-7 items-center gap-1.5 rounded-[7px] bg-[#241A35] px-2.5 text-[11px] font-medium text-[#B8AED0] hover:bg-[#2C2140] hover:text-[#F3EEFC] transition-colors whitespace-nowrap shrink-0"
             >
               <HugeiconsIcon icon={LockPasswordIcon} size={12} />
-              Login
+              {backendConnected ? 'Logout' : 'Login'}
             </button>
           </div>
         )}

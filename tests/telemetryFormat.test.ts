@@ -9,7 +9,7 @@ import {
 
 test('getServerStatusPresentation maps every ServerLifecycle state cleanly', () => {
   assert.deepEqual(getServerStatusPresentation('running'), {
-    label: 'Online (Simulated)',
+    label: 'Online',
     shortLabel: 'Online',
     tone: 'moss',
     pulse: true,

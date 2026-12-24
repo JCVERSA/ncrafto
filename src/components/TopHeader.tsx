@@ -8,7 +8,7 @@ import {
   StopIcon,
   UserCircleIcon,
 } from '@hugeicons/core-free-icons';
-import { Check, ChevronDown, X } from 'lucide-react';
+import { Check, ChevronDown, Users, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type {
   DiagnosticCheckItem,
@@ -57,6 +57,9 @@ interface TopHeaderProps {
   onOpenAbout: () => void;
   onOpenCommandPalette: () => void;
   onLockDemo: () => void;
+  onlinePlayersCount?: number;
+  onOpenRoster?: () => void;
+  backendConnected?: boolean;
 }
 
 const ROLES: Array<{ role: PanelRole; label: string; hint: string }> = [
@@ -104,6 +107,9 @@ export function TopHeader({
   onOpenAbout,
   onOpenCommandPalette,
   onLockDemo,
+  onlinePlayersCount = 0,
+  onOpenRoster,
+  backendConnected = false,
 }: TopHeaderProps) {
   const { reducedMotion, isTouch } = useNebulaMotion();
   const [notifOpen, setNotifOpen] = useState(false);
@@ -164,8 +170,27 @@ export function TopHeader({
           />
         </div>
 
-        {/* Right: Notifications & User Avatar Menu */}
+        {/* Right: Live Roster, Notifications & User Avatar Menu */}
         <div className="flex items-center gap-2 shrink-0">
+          {onOpenRoster && (
+            <motion.button
+              type="button"
+              aria-label={`Player roster (${onlinePlayersCount} online)`}
+              {...getInteractiveButtonProps(reducedMotion, false, isTouch)}
+              onClick={() => {
+                setNotifOpen(false);
+                setProfileOpen(false);
+                onOpenRoster();
+              }}
+              className="relative inline-flex h-9 md:h-8 items-center gap-1.5 rounded-lg bg-[#15111F] ring-1 ring-white/[0.06] px-2.5 text-xs font-medium text-[#B8AED0] hover:bg-[#1C1728] hover:text-[#F3EEFC] transition-colors whitespace-nowrap shrink-0"
+            >
+              <Users size={15} className="text-[#A78BFA] shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline font-mono text-[11px] tabular-nums text-[#F3EEFC]">
+                {onlinePlayersCount}
+              </span>
+            </motion.button>
+          )}
+
           {/* Notifications */}
           <div ref={notifRef} className="relative">
             <motion.button
@@ -191,7 +216,7 @@ export function TopHeader({
               {notifOpen && (
                 <motion.div
                   role="dialog"
-                  aria-label="Simulated notifications"
+                  aria-label="Panel notifications"
                   {...getPopoverPreset(reducedMotion, 'top right')}
                   className="absolute right-0 mt-2 w-[min(340px,calc(100vw-24px))] rounded-xl border border-white/[0.1] bg-[#1C1728] p-3 shadow-2xl z-50"
                 >
@@ -237,7 +262,7 @@ export function TopHeader({
                             compact
                             motif="checks"
                             title="All caught up"
-                            description="Simulated alerts and lifecycle notices will appear here."
+                            description="Alerts and lifecycle notices will appear here."
                           />
                         </motion.div>
                       ) : (
@@ -321,7 +346,7 @@ export function TopHeader({
                     <div className="min-w-0">
                       <p className="truncate text-xs font-semibold text-[#F3EEFC]">{demoUser}</p>
                       <p className="font-mono text-[10.5px] capitalize text-[#A78BFA]">
-                        Demo · {role}
+                        {backendConnected ? 'Live' : 'Demo'} · {role}
                       </p>
                     </div>
                     <NebulaStatus

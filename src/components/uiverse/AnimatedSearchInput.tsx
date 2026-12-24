@@ -112,7 +112,7 @@ export function AnimatedSearchInput({
         id: 'action-probe',
         scope: 'actions',
         label: 'Run RakNet UDP Probe',
-        hint: 'Ping simulated Bedrock relay endpoint',
+        hint: 'Ping Bedrock relay endpoint',
         keywords: 'udp network probe latency ping',
         onSelect: onRunProbe,
       },
@@ -120,7 +120,7 @@ export function AnimatedSearchInput({
         id: 'action-sweep',
         scope: 'actions',
         label: 'Run Diagnostics Sweep',
-        hint: 'Re-run simulated subsystem checks',
+        hint: 'Re-run host subsystem checks',
         keywords: 'diagnostics sweep health check',
         onSelect: () => {
           onSelectTab('diagnostics');

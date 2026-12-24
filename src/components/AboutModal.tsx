@@ -9,7 +9,7 @@ export function AboutModal({ onClose }: { onClose: () => void }) {
   return (
     <NebulaModal
       title={<>About <span translate="no">Nebula Craft</span></>}
-      eyebrow={<><span translate="no">Nebula Craft</span> · UI Prototype</>}
+      eyebrow={<><span translate="no">Nebula Craft</span> · Control Panel</>}
       icon={Sparkles}
       tone="magma"
       size="wide"
@@ -23,21 +23,20 @@ export function AboutModal({ onClose }: { onClose: () => void }) {
             <span className="ncraft-about-card__mark" aria-hidden="true"><NebulaBrandMark /></span>
             <div>
               <p className="font-mono text-[11px] font-semibold tracking-[0.04em] text-[#A78BFA]">
-                Standalone UI Prototype · Simulated Data
+                Self-Hosted Control Panel · Live BDS Runtime
               </p>
               <h3 id="ncraft-about-product-name" translate="no">Nebula Craft</h3>
               <p id="ncraft-about-description">
-                Standalone frontend control deck prototype for Minecraft Bedrock Dedicated Server
-                deployments, world management, diagnostics, operations, and Bedrock console interaction.
-                No live host server or backend authentication runs in this preview.
+                Self-hosted control deck for Minecraft Bedrock Dedicated Server deployments,
+                world management, diagnostics, operations, and live Bedrock console interaction.
               </p>
             </div>
           </div>
 
           <div className="ncraft-about-facts" aria-label="Application details">
             <div className="ncraft-about-fact">
-              <span><Layers3 size={14} /> UI Version</span>
-              <strong>v{__APP_VERSION__} · Prototype</strong>
+              <span><Layers3 size={14} /> Version</span>
+              <strong>v{__APP_VERSION__}</strong>
             </div>
             <div className="ncraft-about-fact">
               <span><Boxes size={14} /> AI Bridge Target</span>

@@ -1,8 +1,10 @@
 import { memo, useMemo, useState } from 'react';
-import { AlertTriangle, Check, CheckCircle2, FileCode2, Pencil, Plus, Save, ShieldAlert, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Check, CheckCircle2, FileCode2, Loader2, Pencil, Plus, Save, Search, ShieldAlert, Trash2, X } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { PanelSimulation } from '../state/usePanelSimulation.ts';
 import {
+  isNumericXuid,
+  isValidBedrockGamertag,
   isValidDeployConfiguration,
   parseServerPropertiesText,
   validateDeployFields,
@@ -12,6 +14,7 @@ import { useNebulaMotion } from '../motion/MotionProvider.tsx';
 import { getInteractiveButtonProps } from '../motion/motionPresets.ts';
 import { AnimatedFilterSelect } from '../components/AnimatedFilterSelect.tsx';
 import { BdsVersionBadge } from '../components/BdsVersionBadge.tsx';
+import { BedrockAvatar } from '../components/BedrockAvatar.tsx';
 import { ConnectedExpandable } from '../components/ConnectedExpandable.tsx';
 import { DeployStageTrack } from '../components/DeployStageTrack.tsx';
 import { GlideSelect } from '../components/GlideSelect.tsx';
@@ -22,12 +25,15 @@ import JellyRadio from '../components/JellyRadio.jsx';
 import { SpringCheck } from '../components/SpringCheck.tsx';
 import { SeedTools } from '../components/SeedTools.tsx';
 import { NebulaStatus } from '../components/StatusPill.tsx';
+import { WelcomeMessageCard } from '../components/WelcomeMessageCard.tsx';
+import { WorldThumbnail } from '../components/WorldThumbnail.tsx';
+import { getWorldBiome } from '../utils/worldBiomes.ts';
 import { XuidConverter } from '../components/XuidConverter.tsx';
 import { AnimatedCopyButton } from '../components/uiverse/AnimatedCopyButton.tsx';
 import { AnimatedDemoButton } from '../components/uiverse/AnimatedDemoButton.tsx';
 import { AnimatedLaunchButton, type LaunchButtonState } from '../components/uiverse/AnimatedLaunchButton.tsx';
 import { AnimatedWordLoader } from '../components/uiverse/AnimatedWordLoader.tsx';
-import { CHATBOT_SUPPORTED_BUILDS } from '../data/bdsVersions.ts';
+import { toGroupedBdsOptions } from '../data/bdsVersions.ts';
 
 const GAMEMODE_OPTIONS: SegmentOption<DeployConfiguration['gamemode']>[] = [
   { value: 'survival', label: 'Survival' },
@@ -50,6 +56,8 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
   const [editingProperties, setEditingProperties] = useState(false);
   const [propertiesEditorText, setPropertiesEditorText] = useState('');
   const [propertiesEditorError, setPropertiesEditorError] = useState<string | null>(null);
+  const [resolvingAdminIndex, setResolvingAdminIndex] = useState<number | null>(null);
+  const [adminLookupError, setAdminLookupError] = useState<string | null>(null);
   const [openSections, setOpenSections] = useState<Record<DeploySectionKey, boolean>>({
     version: true,
     world: true,
@@ -67,12 +75,7 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
   const locked = !sim.capabilities.canOperate || sim.pipelineBusy;
 
   const versionOptions = useMemo(
-    () =>
-      sim.versions.map((entry) => ({
-        value: entry.version,
-        label: `BDS ${entry.version}`,
-        tag: `Client ${entry.clientVersion}`,
-      })),
+    () => toGroupedBdsOptions(sim.versions),
     [sim.versions],
   );
 
@@ -83,7 +86,6 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
 
   const validationChecks = useMemo(() => validateDeployFields(config), [config]);
   const formValid = useMemo(() => isValidDeployConfiguration(config), [config]);
-  const chatbotSupported = CHATBOT_SUPPORTED_BUILDS.has(config.version);
 
   const connectionEndpoint = sim.tunnel.address ?? `127.0.0.1:${sim.tunnel.localPort}`;
 
@@ -92,7 +94,7 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
       ? '[REDACTED_FOR_VIEWER]'
       : config.seed || '';
     const lines = [
-      `# Simulated Bedrock server.properties preview (BDS ${config.version})`,
+      `# Bedrock server.properties preview (BDS ${config.version})`,
       `server-name=${config.serverName}`,
       `gamemode=${config.gamemode}`,
       `difficulty=${config.difficulty}`,
@@ -160,7 +162,7 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
           </>
         }
         title="Deploy &amp; Configure"
-        description="Stage a Bedrock Dedicated Server build, select or initialize a world folder, and validate server.properties before simulating launch."
+        description="Stage a Bedrock Dedicated Server build, select or initialize a world folder, and validate server.properties before launch."
         actions={
           <motion.button
             type="button"
@@ -189,7 +191,7 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
               <div>
                 <h3 className="nc-section-title">1. Server Version</h3>
                 <p className="mt-0.5 nc-description">
-                  Select the target Bedrock Dedicated Server release from the curated catalog.
+                  Select the target Bedrock Dedicated Server release from the full catalog ({sim.versions.length} builds).
                 </p>
               </div>
             }
@@ -200,7 +202,7 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
             }
           >
             <div className="grid grid-cols-1 gap-5 md:grid-cols-12 md:items-end">
-              <div className="md:col-span-7">
+              <div className="md:col-span-12">
                 <span id="deploy-version-label" className="block mb-1.5 text-xs font-semibold text-[#B8AED0]">
                   Target BDS Release
                 </span>
@@ -209,24 +211,12 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
                   options={versionOptions}
                   value={config.version}
                   disabled={locked}
+                  searchable
+                  searchPlaceholder="Search BDS version (e.g. 1.12, 1.20.81)…"
+                  emptyText="No BDS release matches your search."
+                  menuWidth={420}
                   onChange={(nextVersion) => updateField('version', nextVersion)}
                 />
-              </div>
-
-              <div className="md:col-span-5 md:pl-2 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#8D83A6]">AI Assistant Bridge</span>
-                  <NebulaStatus
-                    surface="inline"
-                    label={chatbotSupported ? 'Protocol 898 OK' : 'Not targeted'}
-                    tone={chatbotSupported ? 'moss' : 'magma'}
-                  />
-                </div>
-                <p className="mt-1 text-[11px] text-[#8D83A6]">
-                  {chatbotSupported
-                    ? 'Matches the validated 1.21.130.x chat assistant protocol.'
-                    : 'In-game assistant only targets 1.21.130.3 and 1.21.130.4.'}
-                </p>
               </div>
             </div>
           </ConnectedExpandable>
@@ -326,14 +316,16 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
                                 : 'bg-[#120E1B] text-[#B8AED0] hover:bg-[#1C1728]'
                             }`}
                           >
-                            <img
-                              src="/assets/minecraft/grass-block.webp"
-                              alt=""
-                              className="h-7 w-7 shrink-0 [image-rendering:pixelated]"
-                            />
+                            <WorldThumbnail world={world} size="sm" />
                             <div className="min-w-0">
                               <div className="truncate text-xs font-bold text-[#F3EEFC]">{world.name}</div>
-                              <div className="font-mono text-[11px] text-[#8D83A6]">worlds/{world.folder}</div>
+                              <div className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-[#8D83A6]">
+                                <span style={{ color: getWorldBiome(world).accentHex }}>
+                                  {getWorldBiome(world).label}
+                                </span>
+                                <span aria-hidden="true">·</span>
+                                <span className="font-mono truncate">worlds/{world.folder}</span>
+                              </div>
                             </div>
                           </button>
                         );
@@ -512,6 +504,8 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
                   <SeedTools seed={config.seed} onCopy={(seed) => sim.copyText(seed, 'World seed')} />
                 )}
               </div>
+
+              <WelcomeMessageCard sim={sim} embedded idPrefix="deploy-welcome" />
             </div>
           </ConnectedExpandable>
 
@@ -525,12 +519,12 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
             header={
               <div>
                 <h3 className="nc-section-title">4. Administrators</h3>
-                <p className="mt-0.5 nc-description">Assign 1 to 3 unique numeric Xbox XUIDs for operator permissions.</p>
+                <p className="mt-0.5 nc-description">Assign 1 to 3 unique Xbox XUIDs or Bedrock gamertags (auto-resolved via mc-api.io).</p>
               </div>
             }
             headerMeta={
               <span className="hidden sm:inline font-mono text-xs tabular-nums text-[#8D83A6]">
-                {sim.capabilities.isViewer ? 'Redacted' : `${config.adminXuids.filter((x) => x.trim()).length} XUID(s)`}
+                {sim.capabilities.isViewer ? 'Redacted' : `${config.adminXuids.filter((x) => x.trim()).length} admin(s)`}
               </span>
             }
           >
@@ -540,50 +534,131 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
                   type="button"
                   disabled={!sim.capabilities.canAdmin || locked || config.adminXuids.length >= 3}
                   {...getInteractiveButtonProps(reducedMotion, !sim.capabilities.canAdmin || locked || config.adminXuids.length >= 3, isTouch)}
-                  onClick={() => updateField('adminXuids', [...config.adminXuids, ''])}
+                  onClick={() => {
+                    setAdminLookupError(null);
+                    updateField('adminXuids', [...config.adminXuids, '']);
+                  }}
                   className="nether-btn nether-btn--quiet nether-btn--tiny"
                 >
-                  <Plus size={14} /> Add XUID
+                  <Plus size={14} /> Add Admin
                 </motion.button>
               </div>
 
               {!sim.capabilities.canAdmin && (
                 <div className="flex items-center gap-2 rounded-lg border border-[#FFB875]/25 bg-[#FFB875]/8 px-3 py-2 text-xs text-[#FFB875]">
                   <ShieldAlert size={15} className="shrink-0" />
-                  Only Admin or Owner accounts can edit operator XUIDs.
+                  Only Admin or Owner accounts can edit operator XUIDs or gamertags.
                 </div>
               )}
 
               <div className="grid gap-2.5">
-                {config.adminXuids.map((xuid, index) => (
-                  <div key={index} className="flex items-center gap-2">
-                    <span className="w-6 text-center font-mono text-xs text-[#8D83A6] tabular-nums">#{index + 1}</span>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      aria-label={`Administrator XUID ${index + 1}`}
-                      disabled={!sim.capabilities.canAdmin || locked}
-                      className="nether-input font-mono flex-1"
-                      placeholder="16-digit decimal Xbox XUID"
-                      value={sim.capabilities.isViewer ? '••••••••••••••••' : xuid}
-                      onChange={(e) => {
-                        const next = [...config.adminXuids];
-                        next[index] = e.target.value;
-                        updateField('adminXuids', next);
-                      }}
-                    />
-                    <button
-                      type="button"
-                      aria-label={`Remove administrator ${index + 1}`}
-                      disabled={!sim.capabilities.canAdmin || locked || config.adminXuids.length <= 1}
-                      onClick={() => updateField('adminXuids', config.adminXuids.filter((_, idx) => idx !== index))}
-                      className="icon-button icon-button--danger"
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </div>
-                ))}
+                {config.adminXuids.map((xuid, index) => {
+                  const trimmedEntry = xuid.trim();
+                  const canResolveGamertag =
+                    !sim.capabilities.isViewer
+                    && sim.capabilities.canAdmin
+                    && !locked
+                    && isValidBedrockGamertag(trimmedEntry);
+                  const isResolving = resolvingAdminIndex === index;
+                  const matchedPlayer = !sim.capabilities.isViewer && trimmedEntry
+                    ? sim.players.find(
+                        (p) => p.xuid === trimmedEntry || p.name.toLowerCase() === trimmedEntry.toLowerCase(),
+                      )
+                    : undefined;
+                  const avatarKey = !sim.capabilities.isViewer && (isNumericXuid(trimmedEntry) || isValidBedrockGamertag(trimmedEntry))
+                    ? (matchedPlayer?.id ?? trimmedEntry)
+                    : null;
+
+                  return (
+                    <div key={index} className="flex items-center gap-2">
+                      <span className="w-6 text-center font-mono text-xs text-[#8D83A6] tabular-nums">#{index + 1}</span>
+                      {sim.backendConnected && avatarKey && (
+                        <BedrockAvatar
+                          name={matchedPlayer?.name ?? trimmedEntry}
+                          avatarKey={avatarKey}
+                          backendConnected={sim.backendConnected}
+                          sizeClass="h-8 w-8"
+                          pixelSize={48}
+                          roundedClass="rounded-lg"
+                        />
+                      )}
+                      <input
+                        type="text"
+                        aria-label={`Administrator ${index + 1} XUID or gamertag`}
+                        disabled={!sim.capabilities.canAdmin || locked}
+                        className="nether-input font-mono flex-1"
+                        placeholder="Xbox XUID (16 digits) or Bedrock gamertag"
+                        value={sim.capabilities.isViewer ? '••••••••••••••••' : xuid}
+                        onChange={(e) => {
+                          setAdminLookupError(null);
+                          const next = [...config.adminXuids];
+                          next[index] = e.target.value;
+                          updateField('adminXuids', next);
+                        }}
+                      />
+                      {canResolveGamertag && (
+                        <button
+                          type="button"
+                          disabled={isResolving}
+                          onClick={async () => {
+                            setAdminLookupError(null);
+                            setResolvingAdminIndex(index);
+                            try {
+                              const res = await sim.lookupBedrockPlayer(trimmedEntry);
+                              if (!res.ok) {
+                                setAdminLookupError(res.error);
+                                return;
+                              }
+                              setConfig((prev) => {
+                                const next = [...prev.adminXuids];
+                                next[index] = res.data.xuid;
+                                return { ...prev, adminXuids: next };
+                              });
+                              sim.notify(
+                                'success',
+                                'Xbox XUID resolved',
+                                `${res.data.name ?? trimmedEntry} → ${res.data.xuid}`,
+                              );
+                            } finally {
+                              setResolvingAdminIndex((curr) => (curr === index ? null : curr));
+                            }
+                          }}
+                          className="nether-btn nether-btn--quiet nether-btn--tiny shrink-0"
+                        >
+                          {isResolving ? (
+                            <Loader2 size={13} className={reducedMotion ? '' : 'animate-spin'} />
+                          ) : (
+                            <Search size={13} />
+                          )}
+                          <span>{isResolving ? 'Resolving…' : 'Resolve XUID'}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        aria-label={`Remove administrator ${index + 1}`}
+                        disabled={!sim.capabilities.canAdmin || locked || config.adminXuids.length <= 1}
+                        onClick={() => {
+                          setAdminLookupError(null);
+                          updateField('adminXuids', config.adminXuids.filter((_, idx) => idx !== index));
+                        }}
+                        className="icon-button icon-button--danger"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
+
+              {adminLookupError && (
+                <p className="text-xs font-medium text-[#FF8F92]">{adminLookupError}</p>
+              )}
+
+              {!sim.capabilities.isViewer && (
+                <p className="text-[11px] text-[#8D83A6]">
+                  Enter a 16-digit Xbox XUID or a Bedrock gamertag — gamertags resolve automatically via mc-api.io when you Save or Deploy.
+                </p>
+              )}
 
               <XuidConverter onCopy={sim.copyText} />
             </div>
@@ -710,7 +785,7 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
               <div className="flex flex-wrap items-center justify-between gap-2 pb-1 min-w-0">
                 <div className="min-w-0">
                   <h3 className="nc-section-title">Deployment Summary</h3>
-                  <p className="mt-0.5 nc-meta">Review rules before simulating deploy</p>
+                  <p className="mt-0.5 nc-meta">Review rules before deploying</p>
                 </div>
                 <NebulaStatus
                   label={formValid ? 'Ready' : 'Incomplete'}
@@ -751,7 +826,7 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
               <div className="rounded-xl bg-[#120E1B] px-3.5 py-3 flex items-center justify-between gap-3 min-w-0">
                 <div className="min-w-0 flex-1">
                   <div className="text-[11px] font-semibold text-[#8D83A6]">
-                    Simulated Server Connection
+                    Server Connection Address
                   </div>
                   <div className="mt-0.5 truncate font-mono text-xs font-semibold text-[#69E5EA]">
                     {connectionEndpoint}
@@ -799,7 +874,7 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
                   className="flex items-start gap-3 text-xs leading-relaxed text-[#F3EEFC] cursor-pointer"
                 >
                   <span>
-                    I acknowledge the Minecraft End User License Agreement (EULA) for this simulated deployment preview.
+                    I acknowledge the Minecraft End User License Agreement (EULA) for this Bedrock server deployment.
                   </span>
                 </SpringCheck>
               </div>
@@ -808,7 +883,7 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
                 <AnimatedLaunchButton
                   state={launchState}
                   disabled={locked || !formValid}
-                  label="Simulate Deploy & Start"
+                  label="Deploy & Start"
                   launchingLabel="Deploying Build…"
                   launchedLabel="Launched (Re-deploy)"
                   errorLabel="Retry Launch"
@@ -869,7 +944,7 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
 
       {previewModalOpen && (
         <NebulaModal
-          title="Simulated Deployment Preview"
+          title="server.properties Preview"
           eyebrow={<>Generated configuration · BDS {config.version}</>}
           icon={FileCode2}
           tone="neutral"
@@ -895,9 +970,9 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
                 </div>
               </div>
               <div className="rounded-xl bg-[#120E1B] px-3.5 py-2.5">
-                <div className="text-[11px] text-[#8D83A6]">Protocol / Operators</div>
+                <div className="text-[11px] text-[#8D83A6]">Operators</div>
                 <div className="mt-0.5 font-mono text-xs font-semibold text-[#9BE6B0]">
-                  P898 · {sim.capabilities.isViewer ? 'Redacted' : `${config.adminXuids.filter((x) => x.trim()).length} ops`}
+                  {sim.capabilities.isViewer ? 'Redacted' : `${config.adminXuids.filter((x) => x.trim()).length} ops`}
                 </div>
               </div>
             </div>
@@ -1046,7 +1121,7 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
                   }}
                   className="nether-btn nether-btn--primary nether-btn--tiny"
                 >
-                  Simulate Deploy Now
+                  Deploy Now
                 </button>
               </div>
             </div>

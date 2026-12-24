@@ -34,7 +34,7 @@ interface CommandPaletteProps {
 
 interface PaletteItem {
   id: string;
-  group: 'Navigation' | 'Server & Simulation' | 'Worlds' | 'Preferences & Role';
+  group: 'Navigation' | 'Server Control' | 'Worlds' | 'Preferences & Role';
   label: string;
   hint: string;
   keywords: string;
@@ -98,8 +98,8 @@ export function CommandPalette({
       serverStatus === 'running'
         ? {
             id: 'act-stop',
-            group: 'Server & Simulation',
-            label: 'Stop Simulated Server',
+            group: 'Server Control',
+            label: 'Stop Server',
             hint: capabilities.canOperate ? 'Graceful shutdown' : 'Requires Operator role or higher',
             keywords: 'stop shutdown server',
             icon: <Square size={14} className="text-[#FF8F92]" />,
@@ -108,8 +108,8 @@ export function CommandPalette({
           }
         : {
             id: 'act-start',
-            group: 'Server & Simulation',
-            label: 'Start Simulated Server',
+            group: 'Server Control',
+            label: 'Start Server',
             hint: capabilities.canOperate ? `Launch ${activeConfig.serverName}` : 'Requires Operator role or higher',
             keywords: 'start launch boot server',
             icon: <Play size={14} className="text-[#9BE6B0]" />,
@@ -118,9 +118,9 @@ export function CommandPalette({
           },
       {
         id: 'act-restart',
-        group: 'Server & Simulation',
-        label: 'Restart Simulated Server',
-        hint: capabilities.canOperate ? 'Cycle simulated BDS process' : 'Requires Operator role or higher',
+        group: 'Server Control',
+        label: 'Restart Server',
+        hint: capabilities.canOperate ? 'Cycle Bedrock process' : 'Requires Operator role or higher',
         keywords: 'restart reboot cycle server',
         icon: <RefreshCw size={14} className="text-[#FFB875]" />,
         disabled: !capabilities.canOperate || serverStatus !== 'running' || pipelineBusy,
@@ -128,9 +128,9 @@ export function CommandPalette({
       },
       {
         id: 'act-diagnostics',
-        group: 'Server & Simulation',
+        group: 'Server Control',
         label: 'Run Diagnostics Sweep',
-        hint: 'Simulate subsystem check progression & append report',
+        hint: 'Run live subsystem checks & refresh report',
         keywords: 'diagnostics health checks sweep',
         icon: <Wrench size={14} className="text-[#69E5EA]" />,
         onSelect: () => {
@@ -140,9 +140,9 @@ export function CommandPalette({
       },
       {
         id: 'act-probe',
-        group: 'Server & Simulation',
+        group: 'Server Control',
         label: 'Run RakNet UDP Probe',
-        hint: `Ping simulated relay (${tunnel.provider})`,
+        hint: `Ping relay (${tunnel.provider})`,
         keywords: 'udp network probe ping latency',
         icon: <Activity size={14} className="text-[#69E5EA]" />,
         onSelect: () => runNetworkProbe(),
@@ -183,7 +183,7 @@ export function CommandPalette({
         id: 'pref-about',
         group: 'Preferences & Role',
         label: 'About Nebula Craft',
-        hint: 'Prototype info, links, and version details',
+        hint: 'Panel info, links, and version details',
         keywords: 'about info version credits',
         icon: <Info size={14} />,
         onSelect: onOpenAbout,
@@ -191,9 +191,9 @@ export function CommandPalette({
       {
         id: 'pref-login',
         group: 'Preferences & Role',
-        label: 'Preview Demo Login Screen',
-        hint: 'Switch into simulated Demo Mode login screen',
-        keywords: 'login lock demo auth preview',
+        label: 'Lock / Sign Out Session',
+        hint: 'Return to panel authentication screen',
+        keywords: 'login lock auth logout',
         icon: <Lock size={14} />,
         onSelect: () => setDemoLocked(true),
       },
@@ -384,7 +384,7 @@ export function CommandPalette({
                 aria-expanded="true"
                 aria-autocomplete="list"
                 aria-controls="nebula-command-list"
-                placeholder="Jump to view, world, role, or simulated action…"
+                placeholder="Jump to view, world, role, or server action…"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 className="w-full bg-transparent text-sm text-[#F3EEFC] placeholder:text-[#8D83A6] focus:outline-none"
@@ -479,7 +479,7 @@ export function CommandPalette({
             <div className="flex items-center justify-between border-t border-white/[0.06] bg-[#120E1B] px-4 py-2 text-[11px] text-[#8D83A6]">
               <span className="inline-flex items-center gap-1.5">
                 <Command size={12} className="text-[#A78BFA]" />
-                Simulated control deck actions only
+                Bedrock control deck commands
               </span>
               <span className="font-mono">↑↓ navigate · ↵ run</span>
             </div>

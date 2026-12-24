@@ -5,6 +5,7 @@ import { CommandPalette } from './components/CommandPalette.tsx';
 import { DialogProvider } from './components/DialogProvider.tsx';
 import { MobileNavDrawer } from './components/MobileNavDrawer.tsx';
 import { NetherAmbientBackground } from './components/NetherAmbientBackground.tsx';
+import { PlayerRosterDrawer } from './components/PlayerRosterDrawer.tsx';
 import { SettingsModal } from './components/SettingsModal.tsx';
 import { SidebarNav } from './components/SidebarNav.tsx';
 import { TopHeader } from './components/TopHeader.tsx';
@@ -89,6 +90,7 @@ function DashboardShell() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [rosterOpen, setRosterOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [isCompactDesktop, setIsCompactDesktop] = useState(false);
   const [compactExpandOverride, setCompactExpandOverride] = useState(false);
@@ -131,8 +133,31 @@ function DashboardShell() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [sim.demoLocked]);
 
+  if (sim.backendChecking) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-[#0B0912] text-[#B8AED0]">
+        <div className="flex flex-col items-center gap-3">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#8B5CF6]/30 border-t-[#69E5EA]" />
+          <span className="font-mono text-xs">Connecting to Nebula Craft…</span>
+        </div>
+      </div>
+    );
+  }
+
   if (sim.demoLocked) {
-    return <DemoLoginView initialRole={sim.role} onEnterDemo={sim.unlockDemo} />;
+    return (
+      <DemoLoginView
+        initialRole={sim.role}
+        onEnterDemo={sim.unlockDemo}
+        backendAvailable={sim.backendAvailable}
+        setupRequired={sim.backendSetupRequired}
+        tokenConfigured={sim.backendTokenConfigured}
+        authError={sim.authError}
+        authBusy={sim.authBusy}
+        onBackendLogin={sim.loginBackend}
+        onBackendSetup={sim.setupOwner}
+      />
+    );
   }
 
   const effectiveSidebarCollapsed = isCompactDesktop
@@ -191,13 +216,21 @@ function DashboardShell() {
           serverStatus={sim.serverStatus}
           bdsVersion={sim.activeConfig.version}
           activeWorldName={activeWorldName}
+          activeWorld={sim.activeWorld}
           role={sim.role}
           demoUser={sim.demoUser}
           collapsed={effectiveSidebarCollapsed}
           onToggleCollapse={handleToggleSidebar}
           onOpenSettings={() => setSettingsOpen(true)}
           onOpenAbout={() => setAboutOpen(true)}
-          onLockDemo={() => sim.setDemoLocked(true)}
+          backendConnected={sim.backendConnected}
+          onLockDemo={() => {
+            if (sim.backendConnected) {
+              void sim.logoutBackend();
+            } else {
+              sim.setDemoLocked(true);
+            }
+          }}
         />
 
         <div className="flex min-w-0 flex-1 flex-col">
@@ -220,18 +253,30 @@ function DashboardShell() {
             onSelectTab={sim.setActiveTab}
             onStartServer={() => sim.startServer()}
             onStopServer={sim.stopServer}
-            onRunProbe={sim.runNetworkProbe}
+            onRunProbe={() => sim.runNetworkProbe('tunnel')}
             onRerunDiagnostics={sim.rerunDiagnostics}
             onMarkAllRead={sim.markAllNotificationsRead}
             onDismissNotification={sim.dismissNotification}
             onOpenSettings={() => setSettingsOpen(true)}
             onOpenAbout={() => setAboutOpen(true)}
             onOpenCommandPalette={() => setPaletteOpen(true)}
-            onLockDemo={() => sim.setDemoLocked(true)}
+            backendConnected={sim.backendConnected}
+            onLockDemo={() => {
+            if (sim.backendConnected) {
+              void sim.logoutBackend();
+            } else {
+              sim.setDemoLocked(true);
+            }
+          }}
+            onlinePlayersCount={sim.onlinePlayersCount}
+            onOpenRoster={() => {
+              setMobileNavOpen(false);
+              setRosterOpen(true);
+            }}
           />
 
           <main className="nc-density-main mx-auto w-full min-w-0 max-w-[1400px] flex-1 px-3.5 py-5 pb-10 sm:px-6 lg:px-8 lg:py-6">
-            {renderTabPanel('overview', <OverviewView sim={sim} />)}
+            {renderTabPanel('overview', <OverviewView sim={sim} onOpenRoster={() => setRosterOpen(true)} />)}
             {renderTabPanel('deploy', <DeployView sim={sim} />)}
             {renderTabPanel('worlds', <WorldsView sim={sim} />)}
             {renderTabPanel('diagnostics', <DiagnosticsView sim={sim} />)}
@@ -262,7 +307,14 @@ function DashboardShell() {
         demoUser={sim.demoUser}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenAbout={() => setAboutOpen(true)}
-        onLockDemo={() => sim.setDemoLocked(true)}
+        backendConnected={sim.backendConnected}
+        onLockDemo={() => {
+            if (sim.backendConnected) {
+              void sim.logoutBackend();
+            } else {
+              sim.setDemoLocked(true);
+            }
+          }}
       />
 
       <CommandPalette
@@ -271,6 +323,32 @@ function DashboardShell() {
         sim={sim}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenAbout={() => setAboutOpen(true)}
+      />
+
+      <PlayerRosterDrawer
+        open={rosterOpen}
+        onClose={() => setRosterOpen(false)}
+        players={sim.players}
+        maxPlayers={sim.activeConfig.maxPlayers}
+        serverStatus={sim.serverStatus}
+        role={sim.role}
+        canOperate={sim.capabilities.canOperate}
+        canAdmin={sim.capabilities.canAdmin}
+        backendConnected={sim.backendConnected}
+        activeWorldName={activeWorldName}
+        onToggleOp={sim.togglePlayerOp}
+        onTogglePresence={sim.togglePlayerPresence}
+        onKickPlayer={sim.kickPlayer}
+        onWhisperPlayer={sim.whisperPlayer}
+        onBanPlayer={sim.banPlayer}
+        onCopyText={sim.copyText}
+        onOpenConsole={() => sim.setActiveTab('console')}
+        onOpenModeration={() => {
+          sim.setActiveTab('operations');
+          window.setTimeout(() => {
+            document.getElementById('ops-moderation')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 120);
+        }}
       />
 
       {settingsOpen && (

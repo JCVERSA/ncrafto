@@ -28,6 +28,7 @@ import {
 import { BedrockMetricsChart } from '../components/BedrockMetricsChart.tsx';
 import { ConnectedExpandable } from '../components/ConnectedExpandable.tsx';
 import { NebulaEmptyState } from '../components/NebulaEmptyState.tsx';
+import { PlayerRosterWidget } from '../components/PlayerRosterWidget.tsx';
 import { ServerIdentityDeck } from '../components/ServerIdentityDeck.tsx';
 import { TelemetryMetricCell } from '../components/TelemetryMetricCell.tsx';
 import { ExpandableUtilityMenu } from '../components/uiverse/ExpandableUtilityMenu.tsx';
@@ -53,11 +54,17 @@ function activityIcon(category: ActivityCategory) {
   }
 }
 
-export const OverviewView = memo(function OverviewView({ sim }: { sim: PanelSimulation }) {
+export const OverviewView = memo(function OverviewView({
+  sim,
+  onOpenRoster,
+}: {
+  sim: PanelSimulation;
+  onOpenRoster?: () => void;
+}) {
   const { reducedMotion, isTouch } = useNebulaMotion();
   const [expandedActivityId, setExpandedActivityId] = useState<string | null>(null);
 
-  const onlinePlayers = sim.players.filter((p) => p.online).length;
+  const onlinePlayers = sim.onlinePlayersCount;
   const totalWorldStorage = sim.worlds.reduce((sum, w) => sum + w.sizeBytes, 0);
   const maxMemoryGiB = 8;
   const memoryRatio = sim.currentMemoryBytes !== null
@@ -72,7 +79,7 @@ export const OverviewView = memo(function OverviewView({ sim }: { sim: PanelSimu
       <ServerIdentityDeck sim={sim} />
 
       {/* 2. Signature Telemetry Strip */}
-      <section aria-label="Simulated resource statistics" className="border-b border-white/[0.06] pb-6">
+      <section aria-label="Server resource statistics" className="border-b border-white/[0.06] pb-6">
         <div className="grid grid-cols-2 gap-6 sm:grid-cols-3 xl:grid-cols-5">
           <TelemetryMetricCell
             label="Players Online"
@@ -84,7 +91,7 @@ export const OverviewView = memo(function OverviewView({ sim }: { sim: PanelSimu
                 ? clampPercentage(onlinePlayers, sim.activeConfig.maxPlayers)
                 : 0
             }
-            meta={sim.chatbotSnapshot.occupiesPlayerSlot ? '+1 AI slot active' : 'No bot slot reserved'}
+            meta={`Max ${sim.activeConfig.maxPlayers} player slots`}
           />
 
           <TelemetryMetricCell
@@ -95,7 +102,7 @@ export const OverviewView = memo(function OverviewView({ sim }: { sim: PanelSimu
             accent="magma"
             meterPercent={cpuRatio}
             thresholdPercent={sim.monitoringSettings.highCpuPercent}
-            meta={sim.serverStatus === 'running' ? 'Simulated BDS thread load' : 'Process idle'}
+            meta={sim.serverStatus === 'running' ? 'Live BDS process CPU' : 'Process idle'}
           />
 
           <TelemetryMetricCell
@@ -127,6 +134,18 @@ export const OverviewView = memo(function OverviewView({ sim }: { sim: PanelSimu
           />
         </div>
       </section>
+
+      {/* 2a. Live Player Roster Summary Widget */}
+      {onOpenRoster && (
+        <PlayerRosterWidget
+          players={sim.players}
+          onlinePlayersCount={onlinePlayers}
+          maxPlayers={sim.activeConfig.maxPlayers}
+          serverStatus={sim.serverStatus}
+          backendConnected={sim.backendConnected}
+          onOpenRoster={onOpenRoster}
+        />
+      )}
 
       {/* 2b. Interactive Three-Card Posture Spotlight */}
       <InteractiveThreeCards sim={sim} />

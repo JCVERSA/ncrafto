@@ -12,7 +12,7 @@ export interface StatusPresentation {
 export function getServerStatusPresentation(status: ServerLifecycle): StatusPresentation {
   switch (status) {
     case 'running':
-      return { label: 'Online (Simulated)', shortLabel: 'Online', tone: 'moss', pulse: true };
+      return { label: 'Online', shortLabel: 'Online', tone: 'moss', pulse: true };
     case 'starting':
       return { label: 'Starting…', shortLabel: 'Starting', tone: 'magma', pulse: true };
     case 'stopping':

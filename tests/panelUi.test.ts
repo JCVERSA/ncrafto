@@ -8,6 +8,8 @@ import test from 'node:test';
 import { BDS_VERSION_CATALOG } from '../src/data/bdsVersions.ts';
 import {
   createInitialActivityEvents,
+  createInitialAllowlist,
+  createInitialBans,
   createInitialConsoleLogs,
   createInitialDemoAccounts,
   createInitialDeployConfig,
@@ -24,6 +26,7 @@ import {
   DEFAULT_RESTART_SETTINGS,
   DEFAULT_SNAPSHOT_SETTINGS,
   DEFAULT_TUNNEL,
+  DEFAULT_WELCOME_MESSAGE,
 } from '../src/data/mockPanelData.ts';
 import {
   PANEL_TABS,
@@ -101,6 +104,19 @@ function createMockSim(role: PanelRole = 'owner'): PanelSimulation {
   const noop = () => undefined;
 
   return {
+    backendAvailable: false,
+    backendConnected: false,
+    backendChecking: false,
+    backendSetupRequired: false,
+    backendTokenConfigured: false,
+    backendRuntimeMode: 'real',
+    bedrockBinaryInstalled: false,
+    authError: null,
+    authBusy: false,
+    loginBackend: async () => undefined,
+    setupOwner: async () => undefined,
+    logoutBackend: async () => undefined,
+
     activeTab: 'overview',
     setActiveTab: noop,
     demoLocked: false,
@@ -140,8 +156,11 @@ function createMockSim(role: PanelRole = 'owner'): PanelSimulation {
     assignWorldVersion: noop,
     deleteWorld: noop,
     importSimulatedWorld: () => worlds[0],
+    importWorldArchive: async () => true,
+    exportWorldArchive: async () => true,
     togglePack: noop,
     importSimulatedPack: noop,
+    importPackArchive: async () => true,
 
     metricHistory: createInitialMetricHistory(),
     currentCpuPercent: 22.4,
@@ -160,30 +179,10 @@ function createMockSim(role: PanelRole = 'owner'): PanelSimulation {
     diagnosticsRunning: false,
     diagnosticsProgress: 0,
     activeDiagnosticCheckId: null,
-    chatbotSnapshot: {
-      status: 'online',
-      message: 'Simulated Bedrock assistant is active.',
-      serverOnline: true,
-      build: config.version,
-      clientVersion: '1.21.130',
-      protocolVersion: 898,
-      protocolSupported: true,
-      protocolNote: 'Protocol 898 compatible.',
-      accountLinked: true,
-      geminiConfigured: true,
-      nvidiaConfigured: true,
-      dailyLimit: 100,
-      dailyUsed: 14,
-      deviceCode: null,
-      occupiesPlayerSlot: true,
-    },
     rerunDiagnostics: noop,
     runSingleDiagnosticCheck: noop,
     toggleSimulatedFault: noop,
-    startChatbotLink: noop,
-    approveChatbotLink: noop,
-    unlinkChatbot: noop,
-    testChatbotPrompt: noop,
+    exportDiagnosticsReport: async () => true,
 
     tunnel: DEFAULT_TUNNEL,
     lastProbe: {
@@ -196,27 +195,59 @@ function createMockSim(role: PanelRole = 'owner'): PanelSimulation {
       message: 'Simulated pong OK',
     },
     networkProbeRunning: false,
+    portwarpRetrying: false,
     runNetworkProbe: noop,
+    retryPortwarpSetup: async () => undefined,
+    startPlayitSetup: async () => undefined,
     switchTunnelProvider: noop,
     snapshots: createInitialSnapshots(),
     snapshotCreating: false,
     snapshotSettings: DEFAULT_SNAPSHOT_SETTINGS,
     setSnapshotSettings: noop,
+    updateSnapshotSettings: noop,
     createSnapshot: noop,
     restoreSnapshot: noop,
     deleteSnapshot: noop,
+    downloadSnapshotArchive: async () => true,
     restartSettings: DEFAULT_RESTART_SETTINGS,
     setRestartSettings: noop,
+    updateRestartSettings: noop,
     recoverySettings: DEFAULT_RECOVERY_SETTINGS,
     setRecoverySettings: noop,
+    updateRecoverySettings: noop,
     recoveryState: { phase: 'idle', attempts: 0, lastError: null },
     simulateCrashRecovery: noop,
     monitoringSettings: DEFAULT_MONITORING_SETTINGS,
     setMonitoringSettings: noop,
+    updateMonitoringSettings: noop,
     monitoringAlerts: [],
+    welcomeMessage: DEFAULT_WELCOME_MESSAGE,
+    updateWelcomeMessage: async () => true,
+    testWelcomeMessage: async () => true,
     players: createInitialPlayers(),
+    onlinePlayersCount: createInitialPlayers().filter((p) => p.online).length,
+    lookupBedrockPlayer: async () => ({
+      ok: true as const,
+      data: {
+        xuid: '2535408392300798',
+        name: 'Jcexans3575',
+        uuid: null,
+        source: 'mc-api.io' as const,
+        cachedAt: null,
+      },
+    }),
     togglePlayerOp: noop,
     togglePlayerPresence: noop,
+    kickPlayer: noop,
+    whisperPlayer: noop,
+    allowlistEnabled: false,
+    allowlistEntries: createInitialAllowlist(),
+    banEntries: createInitialBans(),
+    toggleAllowlistEnabled: noop,
+    addAllowlistEntry: () => ({ ok: true }),
+    removeAllowlistEntry: noop,
+    banPlayer: () => ({ ok: true }),
+    unbanEntry: noop,
     demoAccounts: createInitialDemoAccounts(),
     addDemoAccount: noop,
     revokeDemoAccount: noop,
@@ -258,7 +289,8 @@ test('panelSimulationCore enforces 6 tabs, validation, diagnostic aggregation, p
   const valid = createInitialDeployConfig();
   assert.equal(isValidDeployConfiguration(valid), true);
   assert.equal(isValidDeployConfiguration({ ...valid, eulaAccepted: false }), false);
-  assert.equal(isValidDeployConfiguration({ ...valid, adminXuids: ['abc'] }), false);
+  assert.equal(isValidDeployConfiguration({ ...valid, adminXuids: ['Jcexans3575'] }), true);
+  assert.equal(isValidDeployConfiguration({ ...valid, adminXuids: ['bad!tag'] }), false);
 
   const checks = createInitialDiagnostics();
   assert.equal(computeOverallDiagnosticStatus(checks), 'warning');
@@ -317,6 +349,7 @@ test('All six dashboard views render cleanly and enforce role-based gating and r
 
   const deployViewerHtml = renderToStaticMarkup(h(DialogProvider, null, h(DeployView, { sim: viewerSim })));
   assert.match(deployViewerHtml, /Only Admin or Owner accounts can edit operator XUIDs/);
+  assert.match(deployViewerHtml, /Join Welcome Message/);
   assert.match(deployViewerHtml, /rubber-segment/);
 
   const worldsViewerHtml = renderToStaticMarkup(h(DialogProvider, null, h(WorldsView, { sim: viewerSim })));
@@ -333,16 +366,18 @@ test('All six dashboard views render cleanly and enforce role-based gating and r
 
   const opsViewerHtml = renderToStaticMarkup(h(DialogProvider, null, h(OperationsView, { sim: viewerSim })));
   assert.match(opsViewerHtml, /Redacted · viewer/);
-  assert.doesNotMatch(opsViewerHtml, /Archive Preview/);
+  assert.doesNotMatch(opsViewerHtml, /Download \.zip/);
   assert.match(opsViewerHtml, /rubber-segment/);
 
   const opsOwnerHtml = renderToStaticMarkup(h(DialogProvider, null, h(OperationsView, { sim: ownerSim })));
-  assert.match(opsOwnerHtml, /Archive Preview/);
-  assert.match(opsOwnerHtml, /Demo Panel Accounts/);
+  assert.match(opsOwnerHtml, /Download \.zip/);
+  assert.match(opsOwnerHtml, /Join Welcome Message/);
+  assert.match(opsOwnerHtml, /Save Welcome Message/);
+  assert.match(opsOwnerHtml, /Panel Accounts/);
   assert.match(opsOwnerHtml, /Activity Log/);
 
   const consoleHtml = renderToStaticMarkup(h(DialogProvider, null, h(ConsoleView, { sim: ownerSim })));
-  assert.match(consoleHtml, /Simulated Bedrock console stream/);
+  assert.match(consoleHtml, /Live Bedrock console stream/);
   assert.match(consoleHtml, /Send Command/);
   assert.match(consoleHtml, /rubber-segment/);
 });
@@ -355,7 +390,7 @@ test('Frontend sources remain standalone, self-hosted, and free of Pixel Studio 
   ]);
   assert.doesNotMatch(indexHtml, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
   assert.doesNotMatch(appTsx, /PixelStudio/);
-  assert.doesNotMatch(pkgJson, /express|gifenc|@google\/genai/);
+  assert.doesNotMatch(pkgJson, /gifenc|@google\/genai|bedrock-protocol|prismarine-auth|raknet-node/);
 });
 
 test('Nebula Motion system provides calibrated tokens and honors reduced-motion presets', () => {
@@ -527,8 +562,8 @@ test('Signature Nebula Craft components render cohesive identity and telemetry m
   const deckHtml = renderToStaticMarkup(
     h(MotionProvider, null, h(ServerIdentityDeck, { sim: ownerSim })),
   );
-  assert.match(deckHtml, /Online \(Simulated\)/);
-  assert.match(deckHtml, /P898/);
+  assert.match(deckHtml, /Online/);
+  assert.match(deckHtml, /Linux/);
   assert.match(deckHtml, /play\.nebula-demo\.net:19132/);
 
   const badgeHtml = renderToStaticMarkup(h(BdsVersionBadge, { version: null }));
@@ -760,7 +795,7 @@ test('Connected UI System renders seamless sidebar corners, joined expandables, 
   const opsHtml = renderToStaticMarkup(h(DialogProvider, null, h(OperationsView, { sim: ownerSim })));
   assert.match(opsHtml, /nc-joined nc-joined--nested/);
   assert.match(opsHtml, /nc-joined nc-joined--canvas/);
-  assert.match(opsHtml, /nc-slider__fill/);
+  assert.match(opsHtml, /Host Free Disk/);
   assert.match(opsHtml, /aria-label="Operations sections"/);
   assert.match(opsHtml, /aria-current="location"/);
   assert.match(opsHtml, /nc-sliding-indicator/);
@@ -929,6 +964,26 @@ test('All 12 Uiverse components render cleanly across views with real Nebula Cra
   assert.match(opsProbeHtml, /uiv-min-sw/);
   assert.match(opsProbeHtml, /uiv-balls__stage/);
   assert.match(opsProbeHtml, /Pinging UDP relay…/);
+  assert.match(opsProbeHtml, /Probe External \(mc-api\.io\)/);
+
+  const deployGamertagHtml = renderToStaticMarkup(
+    h(
+      MotionProvider,
+      null,
+      h(
+        DialogProvider,
+        null,
+        h(DeployView, {
+          sim: {
+            ...ownerSim,
+            draftConfig: { ...ownerSim.draftConfig, adminXuids: ['Jcexans3575'] },
+          },
+        }),
+      ),
+    ),
+  );
+  assert.match(deployGamertagHtml, /Xbox XUID \(16 digits\) or Bedrock gamertag/);
+  assert.match(deployGamertagHtml, /Resolve XUID/);
 
   const consoleReconnectHtml = renderToStaticMarkup(
     h(

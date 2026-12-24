@@ -21,7 +21,7 @@ export function SettingsModal({ preferences, onChangePreferences, onClose }: Set
     >
       <div className="grid gap-4">
         <p className="nc-description">
-          Customize how the UI prototype renders telemetry, console scrolling, sidebar width, and ambient texture.
+          Customize how Nebula Craft renders telemetry, console scrolling, sidebar width, and ambient texture.
         </p>
 
         <div className="grid gap-1 rounded-xl bg-[#15111F] px-4 py-1.5">

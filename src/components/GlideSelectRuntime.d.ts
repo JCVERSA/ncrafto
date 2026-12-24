@@ -4,6 +4,8 @@ export interface GlideSelectRuntimeOption {
   value: string;
   label: string;
   tag?: string;
+  group?: string;
+  keywords?: string;
 }
 
 export interface GlideSelectRuntimeProps {
@@ -13,6 +15,10 @@ export interface GlideSelectRuntimeProps {
   onChange?: (value: string, option: GlideSelectRuntimeOption) => void;
   placeholder?: string;
   showTags?: boolean;
+  searchable?: boolean;
+  searchPlaceholder?: string;
+  emptyText?: string;
+  grouped?: boolean;
   accentColor?: string;
   surfaceColor?: string;
   highlightColor?: string;

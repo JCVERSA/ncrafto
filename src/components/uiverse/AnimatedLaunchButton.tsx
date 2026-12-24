@@ -22,7 +22,7 @@ interface AnimatedLaunchButtonProps {
 
 export function AnimatedLaunchButton({
   state,
-  label = 'Simulate Deploy & Start',
+  label = 'Deploy & Start',
   launchingLabel = 'Launching…',
   launchedLabel = 'Launched (Re-deploy)',
   errorLabel = 'Retry Launch',

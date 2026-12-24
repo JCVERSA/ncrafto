@@ -233,7 +233,7 @@ export function InteractiveCalendarCard({ sim }: { sim: PanelSimulation }) {
             >
               <button
                 type="button"
-                aria-label={`${cell.key}${hasEvents ? `, ${dayEvents.length} simulated events` : ''}`}
+                aria-label={`${cell.key}${hasEvents ? `, ${dayEvents.length} events` : ''}`}
                 aria-pressed={isSelected}
                 onFocus={() => {
                   if (hasEvents) setHoveredKey(cell.key);

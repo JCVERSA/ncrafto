@@ -89,13 +89,17 @@ export type ServerLifecycle = 'stopped' | 'stopping' | 'starting' | 'running' | 
 
 export type TunnelProvider = 'portwarp' | 'localtonet' | 'playit';
 export type TunnelStatus =
+  | 'starting'
   | 'running'
   | 'connecting'
+  | 'client_missing'
   | 'authentication_required'
   | 'awaiting_approval'
   | 'waiting_for_secret'
   | 'claim_pending'
   | 'tunnel_missing'
+  | 'tunnel_misconfigured'
+  | 'failed'
   | 'stopped';
 
 export interface TunnelSnapshot {
@@ -123,7 +127,7 @@ export interface ConsoleLog {
 }
 
 export type DiagnosticStatus = 'ok' | 'warning' | 'failed';
-export type DiagnosticCategory = 'runtime' | 'storage' | 'network' | 'ai' | 'security';
+export type DiagnosticCategory = 'runtime' | 'storage' | 'network' | 'security';
 
 export interface DiagnosticCheckItem {
   id: string;
@@ -147,37 +151,6 @@ export interface DiagnosticReportSummary {
   durationMs: number;
   summary: string;
   highlights: string[];
-}
-
-export type ChatbotLifecycle =
-  | 'server_stopped'
-  | 'unsupported_build'
-  | 'not_linked'
-  | 'awaiting_approval'
-  | 'connecting'
-  | 'online'
-  | 'unlinked';
-
-export interface ChatbotSnapshot {
-  status: ChatbotLifecycle;
-  message: string;
-  serverOnline: boolean;
-  build: string | null;
-  clientVersion: string | null;
-  protocolVersion: number;
-  protocolSupported: boolean;
-  protocolNote: string;
-  accountLinked: boolean;
-  geminiConfigured: boolean;
-  nvidiaConfigured: boolean;
-  dailyLimit: number;
-  dailyUsed: number;
-  deviceCode: {
-    verificationUrl: string;
-    userCode: string;
-    expiresAt: string;
-  } | null;
-  occupiesPlayerSlot: boolean;
 }
 
 export type BedrockPackKind = 'resource' | 'behavior';
@@ -219,14 +192,32 @@ export interface SnapshotSettings {
   lastRunAt: string | null;
 }
 
+export interface ExternalBedrockProbeInfo {
+  online: boolean;
+  version: string | null;
+  protocol: number | null;
+  onlinePlayers: number | null;
+  maxPlayers: number | null;
+  motd: string | null;
+}
+
 export interface NetworkProbeResult {
-  status: 'reachable' | 'unreachable' | 'server-stopped';
-  source: 'tunnel' | 'local';
-  target: string;
+  status: 'reachable' | 'unreachable' | 'server-stopped' | 'unconfigured';
+  source: 'tunnel' | 'local' | 'external' | null;
+  target: string | null;
   latencyMs: number | null;
   serverName: string | null;
   checkedAt: string;
   message: string;
+  external?: ExternalBedrockProbeInfo | null;
+}
+
+export interface BedrockPlayerLookupResult {
+  xuid: string;
+  name: string | null;
+  uuid: string | null;
+  source: 'mc-api.io' | 'local-roster';
+  cachedAt: string | null;
 }
 
 export interface ScheduledRestartSettings {
@@ -273,6 +264,35 @@ export interface ManagedPlayer {
   pingMs: number | null;
   firstSeenAt: string;
   lastSeenAt: string;
+}
+
+export type BanDurationPreset = '1h' | '24h' | '7d' | '30d' | 'permanent';
+
+export interface AllowlistEntry {
+  id: string;
+  name: string;
+  xuid: string;
+  note: string;
+  addedAt: string;
+  addedBy: string;
+}
+
+export interface BanEntry {
+  id: string;
+  name: string;
+  xuid: string;
+  reason: string;
+  createdAt: string;
+  createdBy: string;
+  expiresAt: string | null;
+}
+
+export type WelcomeDeliveryMode = 'private' | 'broadcast';
+
+export interface WelcomeMessageSettings {
+  enabled: boolean;
+  message: string;
+  delivery: WelcomeDeliveryMode;
 }
 
 export interface DemoAccount {

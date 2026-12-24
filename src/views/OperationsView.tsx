@@ -6,12 +6,15 @@ import {
   Check,
   Copy,
   Download,
+  ExternalLink,
   FileCode2,
+  Globe,
   Loader2,
   RefreshCw,
   RotateCcw,
   Shield,
   ShieldAlert,
+  Terminal,
   Trash2,
   UserPlus,
   Users,
@@ -26,18 +29,20 @@ import {
   getInteractiveButtonProps,
   getStatusTransitionPreset,
 } from '../motion/motionPresets.ts';
+import { AllowlistBanManager } from '../components/AllowlistBanManager.tsx';
 import { AnimatedFilterSelect } from '../components/AnimatedFilterSelect.tsx';
 import { BdsVersionBadge } from '../components/BdsVersionBadge.tsx';
+import { BedrockAvatar } from '../components/BedrockAvatar.tsx';
 import { ConnectedExpandable } from '../components/ConnectedExpandable.tsx';
 import { CopyableEndpoint } from '../components/CopyableEndpoint.tsx';
 import { useDialogs } from '../components/DialogProvider.tsx';
 import { NebulaEmptyState } from '../components/NebulaEmptyState.tsx';
-import { NebulaSlider } from '../components/NebulaSlider.tsx';
 import { PageHeader } from '../components/PageHeader.tsx';
 import { RubberSegment } from '../components/RubberSegment.tsx';
 import { SpringCheck } from '../components/SpringCheck.tsx';
 import { NebulaStatus, StatusBeacon } from '../components/StatusPill.tsx';
 import { TelemetryMetricCell } from '../components/TelemetryMetricCell.tsx';
+import { WelcomeMessageCard } from '../components/WelcomeMessageCard.tsx';
 import { MinimalToggleSwitch } from '../components/uiverse/MinimalToggleSwitch.tsx';
 import { PixelArtSwitch } from '../components/uiverse/PixelArtSwitch.tsx';
 import { ThreeBallLoader } from '../components/uiverse/ThreeBallLoader.tsx';
@@ -49,10 +54,26 @@ const OPS_SECTIONS = [
   { id: 'ops-snapshots', label: 'Snapshots' },
   { id: 'ops-network', label: 'Network' },
   { id: 'ops-restart', label: 'Restart Policy' },
+  { id: 'ops-welcome', label: 'Welcome Message' },
   { id: 'ops-players', label: 'Players & Admins' },
+  { id: 'ops-moderation', label: 'Allowlist & Bans' },
   { id: 'ops-export', label: 'Diagnostic Export' },
   { id: 'ops-activity', label: 'Activity Log' },
 ] as const;
+
+function getSafeProviderUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'https:') return null;
+    const host = parsed.hostname.toLowerCase();
+    const allowed = host === 'portwarp.com' || host.endsWith('.portwarp.com')
+      || host === 'playit.gg' || host.endsWith('.playit.gg');
+    return allowed ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
 
 export const OperationsView = memo(function OperationsView({ sim }: { sim: PanelSimulation }) {
   const dialogs = useDialogs();
@@ -60,6 +81,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
   const [snapshotWorldId, setSnapshotWorldId] = useState<string>(() => sim.activeWorld?.id ?? sim.worlds[0]?.id ?? '');
   const [newAccountName, setNewAccountName] = useState('');
   const [newAccountRole, setNewAccountRole] = useState<Exclude<PanelRole, 'owner'>>('operator');
+  const [newAccountPassword, setNewAccountPassword] = useState('');
   const [redactXuids, setRedactXuids] = useState(true);
   const [redactRelay, setRedactRelay] = useState(false);
   const [redactSeeds, setRedactSeeds] = useState(true);
@@ -201,7 +223,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
   const quotaNearLimit = isThresholdExceeded(storagePct, 85, 'above');
 
   const exportBundle = useMemo(() => ({
-    prototype: 'Nebula Craft Standalone UI Prototype',
+    application: 'Nebula Craft Panel',
     exportedAt: new Date().toISOString(),
     role: sim.role,
     serverStatus: sim.serverStatus,
@@ -265,9 +287,9 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
   const handleRestoreSnapshot = async (snapshotId: string, worldName: string) => {
     const accepted = await dialogs.confirm({
       title: 'Restore World Snapshot',
-      message: `Simulate rolling back "${worldName}" to snapshot ${snapshotId}? Nebula Craft creates a safety snapshot before restoring.`,
+      message: `Roll back "${worldName}" to snapshot ${snapshotId}? Nebula Craft creates a safety snapshot before restoring.`,
       tone: 'warning',
-      confirmLabel: 'Simulate Restore',
+      confirmLabel: 'Restore',
     });
     if (accepted) {
       sim.restoreSnapshot(snapshotId);
@@ -277,7 +299,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
   const handleDeleteSnapshot = async (snapshotId: string) => {
     const accepted = await dialogs.confirm({
       title: 'Delete Snapshot',
-      message: `Remove simulated snapshot archive ${snapshotId}?`,
+      message: `Remove snapshot archive ${snapshotId}?`,
       tone: 'danger',
       confirmLabel: 'Delete',
     });
@@ -286,15 +308,15 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
     }
   };
 
-  const handleDownloadSnapshotPreview = async (snapshotId: string, sizeBytes: number) => {
-    await dialogs.alert({
-      title: 'Snapshot Archive Preview',
-      message: `Snapshot ${snapshotId} (${formatBytes(sizeBytes)}) is a simulated archive entry in this UI-only prototype.\n\nNo host tar.gz stream is served here.`,
-      tone: 'neutral',
-    });
+  const handleDownloadSnapshot = async (snapshotId: string) => {
+    await sim.downloadSnapshotArchive(snapshotId);
   };
 
   const downloadExportBundle = () => {
+    if (sim.backendConnected) {
+      void sim.exportDiagnosticsReport();
+      return;
+    }
     const blob = new Blob([JSON.stringify(exportBundle, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
@@ -306,6 +328,12 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
     URL.revokeObjectURL(url);
     sim.notify('success', 'Bundle downloaded', 'Diagnostic JSON saved locally.');
   };
+
+  const safeVerificationUrl = getSafeProviderUrl(sim.tunnel.verificationUrl);
+  const safeClaimUrl = getSafeProviderUrl(sim.tunnel.claimUrl);
+  const cliInstallCommand = sim.tunnel.provider === 'portwarp'
+    ? './scripts/install-portwarp.sh'
+    : `node scripts/env-manager.mjs set TUNNEL_PROVIDER ${sim.tunnel.provider}`;
 
   return (
     <div className="grid gap-8">
@@ -380,7 +408,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
 
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
           <TelemetryMetricCell
-            label="Preview Role"
+            label="Active Role"
             value={<span className="capitalize">{sim.role}</span>}
             accent="portal"
             meta={
@@ -471,7 +499,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
               <Activity size={16} className="text-[#FFB875]" />
               Server Monitoring
             </h2>
-            <p className="mt-0.5 nc-meta">Edit CPU, RAM, and disk thresholds or slide free space to preview alert triggers</p>
+            <p className="mt-0.5 nc-meta">Configure CPU, RAM, and disk alert thresholds and monitor live host capacity</p>
           </div>
           <span className="font-mono text-xs text-[#8D83A6] tabular-nums">
             Disk free: {sim.diskFreeGiB.toFixed(1)} GiB
@@ -491,10 +519,9 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
                 className="nether-input font-mono tabular-nums"
                 value={sim.monitoringSettings.lowDiskGiB}
                 onChange={(e) =>
-                  sim.setMonitoringSettings((prev) => ({
-                    ...prev,
+                  sim.updateMonitoringSettings({
                     lowDiskGiB: Math.max(1, Number(e.target.value) || 1),
-                  }))
+                  })
                 }
               />
             </label>
@@ -510,10 +537,9 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
                 className="nether-input font-mono tabular-nums"
                 value={sim.monitoringSettings.highCpuPercent}
                 onChange={(e) =>
-                  sim.setMonitoringSettings((prev) => ({
-                    ...prev,
+                  sim.updateMonitoringSettings({
                     highCpuPercent: Math.max(10, Math.min(100, Number(e.target.value) || 85)),
-                  }))
+                  })
                 }
               />
             </label>
@@ -530,28 +556,20 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
                 className="nether-input font-mono tabular-nums"
                 value={sim.monitoringSettings.highMemoryGiB}
                 onChange={(e) =>
-                  sim.setMonitoringSettings((prev) => ({
-                    ...prev,
+                  sim.updateMonitoringSettings({
                     highMemoryGiB: Math.max(1, Number(e.target.value) || 6),
-                  }))
+                  })
                 }
               />
             </label>
 
-            <label className="nether-field" htmlFor="mon-sim-disk">
-              <span>Simulated Free Disk ({sim.diskFreeGiB.toFixed(1)} GiB)</span>
-              <NebulaSlider
-                id="mon-sim-disk"
-                min={2}
-                max={60}
-                step={0.5}
-                value={sim.diskFreeGiB}
-                onChange={sim.setDiskFreeGiB}
-                ariaLabel={`Simulated Free Disk (${sim.diskFreeGiB.toFixed(1)} GiB)`}
-                valueText={`${sim.diskFreeGiB.toFixed(1)} GiB`}
-                className="mt-1"
-              />
-            </label>
+            <div className="nether-field">
+              <span>Host Free Disk</span>
+              <div className="nether-input flex items-center justify-between font-mono tabular-nums text-[#9BE6B0]">
+                <span>{sim.diskFreeGiB.toFixed(1)} GiB</span>
+                <span className="text-[11px] text-[#8D83A6]">Live</span>
+              </div>
+            </div>
           </div>
 
           {sim.monitoringAlerts.length > 0 ? (
@@ -568,7 +586,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
             </div>
           ) : (
             <p className="text-xs text-[#9BE6B0]">
-              No active threshold alerts. Drag &ldquo;Simulated Free Disk&rdquo; below {sim.monitoringSettings.lowDiskGiB} GiB to preview escalation.
+              No active threshold alerts. Alerts trigger automatically when CPU, RAM, or free disk exceeds the configured limits.
             </p>
           )}
         </div>
@@ -640,7 +658,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
             <SpringCheck
               checked={sim.snapshotSettings.enabled}
               disabled={!sim.capabilities.canAdmin}
-              onChange={(checked) => sim.setSnapshotSettings((prev) => ({ ...prev, enabled: checked }))}
+              onChange={(checked) => sim.updateSnapshotSettings({ enabled: checked })}
               className="flex items-center gap-2.5 text-xs font-semibold text-[#F3EEFC] cursor-pointer pb-2"
             >
               Scheduled backups
@@ -656,7 +674,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
                 className="nether-input font-mono tabular-nums"
                 value={sim.snapshotSettings.intervalHours}
                 onChange={(e) =>
-                  sim.setSnapshotSettings((prev) => ({ ...prev, intervalHours: Math.max(1, Number(e.target.value) || 6) }))
+                  sim.updateSnapshotSettings({ intervalHours: Math.max(1, Number(e.target.value) || 6) })
                 }
               />
             </label>
@@ -671,7 +689,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
                 className="nether-input font-mono tabular-nums"
                 value={sim.snapshotSettings.retentionPerWorld}
                 onChange={(e) =>
-                  sim.setSnapshotSettings((prev) => ({ ...prev, retentionPerWorld: Math.max(1, Number(e.target.value) || 5) }))
+                  sim.updateSnapshotSettings({ retentionPerWorld: Math.max(1, Number(e.target.value) || 5) })
                 }
               />
             </label>
@@ -682,8 +700,8 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
           <NebulaEmptyState
             compact
             motif="archive"
-            title="No simulated snapshots yet"
-            description="Create a manual snapshot above to test backup quota tracking and rollback preview."
+            title="No snapshots yet"
+            description="Create a manual snapshot above to archive a point-in-time zip backup of your world."
             actionLabel={sim.capabilities.canOperate && snapshotWorldId ? 'Create Snapshot' : undefined}
             onAction={
               sim.capabilities.canOperate && snapshotWorldId
@@ -722,13 +740,13 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
                       <td className="font-mono text-xs text-[#A78BFA]">{snap.reason}</td>
                       <td className="text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
-                          {sim.capabilities.canOperate && (
+                          {sim.capabilities.canAdmin && (
                             <button
                               type="button"
-                              onClick={() => { void handleDownloadSnapshotPreview(snap.id, snap.sizeBytes); }}
+                              onClick={() => { void handleDownloadSnapshot(snap.id); }}
                               className="nether-btn nether-btn--quiet nether-btn--tiny"
                             >
-                              <Download size={12} /> Archive Preview
+                              <Download size={12} /> Download .zip
                             </button>
                           )}
                           {sim.capabilities.canAdmin && (
@@ -762,42 +780,58 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
       </section>
 
       {/* 4. Network Management + 5. Restart Policy */}
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2 items-start">
-        <section id="ops-network" className="scroll-mt-[120px] rounded-2xl bg-[#15111F] p-5 grid gap-4">
-          <div className="flex items-start justify-between gap-2">
-            <div>
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2 items-start min-w-0">
+        <section id="ops-network" className="scroll-mt-[120px] min-w-0 overflow-hidden rounded-2xl bg-[#15111F] p-5 grid grid-cols-1 gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-2 min-w-0">
+            <div className="min-w-0 flex-1">
               <h2 className="nc-section-title flex items-center gap-2">
-                <Wifi size={16} className="text-[#69E5EA]" />
-                Network Management
+                <Wifi size={16} className="text-[#69E5EA] shrink-0" />
+                <span>Network Management</span>
               </h2>
-              <p className="mt-0.5 nc-meta">Select simulated UDP relay provider &amp; test RakNet reachability</p>
+              <p className="mt-0.5 nc-meta break-words">
+                Install the tunnel client via CLI, then complete linking and probe UDP 19132 here
+              </p>
             </div>
             <NebulaStatus
-              label={sim.tunnel.status}
+              label={sim.tunnel.status.replace(/_/g, ' ')}
               tone={
                 sim.tunnel.status === 'running'
                   ? 'moss'
                   : sim.tunnel.status === 'tunnel_missing'
+                    || sim.tunnel.status === 'tunnel_misconfigured'
+                    || sim.tunnel.status === 'failed'
                     ? 'danger'
                     : sim.tunnel.status === 'stopped'
                       ? 'neutral'
                       : 'magma'
               }
-              pulse={sim.tunnel.status === 'running' || sim.tunnel.status === 'connecting'}
+              pulse={
+                sim.tunnel.status === 'running'
+                || sim.tunnel.status === 'connecting'
+                || sim.tunnel.status === 'starting'
+                || sim.tunnel.status === 'awaiting_approval'
+              }
             />
           </div>
 
-          <RubberSegment
-            ariaLabel="Select UDP relay provider"
-            size="md"
-            disabled={!sim.capabilities.canOperate}
-            options={(['portwarp', 'localtonet', 'playit'] as TunnelProvider[]).map((provider) => ({
-              value: provider,
-              label: provider,
-            }))}
-            value={sim.tunnel.provider}
-            onChange={(provider) => sim.switchTunnelProvider(provider)}
-          />
+          <div className="grid grid-cols-1 gap-1.5 min-w-0">
+            <RubberSegment
+              ariaLabel="Select UDP relay provider"
+              size="md"
+              disabled={!sim.capabilities.canOperate}
+              options={(['portwarp', 'localtonet', 'playit'] as TunnelProvider[]).map((provider) => ({
+                value: provider,
+                label: provider,
+              }))}
+              value={sim.tunnel.provider}
+              onChange={(provider) => sim.switchTunnelProvider(provider)}
+            />
+            {sim.backendConnected && (
+              <p className="text-[11px] leading-relaxed text-[#8D83A6] break-words">
+                Default provider is <code className="font-mono text-[#B8AED0]">portwarp</code> (<code className="font-mono text-[#B8AED0]">TUNNEL_PROVIDER</code> in <code className="font-mono text-[#B8AED0]">.env</code>). Change it with <code className="font-mono text-[#69E5EA]">node scripts/env-manager.mjs</code> and restart.
+              </p>
+            )}
+          </div>
 
           <dl className="divide-y divide-white/[0.04] text-xs">
             <div className="flex items-center justify-between gap-3 py-2">
@@ -810,7 +844,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
                     onCopy={(value) => sim.copyText(value, 'Relay endpoint')}
                   />
                 ) : (
-                  <span className="font-mono text-[#8D83A6]">Unassigned</span>
+                  <span className="font-mono text-[#8D83A6]">Pending setup</span>
                 )}
               </dd>
             </div>
@@ -828,31 +862,183 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
             </div>
           </dl>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          {/* CLI-to-Dashboard Setup Prompts */}
+          {(sim.tunnel.status === 'client_missing' || sim.tunnel.status === 'waiting_for_secret') && (
+            <div className="min-w-0 overflow-hidden rounded-xl bg-[#1C1728] p-3.5 ring-1 ring-white/[0.06] grid grid-cols-1 gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#F3EEFC]">
+                <Terminal size={14} className="text-[#69E5EA] shrink-0" />
+                <span>CLI Setup Step Required</span>
+              </div>
+              <p className="text-[11px] leading-relaxed text-[#B8AED0] break-words">
+                {sim.tunnel.provider === 'portwarp'
+                  ? 'Run the SHA-256 verified installer on your Linux host, then click Retry Connection below to finish linking.'
+                  : sim.tunnel.provider === 'playit'
+                    ? 'Start the Playit claim flow once playitd is installed on your host.'
+                    : 'Set LOCALTONET_AUTH_TOKEN and LOCALTONET_API_KEY in .env via CLI, then restart the panel.'}
+              </p>
+              <div className="flex min-w-0 items-center justify-between gap-2 rounded-lg bg-[#0B0912] px-3 py-2 ring-1 ring-white/[0.04]">
+                <code className="min-w-0 flex-1 font-mono text-[11px] text-[#69E5EA] truncate">{cliInstallCommand}</code>
+                <button
+                  type="button"
+                  onClick={() => { void sim.copyText(cliInstallCommand, 'CLI command'); }}
+                  className="icon-button shrink-0"
+                  aria-label="Copy CLI command"
+                >
+                  <Copy size={12} />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Portwarp Device Approval Flow */}
+          {sim.tunnel.provider === 'portwarp' && (safeVerificationUrl || sim.tunnel.deviceCode) && (
+            <div className="min-w-0 overflow-hidden rounded-xl bg-[#241A35] p-3.5 ring-1 ring-[#A78BFA]/25 grid grid-cols-1 gap-2.5">
+              <div className="text-xs font-semibold text-[#F3EEFC]">Finish Portwarp Link in Browser</div>
+              {sim.capabilities.isViewer ? (
+                <p className="text-[11px] text-[#8D83A6]">Approval link and temporary code are hidden from viewer accounts.</p>
+              ) : (
+                <>
+                  {sim.tunnel.deviceCode && (
+                    <div className="flex items-center justify-between gap-2 rounded-lg bg-[#0B0912] px-3 py-2">
+                      <code className="font-mono text-sm font-bold tracking-widest text-[#69E5EA]">
+                        {sim.tunnel.deviceCode}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => { void sim.copyText(sim.tunnel.deviceCode!, 'Device code'); }}
+                        className="nether-btn nether-btn--quiet nether-btn--tiny"
+                      >
+                        <Copy size={12} /> Copy Code
+                      </button>
+                    </div>
+                  )}
+                  {safeVerificationUrl && (
+                    <a
+                      href={safeVerificationUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="nether-btn nether-btn--primary nether-btn--tiny justify-center"
+                    >
+                      <ExternalLink size={12} /> Open Portwarp Approval
+                    </a>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Playit Claim Flow */}
+          {sim.tunnel.provider === 'playit' && safeClaimUrl && !sim.capabilities.isViewer && (
+            <div className="min-w-0 overflow-hidden rounded-xl bg-[#241A35] p-3.5 ring-1 ring-[#A78BFA]/25 grid grid-cols-1 gap-2.5">
+              <div className="text-xs font-semibold text-[#F3EEFC]">Finish Playit Agent Claim</div>
+              <a
+                href={safeClaimUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="nether-btn nether-btn--primary nether-btn--tiny justify-center"
+              >
+                <ExternalLink size={12} /> Open Playit Claim Link
+              </a>
+            </div>
+          )}
+
+          <div className="flex flex-col gap-3 pt-1 min-w-0">
             {sim.networkProbeRunning ? (
               <ThreeBallLoader label="Pinging UDP relay…" />
             ) : (
-              <span className="nc-meta truncate">{sim.tunnel.note}</span>
+              <p className="nc-meta min-w-0 break-words leading-relaxed">{sim.tunnel.note}</p>
             )}
-            <motion.button
-              type="button"
-              disabled={sim.networkProbeRunning}
-              {...getInteractiveButtonProps(reducedMotion, sim.networkProbeRunning, isTouch)}
-              onClick={sim.runNetworkProbe}
-              className="nether-btn nether-btn--quiet nether-btn--tiny shrink-0"
-            >
-              <RefreshCw size={13} className={sim.networkProbeRunning && !reducedMotion ? 'animate-spin' : ''} />
-              {sim.networkProbeRunning ? 'Probing…' : 'Run UDP Probe'}
-            </motion.button>
+            <div className="flex flex-wrap items-center gap-2">
+              {sim.tunnel.provider === 'portwarp' && sim.capabilities.canOperate && (
+                <button
+                  type="button"
+                  disabled={sim.portwarpRetrying}
+                  onClick={() => { void sim.retryPortwarpSetup(); }}
+                  className="nether-btn nether-btn--primary nether-btn--tiny"
+                >
+                  <RefreshCw size={12} className={sim.portwarpRetrying && !reducedMotion ? 'animate-spin' : ''} />
+                  {sim.portwarpRetrying ? 'Checking…' : 'Retry Connection'}
+                </button>
+              )}
+              {sim.tunnel.provider === 'playit' && sim.capabilities.canOperate && (
+                <button
+                  type="button"
+                  onClick={() => { void sim.startPlayitSetup(); }}
+                  className="nether-btn nether-btn--primary nether-btn--tiny"
+                >
+                  <ExternalLink size={12} /> Start Claim Setup
+                </button>
+              )}
+              <motion.button
+                type="button"
+                disabled={sim.networkProbeRunning}
+                {...getInteractiveButtonProps(reducedMotion, sim.networkProbeRunning, isTouch)}
+                onClick={() => sim.runNetworkProbe('local')}
+                className="nether-btn nether-btn--quiet nether-btn--tiny"
+              >
+                Probe Local
+              </motion.button>
+              <motion.button
+                type="button"
+                disabled={sim.networkProbeRunning}
+                {...getInteractiveButtonProps(reducedMotion, sim.networkProbeRunning, isTouch)}
+                onClick={() => sim.runNetworkProbe('tunnel')}
+                className="nether-btn nether-btn--quiet nether-btn--tiny"
+              >
+                <RefreshCw size={13} className={sim.networkProbeRunning && !reducedMotion ? 'animate-spin' : ''} />
+                {sim.networkProbeRunning ? 'Probing…' : 'Probe Tunnel'}
+              </motion.button>
+              <motion.button
+                type="button"
+                disabled={sim.networkProbeRunning}
+                {...getInteractiveButtonProps(reducedMotion, sim.networkProbeRunning, isTouch)}
+                onClick={() => sim.runNetworkProbe('external')}
+                className="nether-btn nether-btn--quiet nether-btn--tiny"
+              >
+                <Globe size={13} />
+                Probe External (mc-api.io)
+              </motion.button>
+            </div>
+            {sim.lastProbe && (
+              <div className="rounded-xl bg-[#0F0C18] px-3.5 py-2.5 text-xs ring-1 ring-white/[0.06] space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-[#F3EEFC]">
+                    {sim.lastProbe.source === 'external'
+                      ? 'External Check (mc-api.io)'
+                      : sim.lastProbe.source === 'local'
+                        ? 'Loopback Probe'
+                        : 'Tunnel Probe'}
+                  </span>
+                  <span
+                    className={`font-mono text-[11px] ${
+                      sim.lastProbe.status === 'reachable' ? 'text-[#9BE6B0]' : 'text-[#FFB875]'
+                    }`}
+                  >
+                    {sim.lastProbe.status}
+                    {sim.lastProbe.latencyMs !== null ? ` · ${sim.lastProbe.latencyMs} ms` : ''}
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#B8AED0]">{sim.lastProbe.message}</p>
+                {sim.lastProbe.external && (
+                  <p className="font-mono text-[11px] text-[#69E5EA]">
+                    {sim.lastProbe.external.motd ?? sim.activeConfig.serverName}
+                    {sim.lastProbe.external.version ? ` · v${sim.lastProbe.external.version}` : ''}
+                    {sim.lastProbe.external.onlinePlayers !== null
+                      ? ` · ${sim.lastProbe.external.onlinePlayers}/${sim.lastProbe.external.maxPlayers ?? '?'} players`
+                      : ''}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         </section>
 
-        <section id="ops-restart" className="scroll-mt-[120px] rounded-2xl bg-[#15111F] p-5 grid gap-4">
-          <div className="flex items-start justify-between gap-2">
-            <div>
+        <section id="ops-restart" className="scroll-mt-[120px] min-w-0 overflow-hidden rounded-2xl bg-[#15111F] p-5 grid grid-cols-1 gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-2 min-w-0">
+            <div className="min-w-0 flex-1">
               <h2 className="nc-section-title flex items-center gap-2">
-                <RefreshCw size={16} className="text-[#FFB875]" />
-                Restart Policy
+                <RefreshCw size={16} className="text-[#FFB875] shrink-0" />
+                <span>Restart Policy</span>
               </h2>
               <p className="mt-0.5 nc-meta">Daily maintenance schedule &amp; automatic crash recovery</p>
             </div>
@@ -882,7 +1068,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
               <SpringCheck
                 checked={sim.restartSettings.enabled}
                 disabled={!sim.capabilities.canAdmin}
-                onChange={(checked) => sim.setRestartSettings((prev) => ({ ...prev, enabled: checked }))}
+                onChange={(checked) => sim.updateRestartSettings({ enabled: checked })}
                 className="flex items-center gap-3 text-xs font-semibold text-[#F3EEFC] cursor-pointer"
               >
                 Enable daily scheduled Bedrock restart
@@ -906,7 +1092,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
                       disabled={!sim.capabilities.canAdmin}
                       className="nether-input font-mono"
                       value={sim.restartSettings.time}
-                      onChange={(e) => sim.setRestartSettings((prev) => ({ ...prev, time: e.target.value }))}
+                      onChange={(e) => sim.updateRestartSettings({ time: e.target.value })}
                     />
                   </label>
                   <label className="nether-field" htmlFor="ops-restart-tz">
@@ -917,7 +1103,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
                       disabled={!sim.capabilities.canAdmin}
                       className="nether-input font-mono"
                       value={sim.restartSettings.timeZone}
-                      onChange={(e) => sim.setRestartSettings((prev) => ({ ...prev, timeZone: e.target.value }))}
+                      onChange={(e) => sim.updateRestartSettings({ timeZone: e.target.value })}
                     />
                   </label>
                   <label className="nether-field" htmlFor="ops-restart-warn">
@@ -931,7 +1117,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
                       className="nether-input font-mono tabular-nums"
                       value={sim.restartSettings.warningMinutes}
                       onChange={(e) =>
-                        sim.setRestartSettings((prev) => ({ ...prev, warningMinutes: Math.max(1, Number(e.target.value) || 5) }))
+                        sim.updateRestartSettings({ warningMinutes: Math.max(1, Number(e.target.value) || 5) })
                       }
                     />
                   </label>
@@ -944,7 +1130,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
             <SpringCheck
               checked={sim.recoverySettings.restartAfterCrash}
               disabled={!sim.capabilities.canAdmin}
-              onChange={(checked) => sim.setRecoverySettings((prev) => ({ ...prev, restartAfterCrash: checked }))}
+              onChange={(checked) => sim.updateRecoverySettings({ restartAfterCrash: checked })}
               className="flex items-center gap-2.5 text-xs font-medium text-[#F3EEFC] cursor-pointer"
             >
               Auto-restart after crash
@@ -953,7 +1139,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
               checked={sim.recoverySettings.startAfterPanelRestart}
               disabled={!sim.capabilities.canAdmin}
               onChange={(checked) =>
-                sim.setRecoverySettings((prev) => ({ ...prev, startAfterPanelRestart: checked }))
+                sim.updateRecoverySettings({ startAfterPanelRestart: checked })
               }
               className="flex items-center gap-2.5 text-xs font-medium text-[#F3EEFC] cursor-pointer"
             >
@@ -961,19 +1147,17 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
             </SpringCheck>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <span className="nc-meta">Test supervisor crash detection &amp; restart delay</span>
-            <button
-              type="button"
-              disabled={!sim.capabilities.canOperate}
-              onClick={sim.simulateCrashRecovery}
-              className="nether-btn nether-btn--danger nether-btn--tiny"
-            >
-              Simulate Crash &amp; Recovery
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-[#8D83A6]">
+            <span>Crash recovery attempts: <span className="font-mono text-[#F3EEFC] tabular-nums">{sim.recoveryState.attempts}</span></span>
+            <span>{sim.recoveryState.lastError ? `Last error: ${sim.recoveryState.lastError}` : 'Supervisor nominal'}</span>
           </div>
         </section>
       </div>
+
+      {/* 5b. Editable Join Welcome Message */}
+      <section id="ops-welcome" className="scroll-mt-[120px]">
+        <WelcomeMessageCard sim={sim} idPrefix="ops-welcome" />
+      </section>
 
       {/* 6. Players & Admins */}
       <section id="ops-players" className="scroll-mt-[120px] rounded-2xl bg-[#15111F] overflow-hidden">
@@ -983,10 +1167,12 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
               <Users size={16} className="text-[#9BE6B0]" />
               Players &amp; Admins
             </h2>
-            <p className="mt-0.5 nc-meta">Manage simulated Bedrock operators and Owner-only Demo Panel Accounts</p>
+            <p className="mt-0.5 nc-meta">
+              Manage Bedrock operators and Owner-only panel accounts
+            </p>
           </div>
           <span className="font-mono text-xs text-[#8D83A6] tabular-nums">
-            {sim.players.filter((p) => p.online).length}/{sim.players.length} online
+            {sim.onlinePlayersCount}/{sim.players.length} online
           </span>
         </div>
 
@@ -1003,10 +1189,24 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
                 </tr>
               </thead>
               <tbody>
-                {sim.players.map((player) => (
+                {sim.players.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="py-6 text-center text-xs text-[#8D83A6]">
+                      No players recorded yet. Connected Bedrock players will appear here automatically.
+                    </td>
+                  </tr>
+                ) : sim.players.map((player) => (
                   <tr key={player.id}>
                     <td>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <BedrockAvatar
+                          name={player.name}
+                          avatarKey={player.id}
+                          backendConnected={sim.backendConnected}
+                          sizeClass="h-7 w-7"
+                          pixelSize={48}
+                          roundedClass="rounded-lg"
+                        />
                         <span className={player.online ? 'text-[#9BE6B0]' : 'text-[#8D83A6]'}>
                           <StatusBeacon
                             tone={player.online ? 'moss' : 'neutral'}
@@ -1033,14 +1233,6 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
                       <div className="inline-flex items-center gap-1.5">
                         <button
                           type="button"
-                          disabled={!sim.capabilities.canOperate}
-                          onClick={() => sim.togglePlayerPresence(player.id)}
-                          className="nether-btn nether-btn--quiet nether-btn--tiny"
-                        >
-                          {player.online ? 'Set Offline' : 'Set Online'}
-                        </button>
-                        <button
-                          type="button"
                           disabled={!sim.capabilities.canAdmin}
                           onClick={() => sim.togglePlayerOp(player.id)}
                           className={`nether-btn nether-btn--tiny ${
@@ -1058,71 +1250,107 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
             </table>
           </div>
 
-          {/* Demo Panel Accounts (Owner only) */}
+          {/* Panel Accounts (Owner only) */}
           <div className="lg:col-span-5 bg-[#1C1728]/35 p-5 grid gap-3.5 content-start border-t border-white/[0.05] lg:border-t-0 lg:border-l lg:border-white/[0.05]">
             <div className="flex items-center justify-between gap-2">
-              <span className="nc-card-title">Demo Panel Accounts</span>
-              <span className="font-mono text-xs text-[#A78BFA]">Owner only</span>
+              <span className="nc-card-title">
+                Panel Accounts
+              </span>
+              <span className="font-mono text-xs text-[#A78BFA]">
+                Owner only · scrypt
+              </span>
             </div>
 
-            <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto]">
-              <input
-                type="text"
-                placeholder="Demo username…"
-                disabled={!sim.capabilities.isOwner}
-                value={newAccountName}
-                onChange={(e) => setNewAccountName(e.target.value)}
-                className="nether-input"
-              />
-              <AnimatedFilterSelect
-                ariaLabel="Demo account role"
-                disabled={!sim.capabilities.isOwner}
-                value={newAccountRole}
-                onChange={(next) => setNewAccountRole(next as Exclude<PanelRole, 'owner'>)}
-                options={[
-                  { value: 'admin', label: 'admin' },
-                  { value: 'operator', label: 'operator' },
-                  { value: 'viewer', label: 'viewer' },
-                ]}
-              />
-              <button
-                type="button"
-                disabled={!sim.capabilities.isOwner || !newAccountName.trim()}
-                onClick={() => {
-                  sim.addDemoAccount(newAccountName, newAccountRole);
-                  setNewAccountName('');
-                }}
-                className="nether-btn nether-btn--primary"
-              >
-                <UserPlus size={14} /> Add
-              </button>
+            <div className="grid gap-2">
+              <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+                <input
+                  type="text"
+                  placeholder="Username (3–28 chars)…"
+                  disabled={!sim.capabilities.isOwner}
+                  value={newAccountName}
+                  onChange={(e) => setNewAccountName(e.target.value)}
+                  className="nether-input"
+                />
+                <AnimatedFilterSelect
+                  ariaLabel="Account role"
+                  disabled={!sim.capabilities.isOwner}
+                  value={newAccountRole}
+                  onChange={(next) => setNewAccountRole(next as Exclude<PanelRole, 'owner'>)}
+                  options={[
+                    { value: 'admin', label: 'admin' },
+                    { value: 'operator', label: 'operator' },
+                    { value: 'viewer', label: 'viewer' },
+                  ]}
+                />
+              </div>
+
+              <div className="flex gap-2">
+                {sim.backendConnected && (
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder="Password (min 8 chars)…"
+                    disabled={!sim.capabilities.isOwner}
+                    value={newAccountPassword}
+                    onChange={(e) => setNewAccountPassword(e.target.value)}
+                    className="nether-input font-mono flex-1 min-w-0"
+                  />
+                )}
+                <button
+                  type="button"
+                  disabled={
+                    !sim.capabilities.isOwner ||
+                    !newAccountName.trim() ||
+                    (sim.backendConnected && newAccountPassword.length < 8)
+                  }
+                  onClick={() => {
+                    sim.addDemoAccount(newAccountName, newAccountRole, newAccountPassword || undefined);
+                    setNewAccountName('');
+                    setNewAccountPassword('');
+                  }}
+                  className={`nether-btn nether-btn--primary ${sim.backendConnected ? 'shrink-0' : 'w-full'}`}
+                >
+                  <UserPlus size={14} /> Add
+                </button>
+              </div>
             </div>
 
             <ul className="grid gap-1">
-              {sim.demoAccounts.map((acc) => (
-                <li
-                  key={acc.id}
-                  className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs hover:bg-[#1C1728]/70 transition-colors"
-                >
-                  <div>
-                    <span className="font-semibold text-[#F3EEFC]">{acc.username}</span>
-                    <span className="ml-2 font-mono text-[11px] text-[#A78BFA]">{acc.role}</span>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label={`Remove demo account ${acc.username}`}
-                    disabled={!sim.capabilities.isOwner}
-                    onClick={() => sim.revokeDemoAccount(acc.id)}
-                    className="icon-button icon-button--danger"
-                  >
-                    <Trash2 size={13} />
-                  </button>
+              {sim.demoAccounts.length === 0 ? (
+                <li className="rounded-lg bg-[#15111F]/60 px-3 py-3 text-[11px] text-[#8D83A6]">
+                  {sim.backendConnected
+                    ? 'No named accounts yet. Add an admin, operator, or viewer above.'
+                    : 'No accounts configured.'}
                 </li>
-              ))}
+              ) : (
+                sim.demoAccounts.map((acc) => (
+                  <li
+                    key={acc.id}
+                    className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs hover:bg-[#1C1728]/70 transition-colors"
+                  >
+                    <div>
+                      <span className="font-semibold text-[#F3EEFC]">{acc.username}</span>
+                      <span className="ml-2 font-mono text-[11px] text-[#A78BFA]">{acc.role}</span>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={`Remove account ${acc.username}`}
+                      disabled={!sim.capabilities.isOwner}
+                      onClick={() => sim.revokeDemoAccount(acc.id)}
+                      className="icon-button icon-button--danger"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </li>
+                ))
+              )}
             </ul>
           </div>
         </div>
       </section>
+
+      {/* 6b. Allowlist & Ban Manager */}
+      <AllowlistBanManager sim={sim} />
 
       {/* 7. Open Diagnostic Export */}
       <section id="ops-export" className="scroll-mt-[120px] space-y-4 border-t border-white/[0.06] pt-6">
@@ -1245,7 +1473,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
               compact
               motif="search"
               title="No matching activity"
-              description="Clear the search query or switch category filters to inspect simulated audit events."
+              description="Clear the search query or switch category filters to inspect audit events."
               actionLabel="Reset Filters"
               onAction={() => {
                 setActivitySearch('');
@@ -1289,7 +1517,7 @@ export const OperationsView = memo(function OperationsView({ sim }: { sim: Panel
                 >
                   <div className="text-xs">
                     {detailEntries.length === 0 ? (
-                      <span className="text-[#8D83A6]">No extra structured attributes recorded for this simulated event.</span>
+                      <span className="text-[#8D83A6]">No extra structured attributes recorded for this event.</span>
                     ) : (
                       <dl className="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-3">
                         {detailEntries.map(([key, val]) => (

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BDS_VERSION_CATALOG, CHATBOT_SUPPORTED_BUILDS } from '../data/bdsVersions.ts';
+import { BDS_VERSION_CATALOG } from '../data/bdsVersions.ts';
 import {
   createInitialActivityEvents,
+  createInitialAllowlist,
+  createInitialBans,
   createInitialConsoleLogs,
   createInitialDemoAccounts,
   createInitialDeployConfig,
@@ -18,11 +20,15 @@ import {
   DEFAULT_RESTART_SETTINGS,
   DEFAULT_SNAPSHOT_SETTINGS,
   DEFAULT_TUNNEL,
+  DEFAULT_WELCOME_MESSAGE,
 } from '../data/mockPanelData.ts';
 import type {
   ActivityCategory,
   ActivityEvent,
-  ChatbotSnapshot,
+  AllowlistEntry,
+  BanDurationPreset,
+  BanEntry,
+  BedrockPlayerLookupResult,
   ConsoleLog,
   DemoAccount,
   DeployConfiguration,
@@ -47,20 +53,42 @@ import type {
   SnapshotSettings,
   TunnelProvider,
   TunnelSnapshot,
+  VersionEntry,
+  WelcomeMessageSettings,
   WorldSelection,
   WorldSnapshot,
 } from '../types/panel.ts';
 import { appendMetricSample, type BedrockMetricSample } from '../utils/metricHistory.ts';
+import { convertXuid } from '../utils/xuid.ts';
 import {
   canToggleBedrockPack,
   computeOverallDiagnosticStatus,
   DEPLOY_PIPELINE_STEPS,
   evaluateMonitoringAlerts,
+  isNumericXuid,
+  isValidBedrockGamertag,
   isValidDeployConfiguration,
   panelTabFromHash,
   roleCapabilities,
   simulateBedrockCommandResponse,
 } from './panelSimulationCore.ts';
+import {
+  apiDownloadFile,
+  apiRequest,
+  apiUploadBinary,
+  buildConsoleWsUrl,
+  fetchSessionStatus,
+  requestWsTicket,
+  setSessionToken,
+  type LoginResponse,
+} from './apiClient.ts';
+import {
+  extractNcraftServerUpdate,
+  fetchNcraftDashboardState,
+  mapNcraftConsoleLine,
+  mapNcraftPlayers,
+  type HydratedNcraftState,
+} from './ncraftAdapter.ts';
 
 const GIB = 1024 ** 3;
 const MIB = 1024 ** 2;
@@ -77,6 +105,25 @@ export function usePanelSimulation() {
   const [role, setRole] = useState<PanelRole>('owner');
   const [demoUser, setDemoUser] = useState('Owner Preview');
 
+  // Self-hosted backend connection & auth state
+  const [backendAvailable, setBackendAvailable] = useState(false);
+  const [backendConnected, setBackendConnected] = useState(false);
+  const backendConnectedRef = useRef(false);
+  backendConnectedRef.current = backendConnected;
+  const [backendChecking, setBackendChecking] = useState(typeof window !== 'undefined');
+  const [backendSetupRequired, setBackendSetupRequired] = useState(false);
+  const [backendTokenConfigured, setBackendTokenConfigured] = useState(false);
+  const [backendRuntimeMode, setBackendRuntimeMode] = useState<'real' | 'simulated'>('real');
+  const [bedrockBinaryInstalled, setBedrockBinaryInstalled] = useState<boolean | null>(null);
+  const [backendPlayersOnline, setBackendPlayersOnline] = useState<number | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
+  const wsRef = useRef<WebSocket | null>(null);
+  const wsReconnectTimerRef = useRef<number | null>(null);
+  const activeConfigAdminXuidsRef = useRef<string[]>([]);
+  const clearedMockForLiveRef = useRef(false);
+  const initializedLiveDraftRef = useRef(false);
+
   // Server & Pipeline state
   const [serverStatus, setServerStatus] = useState<ServerLifecycle>('running');
   const [uptimeSeconds, setUptimeBase] = useState<number>(4_812);
@@ -88,6 +135,7 @@ export function usePanelSimulation() {
   const [pipelineBusy, setPipelineBusy] = useState(false);
 
   // Config & Worlds
+  const [versions, setVersions] = useState<VersionEntry[]>(() => BDS_VERSION_CATALOG);
   const [activeConfig, setActiveConfig] = useState<DeployConfiguration>(() => createInitialDeployConfig());
   const [draftConfig, setDraftConfig] = useState<DeployConfiguration>(() => createInitialDeployConfig());
   const [worlds, setWorlds] = useState<ManagedWorld[]>(() => createInitialWorlds());
@@ -101,15 +149,12 @@ export function usePanelSimulation() {
   const [consolePaused, setConsolePaused] = useState(false);
   const [pausedBufferedLogs, setPausedBufferedLogs] = useState<ConsoleLog[]>([]);
 
-  // Diagnostics & AI Chatbot
+  // Diagnostics
   const [diagnostics, setDiagnostics] = useState<DiagnosticCheckItem[]>(() => createInitialDiagnostics());
   const [diagnosticReports, setDiagnosticReports] = useState<DiagnosticReportSummary[]>(() => createInitialDiagnosticReports());
   const [diagnosticsRunning, setDiagnosticsRunning] = useState(false);
   const [diagnosticsProgress, setDiagnosticsProgress] = useState(0);
   const [activeDiagnosticCheckId, setActiveDiagnosticCheckId] = useState<string | null>(null);
-  const [chatbotLinked, setChatbotLinked] = useState(true);
-  const [chatbotPendingCode, setChatbotPendingCode] = useState<string | null>(null);
-  const [chatbotDailyUsed, setChatbotDailyUsed] = useState(14);
 
   // Operations
   const [tunnel, setTunnel] = useState<TunnelSnapshot>(DEFAULT_TUNNEL);
@@ -123,6 +168,7 @@ export function usePanelSimulation() {
     message: 'Simulated RakNet Unconnected Pong received (18 ms).',
   });
   const [networkProbeRunning, setNetworkProbeRunning] = useState(false);
+  const [portwarpRetrying, setPortwarpRetrying] = useState(false);
   const [snapshots, setSnapshots] = useState<WorldSnapshot[]>(() => createInitialSnapshots());
   const [snapshotCreating, setSnapshotCreating] = useState(false);
   const [snapshotSettings, setSnapshotSettings] = useState<SnapshotSettings>(DEFAULT_SNAPSHOT_SETTINGS);
@@ -130,7 +176,11 @@ export function usePanelSimulation() {
   const [recoverySettings, setRecoverySettings] = useState<RecoverySettings>(DEFAULT_RECOVERY_SETTINGS);
   const [recoveryState, setRecoveryState] = useState<RecoveryState>({ phase: 'idle', attempts: 0, lastError: null });
   const [monitoringSettings, setMonitoringSettings] = useState<MonitoringSettings>(DEFAULT_MONITORING_SETTINGS);
+  const [welcomeMessage, setWelcomeMessage] = useState<WelcomeMessageSettings>(DEFAULT_WELCOME_MESSAGE);
   const [players, setPlayers] = useState<ManagedPlayer[]>(() => createInitialPlayers());
+  const [allowlistEnabled, setAllowlistEnabledState] = useState(false);
+  const [allowlistEntries, setAllowlistEntries] = useState<AllowlistEntry[]>(() => createInitialAllowlist());
+  const [banEntries, setBanEntries] = useState<BanEntry[]>(() => createInitialBans());
   const [demoAccounts, setDemoAccounts] = useState<DemoAccount[]>(() => createInitialDemoAccounts());
   const [activityEvents, setActivityEvents] = useState<ActivityEvent[]>(() => createInitialActivityEvents());
 
@@ -243,7 +293,7 @@ export function usePanelSimulation() {
   }, [serverStatus]);
 
   useEffect(() => {
-    if (serverStatus !== 'running') return;
+    if (serverStatus !== 'running' || backendConnected) return;
     const interval = window.setInterval(() => {
       const now = Date.now();
       const onlineCount = players.filter((p) => p.online).length;
@@ -259,16 +309,408 @@ export function usePanelSimulation() {
       });
     }, 5000);
     return () => window.clearInterval(interval);
-  }, [players, serverStatus]);
+  }, [backendConnected, players, serverStatus]);
+
+  const clearSeededStateForLiveBackend = useCallback(() => {
+    if (clearedMockForLiveRef.current) return;
+    clearedMockForLiveRef.current = true;
+    setServerStatus('stopped');
+    setPipelineStep('idle');
+    updateUptimeBase(0);
+    setNetworkMbps({ inMbps: 0, outMbps: 0 });
+    setMetricHistory([]);
+    setConsoleLogs([]);
+    setPausedBufferedLogs([]);
+    setNotifications([]);
+    setDiagnosticReports([]);
+    setDiagnostics([]);
+    setWorlds([]);
+    setPacks([]);
+    setPlayers([]);
+    setBackendPlayersOnline(0);
+    setSnapshots([]);
+    setAllowlistEntries([]);
+    setBanEntries([]);
+    setDemoAccounts([]);
+    setActivityEvents([]);
+    setLastProbe(null);
+    setWorldSelection({ mode: 'new', name: 'My Bedrock World' });
+  }, [updateUptimeBase]);
+
+  const applyHydratedState = useCallback((snap: HydratedNcraftState) => {
+    if (snap.runtimeMode) setBackendRuntimeMode(snap.runtimeMode);
+    if (typeof snap.bedrockBinaryInstalled === 'boolean') setBedrockBinaryInstalled(snap.bedrockBinaryInstalled);
+    if (snap.versions && snap.versions.length > 0) setVersions(snap.versions);
+    if (snap.serverStatus) setServerStatus(snap.serverStatus);
+    if (snap.pipelineStep) {
+      setPipelineStep(snap.pipelineStep);
+      const activeSteps = new Set<PipelineStep>([
+        'preflight', 'stopping', 'downloading', 'extracting', 'updating_files', 'writing_config', 'accepting_eula', 'starting',
+      ]);
+      setPipelineBusy(activeSteps.has(snap.pipelineStep));
+    }
+    if (typeof snap.uptimeSeconds === 'number') updateUptimeBase(snap.uptimeSeconds);
+    if (snap.playersOnline !== undefined) setBackendPlayersOnline(snap.playersOnline);
+    if (typeof snap.cpuPercent === 'number' && typeof snap.memoryBytes === 'number') {
+      const now = Date.now();
+      setMetricHistory((prev) => appendMetricSample(prev, { timestamp: now, cpuPercent: snap.cpuPercent!, memoryBytes: snap.memoryBytes! }, now));
+    }
+    if (typeof snap.diskFreeGiB === 'number') setDiskFreeGiB(snap.diskFreeGiB);
+    if (snap.activeConfig) {
+      if (Array.isArray(snap.activeConfig.adminXuids)) {
+        activeConfigAdminXuidsRef.current = snap.activeConfig.adminXuids;
+      }
+      setActiveConfig((prev) => ({ ...prev, ...snap.activeConfig }));
+      if (!initializedLiveDraftRef.current) {
+        initializedLiveDraftRef.current = true;
+        setDraftConfig((prev) => ({ ...prev, ...snap.activeConfig }));
+      }
+    } else if (snap.hasActiveConfig === false && !initializedLiveDraftRef.current) {
+      initializedLiveDraftRef.current = true;
+      const defaultVersion = snap.versions?.[0]?.version ?? '1.21.131.1';
+      setActiveConfig((prev) => ({
+        ...prev,
+        version: defaultVersion,
+        serverName: 'Nebula Bedrock Server',
+        levelName: 'bedrock-world',
+        adminXuids: [],
+        seed: '',
+        eulaAccepted: false,
+      }));
+      setDraftConfig((prev) => ({
+        ...prev,
+        version: defaultVersion,
+        serverName: 'Nebula Bedrock Server',
+        levelName: 'bedrock-world',
+        adminXuids: [],
+        seed: '',
+        eulaAccepted: false,
+      }));
+      setWorldSelection({ mode: 'new', name: 'My Bedrock World' });
+    }
+    if (snap.tunnel) {
+      setTunnel(snap.tunnel);
+      setLastProbe((prev) =>
+        prev?.target === 'play.nebula-demo.net:19132' ? null : prev,
+      );
+    }
+    if (snap.worlds) {
+      setWorlds(snap.worlds);
+      setWorldSelection((prev) => {
+        if (prev.mode === 'existing' && !snap.worlds!.some((w) => w.id === prev.id)) {
+          return { mode: 'new', name: 'My Bedrock World' };
+        }
+        return prev;
+      });
+    }
+    if (snap.packs) setPacks(snap.packs);
+    if (snap.snapshots) setSnapshots(snap.snapshots);
+    if (snap.snapshotSettings) setSnapshotSettings((prev) => ({ ...prev, ...snap.snapshotSettings }));
+    if (snap.players) setPlayers(snap.players);
+    if (typeof snap.allowlistEnabled === 'boolean') setAllowlistEnabledState(snap.allowlistEnabled);
+    if (snap.allowlistEntries) setAllowlistEntries(snap.allowlistEntries);
+    if (snap.banEntries) setBanEntries(snap.banEntries);
+    if (snap.accounts) setDemoAccounts(snap.accounts);
+    if (snap.activityEvents) setActivityEvents(snap.activityEvents);
+    if (snap.diagnostics) setDiagnostics(snap.diagnostics);
+    if (snap.recoverySettings) setRecoverySettings((prev) => ({ ...prev, ...snap.recoverySettings }));
+    if (snap.recoveryState) setRecoveryState((prev) => ({ ...prev, ...snap.recoveryState }));
+    if (snap.restartSettings) setRestartSettings((prev) => ({ ...prev, ...snap.restartSettings }));
+    if (snap.monitoringSettings) setMonitoringSettings((prev) => ({ ...prev, ...snap.monitoringSettings }));
+    if (snap.welcomeMessage) setWelcomeMessage((prev) => ({ ...prev, ...snap.welcomeMessage }));
+  }, [updateUptimeBase]);
+
+  const refreshBackendState = useCallback(async (targetRole?: PanelRole) => {
+    const hydrated = await fetchNcraftDashboardState(targetRole ?? role);
+    applyHydratedState(hydrated);
+  }, [applyHydratedState, role]);
+
+  useEffect(() => {
+    if (!backendConnected || typeof window === 'undefined') return undefined;
+    const pendingTunnelStates = new Set([
+      'starting',
+      'connecting',
+      'authentication_required',
+      'awaiting_approval',
+      'waiting_for_secret',
+    ]);
+    const activeDeploySteps = new Set<PipelineStep>([
+      'preflight', 'stopping', 'downloading', 'extracting', 'updating_files', 'writing_config', 'accepting_eula', 'starting',
+    ]);
+    const fastPoll =
+      pendingTunnelStates.has(tunnel.status)
+      || pipelineBusy
+      || activeDeploySteps.has(pipelineStep)
+      || serverStatus === 'starting'
+      || serverStatus === 'stopping';
+    const intervalMs = fastPoll ? 3_000 : serverStatus === 'running' ? 5_000 : 0;
+    if (!intervalMs) return undefined;
+    const timer = window.setInterval(() => {
+      void refreshBackendState();
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [backendConnected, pipelineBusy, pipelineStep, refreshBackendState, serverStatus, tunnel.status]);
+
+  const disconnectWs = useCallback(() => {
+    if (wsReconnectTimerRef.current !== null) {
+      window.clearTimeout(wsReconnectTimerRef.current);
+      wsReconnectTimerRef.current = null;
+    }
+    if (wsRef.current) {
+      const closingSocket = wsRef.current;
+      wsRef.current = null;
+      try {
+        closingSocket.close(1000, 'Client disconnect');
+      } catch {
+        // ignore close errors
+      }
+    }
+  }, []);
+
+  const connectConsoleWs = useCallback(async () => {
+    if (typeof window === 'undefined') return;
+    disconnectWs();
+    setConsoleConnected('reconnecting');
+    const ticket = await requestWsTicket();
+    if (!ticket) {
+      setConsoleConnected('disconnected');
+      if (backendConnectedRef.current && wsReconnectTimerRef.current === null) {
+        wsReconnectTimerRef.current = window.setTimeout(() => {
+          wsReconnectTimerRef.current = null;
+          if (backendConnectedRef.current) void connectConsoleWs();
+        }, 4_000);
+      }
+      return;
+    }
+
+    const socket = new WebSocket(buildConsoleWsUrl(ticket));
+    wsRef.current = socket;
+
+    socket.onopen = () => {
+      setConsoleConnected('connected');
+    };
+
+    socket.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(String(event.data)) as {
+          type?: string;
+          lines?: Array<{ id: string; timestamp: string; tag: string; message: string; level: string }>;
+          line?: { id: string; timestamp: string; tag: string; message: string; level: string };
+          players?: Array<{
+            id: string;
+            name: string;
+            xuid?: string | null;
+            online?: boolean;
+            isOperator?: boolean;
+            firstSeenAt?: string;
+            lastSeenAt?: string;
+          }>;
+          playersOnline?: number | null;
+          state?: Parameters<typeof extractNcraftServerUpdate>[0];
+          error?: string;
+        };
+        if (msg.type === 'snapshot') {
+          if (Array.isArray(msg.lines)) {
+            setConsoleLogs(msg.lines.map(mapNcraftConsoleLine).slice(-300));
+          }
+          if (Array.isArray(msg.players)) {
+            setPlayers(mapNcraftPlayers(msg.players, activeConfigAdminXuidsRef.current));
+          }
+          if (typeof msg.playersOnline === 'number') {
+            setBackendPlayersOnline(msg.playersOnline);
+          }
+          if (msg.state) {
+            const update = extractNcraftServerUpdate(msg.state);
+            if (update.serverStatus) setServerStatus(update.serverStatus);
+            if (update.pipelineStep) setPipelineStep(update.pipelineStep);
+            if (typeof update.playersOnline === 'number' && typeof msg.playersOnline !== 'number') {
+              setBackendPlayersOnline(update.playersOnline);
+            }
+            if (typeof update.uptimeSeconds === 'number') updateUptimeBase(update.uptimeSeconds);
+            if (typeof update.cpuPercent === 'number' && typeof update.memoryBytes === 'number') {
+              const now = Date.now();
+              setMetricHistory((prev) =>
+                appendMetricSample(prev, { timestamp: now, cpuPercent: update.cpuPercent!, memoryBytes: update.memoryBytes! }, now),
+              );
+            }
+          }
+        } else if (msg.type === 'line' && msg.line) {
+          const entry = mapNcraftConsoleLine(msg.line);
+          setConsoleLogs((prev) => [...prev.slice(-299), entry]);
+        } else if (msg.type === 'players') {
+          if (Array.isArray(msg.players)) {
+            setPlayers(mapNcraftPlayers(msg.players, activeConfigAdminXuidsRef.current));
+          }
+          if (typeof msg.playersOnline === 'number') {
+            setBackendPlayersOnline(msg.playersOnline);
+          }
+        } else if (msg.type === 'state' && msg.state) {
+          const update = extractNcraftServerUpdate(msg.state);
+          if (update.serverStatus) setServerStatus(update.serverStatus);
+          if (update.pipelineStep) setPipelineStep(update.pipelineStep);
+          if (update.playersOnline !== undefined) {
+            setBackendPlayersOnline(update.playersOnline);
+          }
+          if (typeof update.uptimeSeconds === 'number') updateUptimeBase(update.uptimeSeconds);
+          if (typeof update.cpuPercent === 'number' && typeof update.memoryBytes === 'number') {
+            const now = Date.now();
+            setMetricHistory((prev) =>
+              appendMetricSample(prev, { timestamp: now, cpuPercent: update.cpuPercent!, memoryBytes: update.memoryBytes! }, now),
+            );
+          }
+        } else if (msg.type === 'error' && msg.error) {
+          notify('error', 'Console rejected', msg.error);
+        }
+      } catch {
+        // ignore malformed frames
+      }
+    };
+
+    socket.onclose = (event) => {
+      const wasActiveSocket = wsRef.current === socket;
+      if (wasActiveSocket) wsRef.current = null;
+      if (event.code === 4401) {
+        setSessionToken(null);
+        setBackendConnected(false);
+        setDemoLocked(true);
+        setConsoleConnected('disconnected');
+        notify('warning', 'Session ended', 'Please sign in again to reconnect.');
+        return;
+      }
+      if (event.code === 4403) {
+        void refreshBackendState();
+      }
+      setConsoleConnected('disconnected');
+      if (wasActiveSocket && event.code !== 1000 && backendConnectedRef.current && wsReconnectTimerRef.current === null) {
+        wsReconnectTimerRef.current = window.setTimeout(() => {
+          wsReconnectTimerRef.current = null;
+          if (backendConnectedRef.current) void connectConsoleWs();
+        }, 3_000);
+      }
+    };
+  }, [disconnectWs, notify, refreshBackendState, updateUptimeBase]);
+
+  useEffect(() => () => disconnectWs(), [disconnectWs]);
+
+  // Probe n-craft backend once on mount
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    let cancelled = false;
+    void fetchSessionStatus().then(async (status) => {
+      if (cancelled) return;
+      if (!status) {
+        setBackendAvailable(false);
+        setBackendChecking(false);
+        return;
+      }
+      setBackendAvailable(true);
+      setBackendSetupRequired(status.setupRequired);
+      setBackendTokenConfigured(status.tokenConfigured);
+      setBackendRuntimeMode(status.runtimeMode);
+
+      if (status.authenticated && status.user) {
+        clearSeededStateForLiveBackend();
+        setRole(status.user.role);
+        setDemoUser(status.user.username);
+        setBackendConnected(true);
+        setDemoLocked(false);
+        const hydrated = await fetchNcraftDashboardState(status.user.role);
+        if (!cancelled) {
+          applyHydratedState(hydrated);
+          void connectConsoleWs();
+        }
+      } else {
+        setDemoLocked(true);
+      }
+      setBackendChecking(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [applyHydratedState, clearSeededStateForLiveBackend, connectConsoleWs]);
+
+  const loginBackend = useCallback(async (username: string, password: string) => {
+    setAuthBusy(true);
+    setAuthError(null);
+    const res = await apiRequest<LoginResponse>('/api/auth/login', {
+      method: 'POST',
+      body: { username, password },
+    });
+    setAuthBusy(false);
+    if (!res.ok) {
+      setAuthError(res.error);
+      return;
+    }
+    clearSeededStateForLiveBackend();
+    setSessionToken(res.data.token);
+    setRole(res.data.user.role);
+    setDemoUser(res.data.user.username);
+    setBackendRuntimeMode(res.data.runtimeMode);
+    setBackendSetupRequired(false);
+    setBackendConnected(true);
+    setDemoLocked(false);
+    const hydrated = await fetchNcraftDashboardState(res.data.user.role);
+    applyHydratedState(hydrated);
+    void connectConsoleWs();
+    notify('success', `Signed in as ${res.data.user.username}`, `Role: ${res.data.user.role} · live n-craft backend connected.`);
+  }, [applyHydratedState, clearSeededStateForLiveBackend, connectConsoleWs, notify]);
+
+  const setupOwner = useCallback(async (password: string) => {
+    setAuthBusy(true);
+    setAuthError(null);
+    const res = await apiRequest<LoginResponse>('/api/auth/setup', {
+      method: 'POST',
+      body: { password },
+    });
+    setAuthBusy(false);
+    if (!res.ok) {
+      setAuthError(res.error);
+      return;
+    }
+    clearSeededStateForLiveBackend();
+    setSessionToken(res.data.token);
+    setRole(res.data.user.role);
+    setDemoUser(res.data.user.username);
+    setBackendRuntimeMode(res.data.runtimeMode);
+    setBackendSetupRequired(false);
+    setBackendConnected(true);
+    setDemoLocked(false);
+    const hydrated = await fetchNcraftDashboardState(res.data.user.role);
+    applyHydratedState(hydrated);
+    void connectConsoleWs();
+    notify('success', 'Owner password saved', 'Your self-hosted n-craft panel is now initialized and secured.');
+  }, [applyHydratedState, clearSeededStateForLiveBackend, connectConsoleWs, notify]);
+
+  const logoutBackend = useCallback(async () => {
+    disconnectWs();
+    if (backendConnected) {
+      await apiRequest('/api/auth/logout', { method: 'POST' });
+    }
+    setSessionToken(null);
+    setBackendConnected(false);
+    setDemoLocked(true);
+    setAuthError(null);
+  }, [backendConnected, disconnectWs]);
 
   const activeWorld = useMemo(
     () => worlds.find((w) => w.folder === activeConfig.levelName) ?? worlds[0],
     [activeConfig.levelName, worlds],
   );
 
+  const onlinePlayersCount = useMemo(() => {
+    if (serverStatus !== 'running') return 0;
+    const rosterOnline = players.filter((p) => p.online).length;
+    if (!backendConnected) return rosterOnline;
+    return Math.max(rosterOnline, backendPlayersOnline ?? 0);
+  }, [backendConnected, backendPlayersOnline, players, serverStatus]);
+
   const latestMetric = metricHistory.at(-1);
-  const currentCpuPercent = serverStatus === 'running' ? (latestMetric?.cpuPercent ?? 24.2) : null;
-  const currentMemoryBytes = serverStatus === 'running' ? (latestMetric?.memoryBytes ?? Math.round(1.52 * GIB)) : null;
+  const currentCpuPercent = serverStatus === 'running'
+    ? (latestMetric?.cpuPercent ?? (backendConnected ? null : 24.2))
+    : null;
+  const currentMemoryBytes = serverStatus === 'running'
+    ? (latestMetric?.memoryBytes ?? (backendConnected ? null : Math.round(1.52 * GIB)))
+    : null;
 
   const monitoringAlerts = useMemo(
     () =>
@@ -283,52 +725,6 @@ export function usePanelSimulation() {
   );
 
   const capabilities = useMemo(() => roleCapabilities(role), [role]);
-
-  const chatbotSnapshot: ChatbotSnapshot = useMemo(() => {
-    const selectedVersion = BDS_VERSION_CATALOG.find((v) => v.version === activeConfig.version);
-    const protocolSupported = CHATBOT_SUPPORTED_BUILDS.has(activeConfig.version);
-    const serverOnline = serverStatus === 'running';
-    let status: ChatbotSnapshot['status'] = 'online';
-    let message = 'Simulated Bedrock assistant is active for !aide, !joueurs, and ".. " AI prompts.';
-
-    if (!serverOnline) {
-      status = 'server_stopped';
-      message = 'Start the simulated Bedrock server to activate the in-game assistant.';
-    } else if (!protocolSupported) {
-      status = 'unsupported_build';
-      message = `Build ${activeConfig.version} is outside the validated 1.21.130.x (Protocol 898) test target.`;
-    } else if (chatbotPendingCode) {
-      status = 'awaiting_approval';
-      message = 'Simulated Microsoft device-code flow waiting for operator approval.';
-    } else if (!chatbotLinked) {
-      status = 'not_linked';
-      message = 'Dedicated non-operator Bedrock account is not linked yet.';
-    }
-
-    return {
-      status,
-      message,
-      serverOnline,
-      build: activeConfig.version,
-      clientVersion: selectedVersion?.clientVersion ?? null,
-      protocolVersion: 898,
-      protocolSupported,
-      protocolNote: 'Protocol 898 / RakNet 11 compatibility is simulated for 1.21.130.3 and 1.21.130.4.',
-      accountLinked: chatbotLinked,
-      geminiConfigured: true,
-      nvidiaConfigured: true,
-      dailyLimit: 100,
-      dailyUsed: chatbotDailyUsed,
-      deviceCode: chatbotPendingCode
-        ? {
-            verificationUrl: 'https://www.microsoft.com/link',
-            userCode: chatbotPendingCode,
-            expiresAt: new Date(Date.now() + 12 * 60_000).toISOString(),
-          }
-        : null,
-      occupiesPlayerSlot: chatbotLinked && protocolSupported && serverOnline,
-    };
-  }, [activeConfig.version, chatbotDailyUsed, chatbotLinked, chatbotPendingCode, serverStatus]);
 
   // Actions
   const switchDemoRole = useCallback((nextRole: PanelRole, label?: string) => {
@@ -354,6 +750,17 @@ export function usePanelSimulation() {
       return;
     }
     if (serverStatus === 'running' || serverStatus === 'starting') return;
+
+    if (backendConnected) {
+      void apiRequest('/api/server/start', {
+        method: 'POST',
+        body: worldOverride ? { worldId: worldOverride.id } : {},
+      }).then((res) => {
+        if (!res.ok) notify('error', 'Start failed', res.error);
+        else notify('success', 'Start signal sent', 'Live server status will update over WebSocket.');
+      });
+      return;
+    }
 
     if (worldOverride) {
       if (!worldOverride.version) {
@@ -394,6 +801,13 @@ export function usePanelSimulation() {
       return;
     }
     if (serverStatus === 'stopped' || serverStatus === 'stopping') return;
+    if (backendConnected) {
+      void apiRequest('/api/server/stop', { method: 'POST' }).then((res) => {
+        if (!res.ok) notify('error', 'Stop failed', res.error);
+        else notify('info', 'Stop signal sent', 'Flushing chunks gracefully...');
+      });
+      return;
+    }
     setServerStatus('stopping');
     pushLog('BDS', 'Sending graceful stop signal to simulated Bedrock server...', 'warn');
     scheduleTimeout(() => {
@@ -405,11 +819,24 @@ export function usePanelSimulation() {
       recordActivity('lifecycle', 'Simulated server stopped', `Gracefully stopped ${activeConfig.serverName}.`);
       notify('info', 'World resting safely', 'Chunks flushed and saved cleanly in simulated storage.');
     }, 750);
-  }, [activeConfig.serverName, capabilities.canOperate, notify, pushLog, recordActivity, scheduleTimeout, serverStatus, updateUptimeBase]);
+  }, [activeConfig.serverName, backendConnected, capabilities.canOperate, notify, pushLog, recordActivity, scheduleTimeout, serverStatus, updateUptimeBase]);
 
   const restartServer = useCallback(() => {
     if (!capabilities.canOperate) {
       notify('error', 'Action restricted', 'Operator role or higher is required to restart.');
+      return;
+    }
+    if (backendConnected) {
+      void apiRequest('/api/server/restart', {
+        method: 'POST',
+        body: { confirm: 'RESTART_BEDROCK' },
+      }).then((res) => {
+        if (!res.ok) notify('error', 'Restart failed', res.error);
+        else {
+          notify('info', 'Restarting server', 'Gracefully restarting via n-craft backend.');
+          void refreshBackendState();
+        }
+      });
       return;
     }
     setServerStatus('stopping');
@@ -427,7 +854,7 @@ export function usePanelSimulation() {
         notify('success', 'Freshly restarted', `${activeConfig.serverName} is back online and listening.`);
       }, 850);
     }, 650);
-  }, [activeConfig.serverName, activeConfig.version, capabilities.canOperate, notify, pushLog, recordActivity, scheduleTimeout, updateUptimeBase]);
+  }, [activeConfig.serverName, activeConfig.version, backendConnected, capabilities.canOperate, notify, pushLog, recordActivity, scheduleTimeout, updateUptimeBase]);
 
   const switchWorldInstance = useCallback((world: ManagedWorld) => {
     if (!capabilities.canOperate) {
@@ -441,6 +868,20 @@ export function usePanelSimulation() {
       return;
     }
     if (world.folder === activeConfig.levelName) return;
+
+    if (backendConnected) {
+      void apiRequest(`/api/server/worlds/${encodeURIComponent(world.id)}/switch`, {
+        method: 'POST',
+        body: { confirm: 'SWITCH_BEDROCK_WORLD' },
+      }).then((res) => {
+        if (!res.ok) notify('error', 'Switch failed', res.error);
+        else {
+          notify('info', `Switching to ${world.name}`, `Loading BDS ${world.version}...`);
+          void refreshBackendState();
+        }
+      });
+      return;
+    }
 
     const targetVersion = world.version;
     const nextConfig: DeployConfiguration = {
@@ -489,13 +930,69 @@ export function usePanelSimulation() {
     updateUptimeBase,
   ]);
 
+  const lookupBedrockPlayer = useCallback(async (rawQuery: string): Promise<{ ok: true; data: BedrockPlayerLookupResult } | { ok: false; error: string }> => {
+    const query = rawQuery.trim();
+    if (!query || (!isNumericXuid(query) && !isValidBedrockGamertag(query))) {
+      return { ok: false, error: 'Enter a valid Xbox XUID (digits) or Bedrock gamertag (2–20 chars).' };
+    }
+    if (!backendConnected) {
+      const local = players.find(
+        (p) => (p.xuid === query || p.name.toLowerCase() === query.toLowerCase()) && p.xuid && isNumericXuid(p.xuid),
+      );
+      if (local) {
+        return {
+          ok: true,
+          data: {
+            xuid: local.xuid,
+            name: local.name,
+            uuid: null,
+            source: 'local-roster',
+            cachedAt: local.lastSeenAt,
+          },
+        };
+      }
+      return { ok: false, error: 'Connect to the backend server to look up players via mc-api.io.' };
+    }
+    const res = await apiRequest<BedrockPlayerLookupResult>(`/api/server/mc-api/lookup?query=${encodeURIComponent(query)}`, {
+      method: 'GET',
+    });
+    if (!res.ok) {
+      return { ok: false, error: res.error };
+    }
+    return { ok: true, data: res.data };
+  }, [backendConnected, players]);
+
   const saveDraftSettingsOnly = useCallback(() => {
     if (!capabilities.canOperate) {
       notify('error', 'Action restricted', 'Operator role or higher is required to save settings.');
       return;
     }
     if (!isValidDeployConfiguration(draftConfig)) {
-      notify('error', 'Validation failed', 'Check server name, folder, XUIDs, and EULA before saving.');
+      notify('error', 'Validation failed', 'Check server name, folder, administrators, and EULA before saving.');
+      return;
+    }
+    if (backendConnected) {
+      const hadGamertags = draftConfig.adminXuids.some((entry) => !isNumericXuid(entry));
+      void apiRequest<{ saved?: boolean; state?: { activeConfig?: { adminXuids?: string[] } } }>('/api/server/configuration', {
+        method: 'POST',
+        body: { config: draftConfig },
+      }).then((res) => {
+        if (!res.ok) notify('error', 'Save failed', res.error);
+        else {
+          const resolvedXuids = res.data.state?.activeConfig?.adminXuids;
+          if (Array.isArray(resolvedXuids) && resolvedXuids.length > 0) {
+            activeConfigAdminXuidsRef.current = resolvedXuids;
+            setActiveConfig((prev) => ({ ...prev, adminXuids: resolvedXuids }));
+            setDraftConfig((prev) => ({ ...prev, adminXuids: resolvedXuids }));
+          }
+          notify(
+            'success',
+            'World rules saved',
+            hadGamertags ? 'Gamertags resolved to Xbox XUIDs and persisted to permissions.json.' : 'Persisted to server configuration.',
+          );
+          void refreshBackendState();
+        }
+      });
       return;
     }
     setActiveConfig({ ...draftConfig });
@@ -513,7 +1010,7 @@ export function usePanelSimulation() {
     );
     recordActivity('deploy', 'Saved server configuration', `Updated gameplay & advanced settings for ${draftConfig.levelName}.`);
     notify('success', 'World rules saved', 'Your server.properties and operator list are up to date.');
-  }, [capabilities.canOperate, draftConfig, notify, recordActivity]);
+  }, [backendConnected, capabilities.canOperate, draftConfig, notify, recordActivity, refreshBackendState]);
 
   const simulateDeploy = useCallback(() => {
     if (!capabilities.canOperate) {
@@ -525,6 +1022,31 @@ export function usePanelSimulation() {
       return;
     }
     if (pipelineBusy) return;
+
+    if (backendConnected) {
+      const hadGamertags = draftConfig.adminXuids.some((entry) => !isNumericXuid(entry));
+      void apiRequest<{ accepted?: boolean; state?: { activeConfig?: { adminXuids?: string[] } } }>('/api/server/deploy', {
+        method: 'POST',
+        body: { config: draftConfig, world: worldSelection },
+      }).then((res) => {
+        if (!res.ok) notify('error', 'Deploy failed', res.error);
+        else {
+          const resolvedXuids = res.data.state?.activeConfig?.adminXuids;
+          if (Array.isArray(resolvedXuids) && resolvedXuids.length > 0) {
+            activeConfigAdminXuidsRef.current = resolvedXuids;
+            setActiveConfig((prev) => ({ ...prev, adminXuids: resolvedXuids }));
+            setDraftConfig((prev) => ({ ...prev, adminXuids: resolvedXuids }));
+          }
+          notify(
+            'info',
+            'Deployment started',
+            hadGamertags ? 'Resolved Xbox XUIDs via mc-api.io and started live pipeline.' : 'Tracking live n-craft pipeline over WebSocket.',
+          );
+          void refreshBackendState();
+        }
+      });
+      return;
+    }
 
     setPipelineBusy(true);
     if (serverStatus === 'running') {
@@ -603,15 +1125,41 @@ export function usePanelSimulation() {
     }
     const clean = newName.trim();
     if (!clean) return;
+    if (backendConnected) {
+      void apiRequest(`/api/server/worlds/${encodeURIComponent(worldId)}`, {
+        method: 'PATCH',
+        body: { name: clean },
+      }).then((res) => {
+        if (!res.ok) notify('error', 'Rename failed', res.error);
+        else {
+          notify('success', 'World renamed', `"${clean}" saved.`);
+          void refreshBackendState();
+        }
+      });
+      return;
+    }
     const nowIso = new Date().toISOString();
     setWorlds((prev) => prev.map((w) => (w.id === worldId ? { ...w, name: clean, updatedAt: nowIso } : w)));
     recordActivity('worlds', 'Renamed world', `Renamed world ${worldId} to "${clean}".`);
     notify('success', 'World renamed', `"${clean}" updated in simulated library.`);
-  }, [capabilities.canOperate, notify, recordActivity]);
+  }, [backendConnected, capabilities.canOperate, notify, recordActivity, refreshBackendState]);
 
   const assignWorldVersion = useCallback((worldId: string, version: string) => {
     if (!capabilities.canOperate) {
       notify('error', 'Action restricted', 'Operator role or higher required.');
+      return;
+    }
+    if (backendConnected) {
+      void apiRequest(`/api/server/worlds/${encodeURIComponent(worldId)}/assign`, {
+        method: 'POST',
+        body: { version },
+      }).then((res) => {
+        if (!res.ok) notify('error', 'Update failed', res.error);
+        else {
+          notify('success', 'Version assigned', `World is now Ready for BDS ${version}.`);
+          void refreshBackendState();
+        }
+      });
       return;
     }
     const nowIso = new Date().toISOString();
@@ -627,11 +1175,25 @@ export function usePanelSimulation() {
     );
     recordActivity('worlds', 'Assigned BDS version', `Assigned BDS ${version} to world ${worldId}.`);
     notify('success', 'Version assigned', `World is now marked Ready for BDS ${version}.`);
-  }, [capabilities.canOperate, notify, recordActivity]);
+  }, [backendConnected, capabilities.canOperate, notify, recordActivity, refreshBackendState]);
 
   const deleteWorld = useCallback((worldId: string) => {
     if (!capabilities.canAdmin) {
       notify('error', 'Admin required', 'Only Admin or Owner accounts can delete worlds.');
+      return;
+    }
+    if (backendConnected) {
+      const target = worlds.find((w) => w.id === worldId);
+      void apiRequest(`/api/server/worlds/${encodeURIComponent(worldId)}`, {
+        method: 'DELETE',
+        body: { confirmName: target?.name ?? '' },
+      }).then((res) => {
+        if (!res.ok) notify('error', 'Delete failed', res.error);
+        else {
+          notify('warning', 'World removed', 'Removed from server library.');
+          void refreshBackendState();
+        }
+      });
       return;
     }
     const target = worlds.find((w) => w.id === worldId);
@@ -640,7 +1202,7 @@ export function usePanelSimulation() {
     setPacks((prev) => prev.filter((p) => p.worldId !== worldId));
     recordActivity('worlds', 'Deleted world (Simulated)', `Removed "${target.name}" (${target.folder}) from library.`);
     notify('warning', 'World removed', `"${target.name}" deleted from simulated preview.`);
-  }, [capabilities.canAdmin, notify, recordActivity, worlds]);
+  }, [backendConnected, capabilities.canAdmin, notify, recordActivity, worlds]);
 
   const importSimulatedWorld = useCallback((name: string, version: string, sizeMiB = 148) => {
     if (!capabilities.canOperate) {
@@ -674,9 +1236,73 @@ export function usePanelSimulation() {
     return created;
   }, [capabilities.canOperate, notify, recordActivity]);
 
+  const importWorldArchive = useCallback(async (file: File, name: string, version: string) => {
+    if (!capabilities.canOperate) {
+      notify('error', 'Action restricted', 'Operator role or higher required.');
+      return false;
+    }
+    if (!backendConnected) {
+      const cleanName = name.trim() || file.name.replace(/\.(mcworld|zip)$/i, '') || 'Imported Realm';
+      importSimulatedWorld(cleanName, version, Math.max(1, Math.round(file.size / MIB)));
+      return true;
+    }
+    const cleanName = name.trim() || file.name.replace(/\.(mcworld|zip)$/i, '') || 'Imported Realm';
+    const params = new URLSearchParams({
+      name: cleanName,
+      fileName: file.name,
+      version,
+    });
+    const res = await apiUploadBinary<{ world?: { name?: string } }>(
+      `/api/server/worlds/import?${params.toString()}`,
+      file,
+    );
+    if (!res.ok) {
+      notify('error', 'World import failed', res.error);
+      return false;
+    }
+    notify('success', 'World imported', `"${res.data.world?.name ?? cleanName}" uploaded to server library.`);
+    await refreshBackendState();
+    return true;
+  }, [backendConnected, capabilities.canOperate, importSimulatedWorld, notify, refreshBackendState]);
+
+  const exportWorldArchive = useCallback(async (worldId: string, folder: string) => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner accounts can export world archives.');
+      return false;
+    }
+    if (!backendConnected) {
+      notify('info', 'Offline preview', `Exporting ${folder}.mcworld requires a connected backend.`);
+      return false;
+    }
+    const res = await apiDownloadFile(
+      `/api/server/worlds/${encodeURIComponent(worldId)}/export`,
+      `${folder}.mcworld`,
+    );
+    if (!res.ok) {
+      notify('error', 'Export failed', res.error);
+      return false;
+    }
+    notify('success', 'World exported', `Downloaded ${res.fileName}.`);
+    return true;
+  }, [backendConnected, capabilities.canAdmin, notify]);
+
   const togglePack = useCallback((worldId: string, uuid: string) => {
     if (!capabilities.canAdmin) {
       notify('error', 'Admin required', 'Only Admin or Owner can enable/disable packs.');
+      return;
+    }
+    if (backendConnected) {
+      const targetPack = packs.find((p) => p.worldId === worldId && p.uuid === uuid);
+      void apiRequest(`/api/server/worlds/${encodeURIComponent(worldId)}/packs/${encodeURIComponent(uuid)}`, {
+        method: 'PUT',
+        body: { enabled: targetPack ? !targetPack.active : true },
+      }).then((res) => {
+        if (!res.ok) notify('warning', 'Pack toggle blocked', res.error);
+        else {
+          notify('success', 'Pack updated', 'Saved to n-craft backend.');
+          void refreshBackendState();
+        }
+      });
       return;
     }
     const worldPacks = packs.filter((p) => p.worldId === worldId);
@@ -694,7 +1320,7 @@ export function usePanelSimulation() {
     );
     recordActivity('worlds', `${target.active ? 'Disabled' : 'Enabled'} ${target.kind} pack`, `${target.name} v${target.version.join('.')}`);
     notify('success', target.active ? 'Pack disabled' : 'Pack enabled', target.name);
-  }, [capabilities.canAdmin, notify, packs, recordActivity]);
+  }, [backendConnected, capabilities.canAdmin, notify, packs, recordActivity, refreshBackendState]);
 
   const importSimulatedPack = useCallback((worldId: string, name: string, kind: 'resource' | 'behavior') => {
     if (!capabilities.canAdmin) {
@@ -702,6 +1328,10 @@ export function usePanelSimulation() {
       return;
     }
     const cleanName = name.trim() || `Custom ${kind === 'resource' ? 'Resource' : 'Behavior'} Pack`;
+    if (backendConnected) {
+      notify('info', 'Upload real .mcpack archive', 'Choose a .mcpack, .mcaddon, or .zip archive to upload to the host.');
+      return;
+    }
     const newPack: ManagedBedrockPack = {
       uuid: crypto?.randomUUID ? crypto.randomUUID() : nextId('uuid'),
       worldId,
@@ -716,7 +1346,30 @@ export function usePanelSimulation() {
     setPacks((prev) => [...prev, newPack]);
     recordActivity('worlds', 'Imported Bedrock pack (Simulated)', `Validated "${cleanName}" (${kind}) for world ${worldId}.`);
     notify('success', 'Pack imported (Simulated)', `"${cleanName}" added in inactive state.`);
-  }, [capabilities.canAdmin, notify, recordActivity]);
+  }, [backendConnected, capabilities.canAdmin, notify, recordActivity]);
+
+  const importPackArchive = useCallback(async (file: File) => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner can import packs.');
+      return false;
+    }
+    if (!backendConnected) {
+      notify('info', 'Offline preview', 'Connect to the backend to upload real .mcpack archives.');
+      return false;
+    }
+    const params = new URLSearchParams({ fileName: file.name });
+    const res = await apiUploadBinary<{ pack?: { name?: string; kind?: string } }>(
+      `/api/server/packs/import?${params.toString()}`,
+      file,
+    );
+    if (!res.ok) {
+      notify('error', 'Pack import failed', res.error);
+      return false;
+    }
+    notify('success', 'Pack imported', `Uploaded ${res.data.pack?.name ?? file.name}.`);
+    await refreshBackendState();
+    return true;
+  }, [backendConnected, capabilities.canAdmin, notify, refreshBackendState]);
 
   // Diagnostics & AI actions
   const computeUpdatedDiagnosticCheck = useCallback((chk: DiagnosticCheckItem, nowIso: string): DiagnosticCheckItem => {
@@ -739,21 +1392,22 @@ export function usePanelSimulation() {
         checkedAt: nowIso,
       };
     }
-    if (chk.id === 'chk-chatbot') {
-      const supported = CHATBOT_SUPPORTED_BUILDS.has(activeConfig.version);
-      return {
-        ...chk,
-        status: supported && serverStatus === 'running' ? 'ok' : 'warning',
-        detail: supported ? 'Protocol 898 compatible build active.' : `Build ${activeConfig.version} outside 1.21.130.x target.`,
-        metric: `${chatbotDailyUsed} / 100 req`,
-        checkedAt: nowIso,
-      };
-    }
     return { ...chk, checkedAt: nowIso };
-  }, [activeConfig.version, chatbotDailyUsed, serverStatus, tunnel.status, worlds]);
+  }, [serverStatus, tunnel.status, worlds]);
 
   const rerunDiagnostics = useCallback(() => {
     if (diagnosticsRunning) return;
+    if (backendConnected) {
+      setDiagnosticsRunning(true);
+      setDiagnosticsProgress(35);
+      void refreshBackendState().finally(() => {
+        setDiagnosticsProgress(100);
+        setDiagnosticsRunning(false);
+        setActiveDiagnosticCheckId(null);
+        notify('success', 'System checks refreshed', 'Host runtime and Bedrock binary status updated from live SystemInspector.');
+      });
+      return;
+    }
     const snapshot = diagnostics;
     if (snapshot.length === 0) return;
 
@@ -804,7 +1458,7 @@ export function usePanelSimulation() {
         }
       }, index * stepMs);
     });
-  }, [activeConfig.version, computeUpdatedDiagnosticCheck, diagnostics, diagnosticsRunning, notify, scheduleTimeout]);
+  }, [activeConfig.version, backendConnected, computeUpdatedDiagnosticCheck, diagnostics, diagnosticsRunning, notify, refreshBackendState, scheduleTimeout]);
 
   const runSingleDiagnosticCheck = useCallback((checkId: string) => {
     const target = diagnostics.find((c) => c.id === checkId);
@@ -839,39 +1493,272 @@ export function usePanelSimulation() {
     );
   }, []);
 
-  const startChatbotLink = useCallback(() => {
-    if (!capabilities.canOperate) return;
-    setChatbotPendingCode('NEBU-4821');
-    notify('info', 'Device code generated (Simulated)', 'Approve demo code NEBU-4821 to link assistant.');
-  }, [capabilities.canOperate, notify]);
+  const exportDiagnosticsReport = useCallback(async () => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner accounts can export diagnostics.');
+      return false;
+    }
+    if (!backendConnected) {
+      notify('info', 'Offline preview', 'Connect to the backend to download the redacted diagnostics report.');
+      return false;
+    }
+    const res = await apiDownloadFile('/api/server/diagnostics/export', 'ncraft-diagnostics.json');
+    if (!res.ok) {
+      notify('error', 'Diagnostics export failed', res.error);
+      return false;
+    }
+    notify('success', 'Diagnostics exported', `Downloaded ${res.fileName}.`);
+    return true;
+  }, [backendConnected, capabilities.canAdmin, notify]);
 
-  const approveChatbotLink = useCallback(() => {
-    setChatbotPendingCode(null);
-    setChatbotLinked(true);
-    pushLog('CHATBOT', 'Simulated Microsoft account linked cleanly for protocol 898.', 'success');
-    notify('success', 'Assistant linked (Simulated)', 'In-game !aide and ".. " commands active.');
-  }, [notify, pushLog]);
+  const downloadSnapshotArchive = useCallback(async (snapshotId: string) => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner accounts can download snapshot archives.');
+      return false;
+    }
+    if (!backendConnected) {
+      notify('info', 'Offline preview', 'Connect to the backend to download real snapshot zip archives.');
+      return false;
+    }
+    const res = await apiDownloadFile(
+      `/api/server/snapshots/${encodeURIComponent(snapshotId)}/download`,
+      `${snapshotId}.zip`,
+    );
+    if (!res.ok) {
+      notify('error', 'Snapshot download failed', res.error);
+      return false;
+    }
+    notify('success', 'Snapshot downloaded', `Saved ${res.fileName}.`);
+    return true;
+  }, [backendConnected, capabilities.canAdmin, notify]);
 
-  const unlinkChatbot = useCallback(() => {
-    setChatbotPendingCode(null);
-    setChatbotLinked(false);
-    pushLog('CHATBOT', 'Simulated assistant account unlinked.', 'warn');
-    notify('info', 'Assistant unlinked', 'Device token cleared from simulated state.');
-  }, [notify, pushLog]);
+  const updateSnapshotSettings = useCallback((next: Partial<SnapshotSettings>) => {
+    setSnapshotSettings((prev) => {
+      const merged = { ...prev, ...next };
+      if (backendConnected && capabilities.canAdmin) {
+        void apiRequest('/api/server/snapshots/settings', {
+          method: 'PUT',
+          body: {
+            enabled: merged.enabled,
+            intervalHours: merged.intervalHours,
+            retentionPerWorld: merged.retentionPerWorld,
+            maxStorageBytes: merged.maxStorageBytes,
+          },
+        }).then((res) => {
+          if (!res.ok) {
+            notify('error', 'Snapshot settings failed', res.error);
+            void refreshBackendState();
+          } else {
+            notify('success', 'Snapshot settings saved', 'Schedule updated on backend.');
+          }
+        });
+      }
+      return merged;
+    });
+  }, [backendConnected, capabilities.canAdmin, notify, refreshBackendState]);
 
-  const testChatbotPrompt = useCallback(() => {
-    setChatbotDailyUsed((prev) => Math.min(100, prev + 1));
-    pushLog('CHAT', '<LyraVex> .. how do nether portals scale?', 'info');
-    scheduleTimeout(() => {
-      pushLog('CHATBOT', '1 block in the Nether equals 8 blocks in the Overworld (X/Z axes).', 'success');
-    }, 350);
-    notify('success', 'Simulated chat query sent', 'Check Console for simulated reply.');
-  }, [notify, pushLog, scheduleTimeout]);
+  const updateRecoverySettings = useCallback((next: Partial<RecoverySettings>) => {
+    setRecoverySettings((prev) => {
+      const merged = { ...prev, ...next };
+      if (backendConnected && capabilities.canAdmin) {
+        void apiRequest('/api/server/recovery/settings', {
+          method: 'PUT',
+          body: {
+            restartAfterCrash: merged.restartAfterCrash,
+            startAfterPanelRestart: merged.startAfterPanelRestart,
+            maxAttempts: merged.maxAttempts,
+            delaySeconds: merged.delaySeconds,
+          },
+        }).then((res) => {
+          if (!res.ok) {
+            notify('error', 'Recovery settings failed', res.error);
+            void refreshBackendState();
+          } else {
+            notify('success', 'Recovery policy saved', 'Crash supervisor updated.');
+          }
+        });
+      }
+      return merged;
+    });
+  }, [backendConnected, capabilities.canAdmin, notify, refreshBackendState]);
+
+  const updateRestartSettings = useCallback((next: Partial<ScheduledRestartSettings>) => {
+    setRestartSettings((prev) => {
+      const merged = { ...prev, ...next };
+      if (backendConnected && capabilities.canAdmin) {
+        void apiRequest<{ restartRequired?: boolean; readbackWarning?: string | null }>('/api/server/settings/runtime', {
+          method: 'PUT',
+          body: {
+            restartEnabled: merged.enabled,
+            restartTime: merged.time,
+            restartTimeZone: merged.timeZone,
+            restartWarningMinutes: merged.warningMinutes,
+          },
+        }).then((res) => {
+          if (!res.ok) {
+            notify('error', 'Restart schedule failed', res.error);
+            void refreshBackendState();
+          } else {
+            notify(
+              'success',
+              'Restart policy saved',
+              res.data.restartRequired
+                ? 'Saved to host settings. Restart the panel service for schedule changes to take effect.'
+                : 'Daily maintenance schedule is up to date.',
+            );
+          }
+        });
+      }
+      return merged;
+    });
+  }, [backendConnected, capabilities.canAdmin, notify, refreshBackendState]);
+
+  const updateMonitoringSettings = useCallback((next: Partial<MonitoringSettings>) => {
+    setMonitoringSettings((prev) => {
+      const merged = { ...prev, ...next };
+      if (backendConnected && capabilities.canAdmin) {
+        void apiRequest('/api/server/monitoring/settings', {
+          method: 'PUT',
+          body: {
+            lowDiskBytes: Math.round(merged.lowDiskGiB * GIB),
+            highCpuPercent: merged.highCpuPercent,
+            highMemoryBytes: Math.round(merged.highMemoryGiB * GIB),
+          },
+        }).then((res) => {
+          if (!res.ok) {
+            notify('error', 'Monitoring settings failed', res.error);
+            void refreshBackendState();
+          } else {
+            notify('success', 'Alert thresholds saved', 'Monitoring watcher updated.');
+          }
+        });
+      }
+      return merged;
+    });
+  }, [backendConnected, capabilities.canAdmin, notify, refreshBackendState]);
+
+  const updateWelcomeMessage = useCallback(async (next: Partial<WelcomeMessageSettings>): Promise<boolean> => {
+    if (!capabilities.canOperate) {
+      notify('error', 'Operator required', 'Operator role or higher is required to edit the welcome message.');
+      return false;
+    }
+    const merged: WelcomeMessageSettings = {
+      ...welcomeMessage,
+      ...next,
+    };
+    if (merged.enabled && !merged.message.trim()) {
+      notify('error', 'Welcome message required', 'Enter a welcome message before enabling it.');
+      return false;
+    }
+    setWelcomeMessage(merged);
+    if (backendConnected) {
+      const res = await apiRequest<{ saved?: boolean; welcomeMessage?: WelcomeMessageSettings }>('/api/server/welcome-message', {
+        method: 'PUT',
+        body: {
+          enabled: merged.enabled,
+          message: merged.message,
+          delivery: merged.delivery,
+        },
+      });
+      if (!res.ok) {
+        notify('error', 'Welcome message failed', res.error);
+        await refreshBackendState();
+        return false;
+      }
+      if (res.data.welcomeMessage) {
+        setWelcomeMessage(res.data.welcomeMessage);
+      }
+      notify(
+        'success',
+        merged.enabled ? 'Welcome message active' : 'Welcome message saved',
+        merged.enabled
+          ? 'New players joining the server will receive this greeting automatically.'
+          : 'Welcome message saved (currently disabled).',
+      );
+      return true;
+    }
+    recordActivity(
+      'deploy',
+      'Updated join welcome message',
+      merged.enabled ? `Enabled (${merged.delivery})` : 'Disabled welcome greeting',
+    );
+    notify(
+      'success',
+      merged.enabled ? 'Welcome message active' : 'Welcome message saved',
+      merged.enabled ? 'Players will see this greeting upon joining.' : 'Welcome message saved (disabled).',
+    );
+    return true;
+  }, [backendConnected, capabilities.canOperate, notify, recordActivity, refreshBackendState, welcomeMessage]);
+
+  const testWelcomeMessage = useCallback(async (draft?: Partial<WelcomeMessageSettings>): Promise<boolean> => {
+    if (!capabilities.canOperate) {
+      notify('error', 'Operator required', 'Operator role or higher is required.');
+      return false;
+    }
+    if (serverStatus !== 'running') {
+      notify('warning', 'Server offline', 'Start the Bedrock server first to test the welcome message in chat.');
+      return false;
+    }
+    const candidate = { ...welcomeMessage, ...draft };
+    if (!candidate.message.trim()) {
+      notify('error', 'Empty message', 'Enter a welcome message before testing.');
+      return false;
+    }
+    if (backendConnected) {
+      const onlineTarget = players.find((p) => p.online)?.name;
+      const res = await apiRequest<{ ok?: boolean }>('/api/server/welcome-message/test', {
+        method: 'POST',
+        body: {
+          message: candidate.message,
+          delivery: candidate.delivery,
+          ...(onlineTarget ? { playerName: onlineTarget } : {}),
+        },
+      });
+      if (!res.ok) {
+        notify('error', 'Test send failed', res.error);
+        return false;
+      }
+      notify('success', 'Test welcome sent', 'Sent preview greeting to live Bedrock chat.');
+      return true;
+    }
+    const preview = candidate.message
+      .replace(/\{player\}/gi, players.find((p) => p.online)?.name ?? 'Steve')
+      .replace(/\{server\}/gi, activeConfig.serverName || 'Nebula Craft')
+      .replace(/\{world\}/gi, activeConfig.levelName || 'Bedrock World')
+      .replace(/\{online\}/gi, String(players.filter((p) => p.online).length))
+      .replace(/\{maxPlayers\}/gi, String(activeConfig.maxPlayers || 10));
+    pushLog('CONSOLE', `> tellraw @a ${JSON.stringify({ rawtext: [{ text: preview }] })}`, 'exec');
+    notify('success', 'Test welcome logged', preview);
+    return true;
+  }, [activeConfig.levelName, activeConfig.maxPlayers, activeConfig.serverName, backendConnected, capabilities.canOperate, notify, players, pushLog, serverStatus, welcomeMessage]);
 
   // Operations actions
-  const runNetworkProbe = useCallback(() => {
+  const runNetworkProbe = useCallback((source: 'tunnel' | 'local' | 'external' = 'tunnel') => {
     if (networkProbeRunning) return;
     setNetworkProbeRunning(true);
+    if (backendConnected) {
+      void apiRequest<NetworkProbeResult>(`/api/server/network-check?source=${encodeURIComponent(source)}`, {
+        method: 'GET',
+      }).then((res) => {
+        setNetworkProbeRunning(false);
+        if (!res.ok) {
+          notify('error', 'Probe failed', res.error);
+          return;
+        }
+        const probe = res.data;
+        if (probe && typeof probe.status === 'string') {
+          setLastProbe(probe);
+          notify(
+            probe.status === 'reachable' ? 'success' : 'warning',
+            probe.status === 'reachable'
+              ? (source === 'external' ? 'External probe succeeded' : 'UDP probe succeeded')
+              : 'Probe result',
+            probe.message,
+          );
+        }
+      });
+      return;
+    }
     scheduleTimeout(() => {
       const nowIso = new Date().toISOString();
       if (serverStatus !== 'running') {
@@ -891,8 +1778,8 @@ export function usePanelSimulation() {
       const latency = Math.round(14 + Math.random() * 14);
       setLastProbe({
         status: 'reachable',
-        source: 'tunnel',
-        target: tunnel.address ?? '127.0.0.1:19132',
+        source,
+        target: source === 'local' ? '127.0.0.1:19132' : (tunnel.address ?? '127.0.0.1:19132'),
         latencyMs: latency,
         serverName: activeConfig.serverName,
         checkedAt: nowIso,
@@ -902,10 +1789,88 @@ export function usePanelSimulation() {
       recordActivity('network', 'Ran UDP network probe', `Verified ${tunnel.address ?? '127.0.0.1:19132'} in ${latency} ms.`);
       notify('success', 'UDP probe succeeded', `Simulated pong latency: ${latency} ms.`);
     }, 340);
-  }, [activeConfig.serverName, networkProbeRunning, notify, recordActivity, scheduleTimeout, serverStatus, tunnel.address]);
+  }, [activeConfig.serverName, backendConnected, networkProbeRunning, notify, recordActivity, scheduleTimeout, serverStatus, tunnel.address]);
+
+  const retryPortwarpSetup = useCallback(async () => {
+    if (!capabilities.canOperate) {
+      notify('error', 'Action restricted', 'Operator role or higher required.');
+      return;
+    }
+    if (!backendConnected) {
+      notify('info', 'CLI setup required', 'Run ./scripts/install-portwarp.sh on your Linux host, then connect the panel.');
+      return;
+    }
+    setPortwarpRetrying(true);
+    try {
+      const res = await apiRequest<{
+        accepted?: boolean;
+        portwarp?: { status?: string; error?: string | null; address?: string | null };
+      }>('/api/server/portwarp/retry', { method: 'POST', body: {} });
+      if (!res.ok) {
+        notify('error', 'Portwarp retry failed', res.error);
+        return;
+      }
+      await refreshBackendState();
+      const status = res.data.portwarp?.status ?? 'unknown';
+      const detail = res.data.portwarp?.error ?? undefined;
+      if (status === 'client_missing' || status === 'tunnel_missing' || status === 'tunnel_misconfigured' || status === 'failed') {
+        notify(
+          'warning',
+          'Portwarp not ready',
+          detail ?? 'Install pwrp via ./scripts/install-portwarp.sh on your Linux host, then retry.',
+        );
+      } else if (status === 'authentication_required' || status === 'awaiting_approval') {
+        notify(
+          'info',
+          'Browser approval required',
+          detail ?? 'Open the Portwarp approval link in Network Management to finish linking.',
+        );
+      } else if (status === 'running') {
+        notify(
+          'success',
+          'Portwarp connected',
+          res.data.portwarp?.address ? `Tunnel active at ${res.data.portwarp.address}` : 'UDP relay is online.',
+        );
+      } else {
+        notify(
+          'info',
+          'Portwarp status checked',
+          detail ?? `Current tunnel status: ${status.replace(/_/g, ' ')}.`,
+        );
+      }
+    } finally {
+      setPortwarpRetrying(false);
+    }
+  }, [backendConnected, capabilities.canOperate, notify, refreshBackendState]);
+
+  const startPlayitSetup = useCallback(async () => {
+    if (!capabilities.canOperate) {
+      notify('error', 'Action restricted', 'Operator role or higher required.');
+      return;
+    }
+    if (!backendConnected) {
+      notify('info', 'CLI setup required', 'Configure TUNNEL_PROVIDER=playit on your host to start the Playit claim flow.');
+      return;
+    }
+    const res = await apiRequest('/api/server/playit/setup', { method: 'POST', body: {} });
+    if (!res.ok) {
+      notify('error', 'Playit setup failed', res.error);
+      return;
+    }
+    notify('success', 'Playit claim initiated', 'Open the claim URL below to link your agent.');
+    await refreshBackendState();
+  }, [backendConnected, capabilities.canOperate, notify, refreshBackendState]);
 
   const switchTunnelProvider = useCallback((provider: TunnelProvider) => {
     if (!capabilities.canOperate) return;
+    if (backendConnected) {
+      notify(
+        'info',
+        'Provider managed in CLI',
+        `To switch to ${provider}, run: node scripts/env-manager.mjs set TUNNEL_PROVIDER ${provider} and restart the panel.`,
+      );
+      return;
+    }
     const addressMap: Record<TunnelProvider, string> = {
       portwarp: 'play.nebula-demo.net:19132',
       localtonet: 'eu-1.localtonet-demo.net:41932',
@@ -921,11 +1886,26 @@ export function usePanelSimulation() {
     });
     recordActivity('network', `Switched tunnel provider`, `Selected ${provider} (${addressMap[provider]}).`);
     notify('success', 'Tunnel provider updated', `Now previewing ${provider}.`);
-  }, [capabilities.canOperate, notify, recordActivity]);
+  }, [backendConnected, capabilities.canOperate, notify, recordActivity]);
 
   const createSnapshot = useCallback((worldId: string, reason: SnapshotReason = 'manual') => {
     if (!capabilities.canOperate) {
       notify('error', 'Action restricted', 'Operator role or higher required.');
+      return;
+    }
+    if (backendConnected) {
+      setSnapshotCreating(true);
+      void apiRequest(`/api/server/worlds/${encodeURIComponent(worldId)}/snapshots`, {
+        method: 'POST',
+        body: { reason },
+      }).then((res) => {
+        setSnapshotCreating(false);
+        if (!res.ok) notify('error', 'Snapshot failed', res.error);
+        else {
+          notify('success', 'Snapshot created', 'Saved to n-craft snapshot archive.');
+          void refreshBackendState();
+        }
+      });
       return;
     }
     const world = worlds.find((w) => w.id === worldId) ?? activeWorld;
@@ -960,11 +1940,24 @@ export function usePanelSimulation() {
     }
 
     finalizeSnapshot();
-  }, [activeWorld, capabilities.canOperate, notify, pushLog, recordActivity, scheduleTimeout, serverStatus, snapshotCreating, worlds]);
+  }, [activeWorld, backendConnected, capabilities.canOperate, notify, pushLog, recordActivity, scheduleTimeout, serverStatus, snapshotCreating, worlds]);
 
   const restoreSnapshot = useCallback((snapshotId: string) => {
     if (!capabilities.canAdmin) {
       notify('error', 'Admin required', 'Only Admin or Owner can restore snapshots.');
+      return;
+    }
+    if (backendConnected) {
+      void apiRequest(`/api/server/snapshots/${encodeURIComponent(snapshotId)}/restore`, {
+        method: 'POST',
+        body: { confirm: 'RESTORE_WORLD_SNAPSHOT' },
+      }).then((res) => {
+        if (!res.ok) notify('warning', 'Restore blocked', res.error);
+        else {
+          notify('success', 'Snapshot restored', 'Safety backup created prior to rollback.');
+          void refreshBackendState();
+        }
+      });
       return;
     }
     if (serverStatus === 'running') {
@@ -976,20 +1969,34 @@ export function usePanelSimulation() {
     createSnapshot(target.worldId, 'before-restore');
     recordActivity('snapshots', 'Restored snapshot (Simulated)', `Restored "${target.worldName}" from ${target.id} after safety snapshot.`);
     notify('success', 'Snapshot restored (Simulated)', `"${target.worldName}" rolled back with safety backup.`);
-  }, [capabilities.canAdmin, createSnapshot, notify, recordActivity, serverStatus, snapshots]);
+  }, [backendConnected, capabilities.canAdmin, createSnapshot, notify, recordActivity, refreshBackendState, serverStatus, snapshots]);
 
   const deleteSnapshot = useCallback((snapshotId: string) => {
     if (!capabilities.canAdmin) {
       notify('error', 'Admin required', 'Only Admin or Owner can delete snapshots.');
       return;
     }
+    if (backendConnected) {
+      void apiRequest(`/api/server/snapshots/${encodeURIComponent(snapshotId)}`, { method: 'DELETE' }).then((res) => {
+        if (!res.ok) notify('error', 'Delete failed', res.error);
+        else {
+          notify('info', 'Snapshot deleted', snapshotId);
+          void refreshBackendState();
+        }
+      });
+      return;
+    }
     setSnapshots((prev) => prev.filter((s) => s.id !== snapshotId));
     recordActivity('snapshots', 'Deleted snapshot', `Removed archive ${snapshotId} from simulated storage.`);
     notify('info', 'Snapshot deleted', snapshotId);
-  }, [capabilities.canAdmin, notify, recordActivity]);
+  }, [backendConnected, capabilities.canAdmin, notify, recordActivity]);
 
   const simulateCrashRecovery = useCallback(() => {
     if (!capabilities.canOperate) return;
+    if (backendConnected) {
+      notify('info', 'Real recovery active', 'n-craft BedrockRecoveryManager automatically restarts unexpected exits on Linux hosts.');
+      return;
+    }
     setServerStatus('failed');
     setRecoveryState({ phase: 'waiting', attempts: 1, lastError: 'Simulated SIGABRT exit code 134' });
     pushLog('RECOVERY', 'Simulated unexpected Bedrock exit detected (code 134).', 'error');
@@ -1006,11 +2013,28 @@ export function usePanelSimulation() {
     } else {
       notify('error', 'Crash simulated', 'Auto-restart is disabled in Restart Policy.');
     }
-  }, [capabilities.canOperate, notify, pushLog, recordActivity, recoverySettings.restartAfterCrash, scheduleTimeout, updateUptimeBase]);
+  }, [backendConnected, capabilities.canOperate, notify, pushLog, recordActivity, recoverySettings.restartAfterCrash, scheduleTimeout, updateUptimeBase]);
 
   const togglePlayerOp = useCallback((playerId: string) => {
     if (!capabilities.canAdmin) {
       notify('error', 'Admin required', 'Only Admin or Owner can toggle operator status.');
+      return;
+    }
+    if (backendConnected) {
+      const target = players.find((p) => p.id === playerId);
+      if (target) {
+        const command = `${target.isOperator ? 'deop' : 'op'} "${target.name}"`;
+        void apiRequest('/api/server/console/command', {
+          method: 'POST',
+          body: { command },
+        }).then((res) => {
+          if (!res.ok) notify('error', 'Action failed', res.error);
+          else {
+            notify('success', `${target.isOperator ? 'De-opped' : 'Opped'} ${target.name}`, 'Command dispatched to server console.');
+            void refreshBackendState();
+          }
+        });
+      }
       return;
     }
     setPlayers((prev) =>
@@ -1022,10 +2046,14 @@ export function usePanelSimulation() {
         return { ...p, isOperator: nextOp };
       }),
     );
-  }, [capabilities.canAdmin, notify, pushLog, recordActivity]);
+  }, [backendConnected, capabilities.canAdmin, notify, players, pushLog, recordActivity, refreshBackendState]);
 
   const togglePlayerPresence = useCallback((playerId: string) => {
     if (!capabilities.canOperate) return;
+    if (backendConnected) {
+      notify('info', 'Live roster', 'Player online presence updates automatically from Bedrock server logs.');
+      return;
+    }
     setPlayers((prev) =>
       prev.map((p) =>
         p.id === playerId
@@ -1038,15 +2066,295 @@ export function usePanelSimulation() {
           : p,
       ),
     );
-  }, [capabilities.canOperate]);
+  }, [backendConnected, capabilities.canOperate]);
 
-  const addDemoAccount = useCallback((username: string, accountRole: Exclude<PanelRole, 'owner'>) => {
+  const kickPlayer = useCallback((playerId: string) => {
+    if (!capabilities.canOperate) {
+      notify('error', 'Action restricted', 'Operator role or higher is required to kick players.');
+      return;
+    }
+    if (backendConnected) {
+      const target = players.find((p) => p.id === playerId);
+      if (target) {
+        void apiRequest('/api/server/players/kick', {
+          method: 'POST',
+          body: { name: target.name, reason: 'Removed by moderator' },
+        }).then((res) => {
+          if (!res.ok) notify('error', 'Kick failed', res.error);
+          else notify('warning', `${target.name} kicked`, 'Command sent to server console.');
+        });
+      }
+      return;
+    }
+    setPlayers((prev) => {
+      const target = prev.find((p) => p.id === playerId);
+      if (!target || !target.online) return prev;
+      pushLog('BDS', `Kicked ${target.name} from ${activeWorld?.name ?? activeConfig.levelName} (simulated)`, 'warn');
+      recordActivity('security', 'Kicked player', `${target.name} (${target.xuid}) removed from active session.`);
+      notify('warning', `${target.name} kicked`, 'Simulated disconnect sent to Bedrock console.');
+      return prev.map((p) =>
+        p.id === playerId
+          ? { ...p, online: false, pingMs: null, lastSeenAt: new Date().toISOString() }
+          : p,
+      );
+    });
+  }, [activeConfig.levelName, activeWorld?.name, backendConnected, capabilities.canOperate, notify, players, pushLog, recordActivity]);
+
+  const whisperPlayer = useCallback((playerId: string, message: string) => {
+    if (!capabilities.canOperate) {
+      notify('error', 'Read-only role', 'Viewer role cannot send whispers.');
+      return;
+    }
+    const clean = message.trim();
+    if (!clean) return;
+    const target = players.find((p) => p.id === playerId);
+    if (!target) return;
+    if (backendConnected) {
+      void apiRequest('/api/server/players/whisper', {
+        method: 'POST',
+        body: { name: target.name, message: clean },
+      }).then((res) => {
+        if (!res.ok) notify('error', 'Whisper failed', res.error);
+        else notify('success', 'Whisper sent', clean);
+      });
+      return;
+    }
+    pushLog('EXEC', `> /tell ${target.name} ${clean}`, 'exec');
+    pushLog('CHAT', `[Server -> ${target.name}] ${clean}`, 'success');
+    recordActivity('lifecycle', 'Sent whisper', `Whispered ${target.name}: "${clean}"`);
+    notify('success', `Whispered ${target.name}`, clean);
+  }, [backendConnected, capabilities.canOperate, notify, players, pushLog, recordActivity]);
+
+  const toggleAllowlistEnabled = useCallback((enabled: boolean) => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner can change allowlist enforcement.');
+      return;
+    }
+    setAllowlistEnabledState(enabled);
+    if (backendConnected) {
+      void apiRequest('/api/server/moderation/allowlist-mode', {
+        method: 'PUT',
+        body: { enabled },
+      }).then((res) => {
+        if (!res.ok) notify('error', 'Allowlist update failed', res.error);
+        else {
+          notify('success', enabled ? 'Allowlist enforced' : 'Allowlist opened', 'Saved to n-craft backend.');
+          void refreshBackendState();
+        }
+      });
+      return;
+    }
+    pushLog('BDS', `Allowlist ${enabled ? 'enabled' : 'disabled'} (simulated allow-list=${enabled}).`, 'info');
+    recordActivity('security', enabled ? 'Enabled allowlist' : 'Disabled allowlist', `Simulated join access set to ${enabled ? 'allowlisted players only' : 'open'}.`);
+    notify('success', enabled ? 'Allowlist enforced' : 'Allowlist opened', enabled ? 'Only listed XUIDs may join.' : 'Players can join without allowlist verification.');
+  }, [backendConnected, capabilities.canAdmin, notify, pushLog, recordActivity, refreshBackendState]);
+
+  const addAllowlistEntry = useCallback((name: string, rawXuid: string, note = ''): { ok: boolean; error?: string } => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner can update the allowlist.');
+      return { ok: false, error: 'Admin role required.' };
+    }
+    const cleanName = name.trim();
+    if (!cleanName) return { ok: false, error: 'Enter a player gamertag.' };
+    const trimmedXuid = rawXuid.trim();
+    let normalizedXuid = '';
+    if (trimmedXuid || !backendConnected) {
+      const format = trimmedXuid.toLowerCase().startsWith('0x') ? 'hexadecimal' : 'decimal';
+      const parsed = convertXuid(rawXuid, format);
+      if (!parsed.valid) return { ok: false, error: parsed.error };
+      normalizedXuid = parsed.representations.decimal;
+      if (allowlistEntries.some((entry) => entry.xuid && entry.xuid === normalizedXuid)) {
+        return { ok: false, error: 'That XUID is already on the allowlist.' };
+      }
+    } else if (allowlistEntries.some((entry) => entry.name.toLowerCase() === cleanName.toLowerCase())) {
+      return { ok: false, error: 'That gamertag is already on the allowlist.' };
+    }
+    if (backendConnected) {
+      void apiRequest<{ entry?: { name?: string; xuid?: string } }>('/api/server/moderation/allowlist', {
+        method: 'POST',
+        body: { name: cleanName, xuid: normalizedXuid },
+      }).then((res) => {
+        if (!res.ok) notify('error', 'Allowlist failed', res.error);
+        else {
+          const finalXuid = res.data.entry?.xuid || normalizedXuid || 'Auto-resolved via mc-api.io';
+          notify('success', `${res.data.entry?.name || cleanName} allowlisted`, finalXuid);
+          void refreshBackendState();
+        }
+      });
+      return { ok: true };
+    }
+    const created: AllowlistEntry = {
+      id: nextId('al'),
+      name: cleanName,
+      xuid: normalizedXuid,
+      note: note.trim(),
+      addedAt: new Date().toISOString(),
+      addedBy: demoUser,
+    };
+    setAllowlistEntries((prev) => [created, ...prev]);
+    pushLog('BDS', `Allowlist added: ${cleanName} (${normalizedXuid})`, 'success');
+    recordActivity('security', 'Allowlisted player', `${cleanName} (${normalizedXuid})`);
+    notify('success', `${cleanName} allowlisted`, normalizedXuid);
+    return { ok: true };
+  }, [allowlistEntries, backendConnected, capabilities.canAdmin, demoUser, notify, pushLog, recordActivity, refreshBackendState]);
+
+  const removeAllowlistEntry = useCallback((id: string) => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner can update the allowlist.');
+      return;
+    }
+    if (backendConnected) {
+      const target = allowlistEntries.find((entry) => entry.id === id);
+      const key = target ? target.name : id;
+      void apiRequest(`/api/server/moderation/allowlist/${encodeURIComponent(key)}`, { method: 'DELETE' }).then((res) => {
+        if (!res.ok) notify('error', 'Remove failed', res.error);
+        else {
+          notify('info', 'Removed from allowlist', 'Saved to n-craft backend.');
+          void refreshBackendState();
+        }
+      });
+      return;
+    }
+    setAllowlistEntries((prev) => {
+      const target = prev.find((e) => e.id === id);
+      if (target) {
+        pushLog('BDS', `Allowlist removed: ${target.name} (${target.xuid})`, 'warn');
+        recordActivity('security', 'Removed from allowlist', `${target.name} (${target.xuid})`);
+        notify('info', 'Removed from allowlist', target.name);
+      }
+      return prev.filter((e) => e.id !== id);
+    });
+  }, [allowlistEntries, backendConnected, capabilities.canAdmin, notify, pushLog, recordActivity, refreshBackendState]);
+
+  const banPlayer = useCallback((params: {
+    name: string;
+    xuid: string;
+    reason: string;
+    duration: BanDurationPreset;
+  }): { ok: boolean; error?: string } => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner can issue player bans.');
+      return { ok: false, error: 'Admin role required.' };
+    }
+    const cleanName = params.name.trim();
+    if (!cleanName) return { ok: false, error: 'Enter a player gamertag.' };
+    const trimmedXuid = params.xuid.trim();
+    let normalizedXuid = '';
+    if (trimmedXuid || !backendConnected) {
+      const format = trimmedXuid.toLowerCase().startsWith('0x') ? 'hexadecimal' : 'decimal';
+      const parsed = convertXuid(params.xuid, format);
+      if (!parsed.valid) return { ok: false, error: parsed.error };
+      normalizedXuid = parsed.representations.decimal;
+      if (banEntries.some((entry) => entry.xuid && entry.xuid === normalizedXuid)) {
+        return { ok: false, error: 'That XUID already has an active ban.' };
+      }
+    } else if (banEntries.some((entry) => entry.name.toLowerCase() === cleanName.toLowerCase())) {
+      return { ok: false, error: 'That player already has an active ban.' };
+    }
+
+    const durationMs: Record<BanDurationPreset, number | null> = {
+      '1h': 3_600_000,
+      '24h': 86_400_000,
+      '7d': 7 * 86_400_000,
+      '30d': 30 * 86_400_000,
+      permanent: null,
+    };
+    const ms = durationMs[params.duration];
+    const now = Date.now();
+    const expiresAt = ms === null ? null : new Date(now + ms).toISOString();
+
+    if (backendConnected) {
+      void apiRequest('/api/server/moderation/bans', {
+        method: 'POST',
+        body: { name: cleanName, xuid: normalizedXuid, reason: params.reason, expiresAt },
+      }).then((res) => {
+        if (!res.ok) notify('error', 'Ban failed', res.error);
+        else {
+          notify('warning', `${cleanName} banned`, params.reason.trim() || 'Saved to n-craft backend.');
+          void refreshBackendState();
+        }
+      });
+      return { ok: true };
+    }
+
+    const created: BanEntry = {
+      id: nextId('ban'),
+      name: cleanName,
+      xuid: normalizedXuid,
+      reason: params.reason.trim() || 'No reason provided',
+      createdAt: new Date(now).toISOString(),
+      createdBy: demoUser,
+      expiresAt,
+    };
+    setBanEntries((prev) => [created, ...prev]);
+    // Disconnect player if currently online in the simulation
+    setPlayers((prev) =>
+      prev.map((p) =>
+        p.xuid === normalizedXuid || p.name.toLowerCase() === cleanName.toLowerCase()
+          ? { ...p, online: false, pingMs: null, lastSeenAt: new Date(now).toISOString() }
+          : p,
+      ),
+    );
+    const label = params.duration === 'permanent' ? 'Permanent' : params.duration;
+    pushLog('BDS', `Banned ${cleanName} (${label}) — ${created.reason}`, 'warn');
+    recordActivity('security', 'Banned player', `${cleanName} (${label}) · ${created.reason}`, {
+      xuid: normalizedXuid,
+      duration: label,
+    });
+    notify('warning', `${cleanName} banned`, `${label} · ${created.reason}`);
+    return { ok: true };
+  }, [backendConnected, banEntries, capabilities.canAdmin, demoUser, notify, pushLog, recordActivity, refreshBackendState]);
+
+  const unbanEntry = useCallback((id: string) => {
+    if (!capabilities.canAdmin) {
+      notify('error', 'Admin required', 'Only Admin or Owner can lift player bans.');
+      return;
+    }
+    if (backendConnected) {
+      void apiRequest(`/api/server/moderation/bans/${encodeURIComponent(id)}`, { method: 'DELETE' }).then((res) => {
+        if (!res.ok) notify('error', 'Unban failed', res.error);
+        else {
+          notify('success', 'Ban lifted', 'Saved to n-craft backend.');
+          void refreshBackendState();
+        }
+      });
+      return;
+    }
+    setBanEntries((prev) => {
+      const target = prev.find((b) => b.id === id);
+      if (target) {
+        pushLog('BDS', `Unbanned ${target.name} (${target.xuid})`, 'success');
+        recordActivity('security', 'Lifted ban', `${target.name} (${target.xuid})`);
+        notify('success', `${target.name} unbanned`, 'Player may reconnect if allowlist permits.');
+      }
+      return prev.filter((b) => b.id !== id);
+    });
+  }, [backendConnected, capabilities.canAdmin, notify, pushLog, recordActivity, refreshBackendState]);
+
+  const addDemoAccount = useCallback((username: string, accountRole: Exclude<PanelRole, 'owner'>, password?: string) => {
     if (!capabilities.isOwner) {
       notify('error', 'Owner required', 'Only Owner can create or revoke panel accounts.');
       return;
     }
     const clean = username.trim().toLowerCase();
     if (!clean) return;
+    if (backendConnected) {
+      if (!password || password.length < 12) {
+        notify('error', 'Password required', 'Enter a password of at least 12 characters.');
+        return;
+      }
+      void apiRequest('/api/auth/users', {
+        method: 'POST',
+        body: { username: clean, role: accountRole, password },
+      }).then((res) => {
+        if (!res.ok) notify('error', 'Account creation failed', res.error);
+        else {
+          notify('success', 'Account created', `${clean} (${accountRole}) saved with scrypt hash.`);
+          void refreshBackendState();
+        }
+      });
+      return;
+    }
     const created: DemoAccount = {
       id: nextId('acc'),
       username: clean,
@@ -1057,14 +2365,24 @@ export function usePanelSimulation() {
     setDemoAccounts((prev) => [...prev, created]);
     recordActivity('security', 'Created demo account', `Added ${clean} with role ${accountRole}.`);
     notify('success', 'Demo account added', `${clean} (${accountRole})`);
-  }, [capabilities.isOwner, notify, recordActivity]);
+  }, [backendConnected, capabilities.isOwner, notify, recordActivity, refreshBackendState]);
 
   const revokeDemoAccount = useCallback((id: string) => {
     if (!capabilities.isOwner) return;
+    if (backendConnected) {
+      void apiRequest(`/api/auth/users/${encodeURIComponent(id)}`, { method: 'DELETE' }).then((res) => {
+        if (!res.ok) notify('error', 'Revoke failed', res.error);
+        else {
+          notify('info', 'Account revoked', 'Active sessions terminated immediately.');
+          void refreshBackendState();
+        }
+      });
+      return;
+    }
     setDemoAccounts((prev) => prev.filter((a) => a.id !== id));
     recordActivity('security', 'Revoked demo account', `Removed account ${id}.`);
     notify('info', 'Demo account removed', 'Session preview updated.');
-  }, [capabilities.isOwner, notify, recordActivity]);
+  }, [backendConnected, capabilities.isOwner, notify, recordActivity, refreshBackendState]);
 
   // Console controls
   const sendConsoleCommand = useCallback((command: string) => {
@@ -1074,6 +2392,19 @@ export function usePanelSimulation() {
     }
     const trimmed = command.trim();
     if (!trimmed) return;
+    if (backendConnected) {
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        wsRef.current.send(JSON.stringify({ type: 'command', command: trimmed }));
+        return;
+      }
+      void apiRequest('/api/server/console/command', {
+        method: 'POST',
+        body: { command: trimmed },
+      }).then((res) => {
+        if (!res.ok) notify('error', 'Command rejected', res.error);
+      });
+      return;
+    }
     pushLog('EXEC', `> ${trimmed}`, 'exec');
     const result = simulateBedrockCommandResponse(trimmed, {
       serverStatus,
@@ -1084,7 +2415,7 @@ export function usePanelSimulation() {
     });
     result.lines.forEach((line) => pushLog(result.tag, line, result.level));
     recordActivity('lifecycle', 'Sent console command', `/${trimmed.replace(/^\//, '')}`);
-  }, [activeConfig.levelName, activeConfig.serverName, activeConfig.version, activeWorld?.name, capabilities.canOperate, notify, players, pushLog, recordActivity, serverStatus]);
+  }, [activeConfig.levelName, activeConfig.serverName, activeConfig.version, activeWorld?.name, backendConnected, capabilities.canOperate, notify, players, pushLog, recordActivity, serverStatus]);
 
   const togglePauseConsole = useCallback(() => {
     if (consolePaused) {
@@ -1099,16 +2430,20 @@ export function usePanelSimulation() {
   const clearConsoleView = useCallback(() => {
     setConsoleLogs([]);
     setPausedBufferedLogs([]);
-    notify('info', 'Local view cleared', 'Only browser console output was cleared; simulated server logs remain intact.');
+    notify('info', 'Local view cleared', 'Only browser console output was cleared; server logs remain intact.');
   }, [notify]);
 
   const reconnectConsole = useCallback(() => {
+    if (backendConnected) {
+      void connectConsoleWs();
+      return;
+    }
     setConsoleConnected('reconnecting');
     scheduleTimeout(() => {
       setConsoleConnected('connected');
       pushLog('PANEL', 'Reconnected to simulated Bedrock console stream.', 'success');
     }, 550);
-  }, [pushLog, scheduleTimeout]);
+  }, [backendConnected, connectConsoleWs, pushLog, scheduleTimeout]);
 
   const markAllNotificationsRead = useCallback(() => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
@@ -1128,6 +2463,20 @@ export function usePanelSimulation() {
   }, [notify]);
 
   return {
+    // Backend status & auth
+    backendAvailable,
+    backendConnected,
+    backendChecking,
+    backendSetupRequired,
+    backendTokenConfigured,
+    backendRuntimeMode,
+    bedrockBinaryInstalled,
+    authError,
+    authBusy,
+    loginBackend,
+    setupOwner,
+    logoutBackend,
+
     // Navigation & Auth preview
     activeTab,
     setActiveTab,
@@ -1140,7 +2489,7 @@ export function usePanelSimulation() {
     capabilities,
 
     // Server & Config
-    versions: BDS_VERSION_CATALOG,
+    versions,
     serverStatus,
     uptimeSeconds,
     getUptimeSeconds,
@@ -1170,8 +2519,11 @@ export function usePanelSimulation() {
     assignWorldVersion,
     deleteWorld,
     importSimulatedWorld,
+    importWorldArchive,
+    exportWorldArchive,
     togglePack,
     importSimulatedPack,
+    importPackArchive,
 
     // Telemetry & Console
     metricHistory,
@@ -1186,46 +2538,65 @@ export function usePanelSimulation() {
     clearConsoleView,
     reconnectConsole,
 
-    // Diagnostics & AI
+    // Diagnostics
     diagnostics,
     diagnosticReports,
     diagnosticsRunning,
     diagnosticsProgress,
     activeDiagnosticCheckId,
-    chatbotSnapshot,
     rerunDiagnostics,
     runSingleDiagnosticCheck,
     toggleSimulatedFault,
-    startChatbotLink,
-    approveChatbotLink,
-    unlinkChatbot,
-    testChatbotPrompt,
+    exportDiagnosticsReport,
 
     // Operations
     tunnel,
     lastProbe,
     networkProbeRunning,
+    portwarpRetrying,
     runNetworkProbe,
+    retryPortwarpSetup,
+    startPlayitSetup,
     switchTunnelProvider,
     snapshots,
     snapshotCreating,
     snapshotSettings,
     setSnapshotSettings,
+    updateSnapshotSettings,
     createSnapshot,
     restoreSnapshot,
     deleteSnapshot,
+    downloadSnapshotArchive,
     restartSettings,
     setRestartSettings,
+    updateRestartSettings,
     recoverySettings,
     setRecoverySettings,
+    updateRecoverySettings,
     recoveryState,
     simulateCrashRecovery,
     monitoringSettings,
     setMonitoringSettings,
+    updateMonitoringSettings,
     monitoringAlerts,
+    welcomeMessage,
+    updateWelcomeMessage,
+    testWelcomeMessage,
     players,
+    onlinePlayersCount,
+    lookupBedrockPlayer,
     togglePlayerOp,
     togglePlayerPresence,
+    kickPlayer,
+    whisperPlayer,
+    allowlistEnabled,
+    allowlistEntries,
+    banEntries,
+    toggleAllowlistEnabled,
+    addAllowlistEntry,
+    removeAllowlistEntry,
+    banPlayer,
+    unbanEntry,
     demoAccounts,
     addDemoAccount,
     revokeDemoAccount,

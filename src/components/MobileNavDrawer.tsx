@@ -19,6 +19,7 @@ import {
 import type { ManagedWorld, PanelRole, PanelTabId, ServerLifecycle } from '../types/panel.ts';
 import { NebulaBrandMark } from './NebulaBrandMark.tsx';
 import { NebulaStatus, serverStatusPresentation } from './StatusPill.tsx';
+import { WorldThumbnail } from './WorldThumbnail.tsx';
 
 interface MobileNavDrawerProps {
   open: boolean;
@@ -41,6 +42,7 @@ interface MobileNavDrawerProps {
   onOpenSettings: () => void;
   onOpenAbout: () => void;
   onLockDemo: () => void;
+  backendConnected?: boolean;
   returnFocusRef?: React.RefObject<HTMLButtonElement | null>;
 }
 
@@ -72,6 +74,7 @@ export function MobileNavDrawerContent({
   onOpenSettings,
   onOpenAbout,
   onLockDemo,
+  backendConnected = false,
 }: Omit<MobileNavDrawerProps, 'open' | 'returnFocusRef'>) {
   const { reducedMotion, isTouch } = useNebulaMotion();
   const [switcherOpen, setSwitcherOpen] = useState(false);
@@ -169,13 +172,11 @@ export function MobileNavDrawerContent({
                 }}
                 className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg py-0.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A78BFA]/70"
               >
-                <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#1C1728] ring-1 ring-white/[0.06]">
-                  <img
-                    src="/assets/minecraft/grass-block.webp"
-                    alt=""
-                    className="h-5 w-5 object-contain [image-rendering:pixelated]"
-                  />
-                </div>
+                <WorldThumbnail
+                  world={worlds.find((w) => (activeWorldId && w.id === activeWorldId) || w.name === activeWorldName)}
+                  fallbackName={activeWorldName}
+                  size="sm"
+                />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[13px] font-semibold leading-tight text-[#F3EEFC]">
                     {activeWorldName}
@@ -248,11 +249,7 @@ export function MobileNavDrawerContent({
                           } disabled:opacity-50`}
                         >
                           <div className="flex min-w-0 items-center gap-2">
-                            <img
-                              src="/assets/minecraft/grass-block.webp"
-                              alt=""
-                              className="h-4 w-4 shrink-0 object-contain [image-rendering:pixelated]"
-                            />
+                            <WorldThumbnail world={world} size="xs" />
                             <div className="min-w-0">
                               <div className="truncate text-xs font-semibold">{world.name}</div>
                               <div className="font-mono text-[10.5px] text-[#8D83A6] tabular-nums">
@@ -362,7 +359,7 @@ export function MobileNavDrawerContent({
           <div className="min-w-0 flex-1 px-3 py-2">
             <p className="truncate text-xs font-semibold text-[#F3EEFC]">{demoUser}</p>
             <p className="font-mono text-[10.5px] capitalize text-[#A78BFA]">
-              Demo · {role}
+              {backendConnected ? 'Live' : 'Demo'} · {role}
             </p>
           </div>
           <button
@@ -374,7 +371,7 @@ export function MobileNavDrawerContent({
             className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 border-l border-white/[0.06] bg-[#241A35] px-4 text-xs font-medium text-[#B8AED0] hover:bg-[#2C2140] hover:text-[#F3EEFC] transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#A78BFA]/70"
           >
             <HugeiconsIcon icon={LockPasswordIcon} size={13} />
-            Login
+            {backendConnected ? 'Logout' : 'Login'}
           </button>
         </div>
       </div>

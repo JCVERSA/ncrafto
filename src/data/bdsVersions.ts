@@ -23,4 +23,32 @@ export const BDS_VERSION_CATALOG: VersionEntry[] = [
   { version: '1.20.81.01', clientVersion: '1.20.81', channel: 'stable', label: 'Bedrock 1.20.81 · BDS 1.20.81.01', releaseDate: '2024-05-09' },
 ];
 
-export const CHATBOT_SUPPORTED_BUILDS = new Set(['1.21.130.3', '1.21.130.4']);
+export function compareBdsVersionsDesc(left: string, right: string): number {
+  const lp = left.split('.').map(Number);
+  const rp = right.split('.').map(Number);
+  const len = Math.max(lp.length, rp.length);
+  for (let i = 0; i < len; i += 1) {
+    const diff = (rp[i] ?? 0) - (lp[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+export function getBdsMajorGroup(clientVersion: string): string {
+  const parts = clientVersion.split('.');
+  if (parts.length >= 2) return `${parts[0]}.${parts[1]}`;
+  return clientVersion;
+}
+
+export function toGroupedBdsOptions(entries: readonly VersionEntry[]) {
+  return [...entries]
+    .sort((a, b) => compareBdsVersionsDesc(a.clientVersion, b.clientVersion) || compareBdsVersionsDesc(a.version, b.version))
+    .map((entry) => ({
+      value: entry.version,
+      label: `BDS ${entry.version}`,
+      tag: `Client ${entry.clientVersion}`,
+      group: getBdsMajorGroup(entry.clientVersion),
+      keywords: `${entry.version} ${entry.clientVersion} ${entry.label} ${entry.channel}`,
+    }));
+}
+

@@ -106,7 +106,7 @@ function DialogWindow({ request, onResolve }: { request: DialogRequest; onResolv
             <span className="ncraft-dialog__hint">
               {promptOptions.helperText ?? (promptOptions.expectedValue !== undefined
                 ? `Type "${promptOptions.expectedValue}" exactly to confirm.`
-                : 'Changes apply only inside this simulated UI prototype.')}
+                : 'Changes are saved directly to your Nebula Craft server.')}
             </span>
           </div>
         )}

@@ -35,6 +35,9 @@ import { NebulaEmptyState } from '../components/NebulaEmptyState.tsx';
 import { PageHeader } from '../components/PageHeader.tsx';
 import { RubberSegment } from '../components/RubberSegment.tsx';
 import { NebulaStatus } from '../components/StatusPill.tsx';
+import { WorldThumbnail } from '../components/WorldThumbnail.tsx';
+import { getWorldBiome } from '../utils/worldBiomes.ts';
+import { toGroupedBdsOptions } from '../data/bdsVersions.ts';
 import SwipeRow from '../components/SwipeRow.jsx';
 
 type InspectorTab = 'overview' | 'properties' | 'packs' | 'technical';
@@ -60,8 +63,11 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
   const [importWorldOpen, setImportWorldOpen] = useState(false);
   const [importWorldName, setImportWorldName] = useState('');
   const [importWorldVersion, setImportWorldVersion] = useState(sim.activeConfig.version);
-  const [newResourcePackName, setNewResourcePackName] = useState('');
-  const [newBehaviorPackName, setNewBehaviorPackName] = useState('');
+  const [importWorldFile, setImportWorldFile] = useState<File | null>(null);
+  const [importingWorld, setImportingWorld] = useState(false);
+  const [importingPack, setImportingPack] = useState(false);
+  const worldFileInputRef = useRef<HTMLInputElement | null>(null);
+  const packFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const filteredWorlds = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -158,9 +164,15 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
   );
 
   const versionOptions = useMemo(
-    () => sim.versions.map((v) => ({ value: v.version, label: `BDS ${v.version}`, tag: v.clientVersion })),
+    () => toGroupedBdsOptions(sim.versions),
     [sim.versions],
   );
+
+  useEffect(() => {
+    if (selectedWorld) {
+      setAssignVersion(selectedWorld.version ?? sim.activeConfig.version);
+    }
+  }, [selectedWorld?.id, selectedWorld?.version, sim.activeConfig.version]);
 
   const handleRenameWorld = async (world: ManagedWorld) => {
     const nextName = await dialogs.prompt({
@@ -177,8 +189,8 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
 
   const handleDeleteWorld = async (world: ManagedWorld) => {
     const confirmed = await dialogs.prompt({
-      title: 'Delete Simulated World',
-      message: `This removes "${world.name}" (worlds/${world.folder}) and its packs from the UI prototype library.`,
+      title: 'Delete World',
+      message: `This permanently removes "${world.name}" (worlds/${world.folder}) and its packs from disk.`,
       tone: 'danger',
       inputLabel: 'Type the world name to confirm',
       expectedValue: world.name,
@@ -191,12 +203,20 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
     }
   };
 
-  const handleExportPreview = async (world: ManagedWorld) => {
-    await dialogs.alert({
-      title: 'Export .mcworld Preview',
-      message: `In production Nebula Craft, this streams a compressed .mcworld archive of "${world.name}" (${formatBytes(world.sizeBytes)}) including LevelDB chunks and pack sidecars.\n\nThis UI-only prototype does not generate host filesystem archives.`,
-      tone: 'neutral',
-    });
+  const handleExportWorld = async (world: ManagedWorld) => {
+    await sim.exportWorldArchive(world.id, world.folder);
+  };
+
+  const handlePackFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setImportingPack(true);
+    try {
+      await sim.importPackArchive(file);
+    } finally {
+      setImportingPack(false);
+    }
   };
 
   const handleRestoreLatestSnapshot = async (world: ManagedWorld, snapshotId: string) => {
@@ -204,7 +224,7 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
       title: 'Restore Compatible Snapshot',
       message: `Roll back "${world.name}" using snapshot ${snapshotId}? A safety backup is captured before restoring.`,
       tone: 'warning',
-      confirmLabel: 'Simulate Restore',
+      confirmLabel: 'Restore',
     });
     if (accepted) {
       sim.restoreSnapshot(snapshotId);
@@ -218,11 +238,16 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
     return (
       <div className="grid gap-5">
         {/* Inspector Header */}
-        <div className="flex items-start justify-between gap-3 pb-1">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#120E1B] ring-1 ring-white/[0.07] p-2">
-              <img src="/assets/minecraft/grass-block.webp" alt="" className="h-7 w-7 [image-rendering:pixelated]" />
-            </div>
+        <div
+          className="flex items-start justify-between gap-3 rounded-2xl p-3 -mx-1 pb-3"
+          style={{ background: getWorldBiome(world).washGradient }}
+        >
+          <div className="flex items-center gap-3.5 min-w-0">
+            <WorldThumbnail
+              world={world}
+              size="md"
+              alt={`${world.name} biome preview`}
+            />
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="truncate text-lg font-bold text-[#F3EEFC]">{world.name}</h3>
@@ -230,11 +255,17 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
                   <NebulaStatus label="Active" tone="moss" pulse />
                 )}
               </div>
-              <CopyableEndpoint
-                value={`worlds/${world.folder}`}
-                ariaLabel={`Copy path worlds/${world.folder}`}
-                onCopy={(val) => sim.copyText(val, 'World folder')}
-              />
+              <div className="flex flex-wrap items-center gap-x-2 text-[11px] font-medium">
+                <span style={{ color: getWorldBiome(world).accentHex }}>
+                  {getWorldBiome(world).label}
+                </span>
+                <span aria-hidden="true" className="text-[#8D83A6]">·</span>
+                <CopyableEndpoint
+                  value={`worlds/${world.folder}`}
+                  ariaLabel={`Copy path worlds/${world.folder}`}
+                  onCopy={(val) => sim.copyText(val, 'World folder')}
+                />
+              </div>
             </div>
           </div>
 
@@ -314,8 +345,12 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
                       <GlideSelect
                         ariaLabel="Assign Bedrock version"
                         options={versionOptions}
-                        value={world.version ?? assignVersion}
+                        value={assignVersion}
                         disabled={!sim.capabilities.canOperate}
+                        searchable
+                        searchPlaceholder="Search BDS version (e.g. 1.12, 1.20.81)…"
+                        emptyText="No BDS release matches your search."
+                        menuWidth={360}
                         onChange={(val) => setAssignVersion(val)}
                       />
                     </div>
@@ -341,8 +376,8 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
                   </button>
                   <button
                     type="button"
-                    disabled={!sim.capabilities.canOperate}
-                    onClick={() => { void handleExportPreview(world); }}
+                    disabled={!sim.capabilities.canAdmin}
+                    onClick={() => { void handleExportWorld(world); }}
                     className="nether-btn nether-btn--quiet"
                   >
                     <Download size={14} /> Export .mcworld
@@ -405,25 +440,23 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
                     <span className="nc-meta">Client visuals &amp; shaders</span>
                   </div>
 
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="text"
-                      className="nether-input flex-1"
-                      placeholder="Simulate resource .mcpack import name…"
-                      disabled={!sim.capabilities.canAdmin}
-                      value={newResourcePackName}
-                      onChange={(e) => setNewResourcePackName(e.target.value)}
-                    />
+                  <input
+                    ref={packFileInputRef}
+                    type="file"
+                    accept=".mcpack,.mcaddon,.zip"
+                    className="sr-only"
+                    aria-label="Upload Bedrock pack archive"
+                    onChange={(e) => { void handlePackFileChange(e); }}
+                  />
+                  <div className="flex items-center justify-between gap-2 rounded-xl bg-[#1C1728] px-3 py-2.5 ring-1 ring-white/[0.05]">
+                    <span className="text-xs text-[#B8AED0]">Upload a real <code className="font-mono text-[#69E5EA]">.mcpack</code>, <code className="font-mono text-[#69E5EA]">.mcaddon</code>, or <code className="font-mono text-[#69E5EA]">.zip</code> archive</span>
                     <button
                       type="button"
-                      disabled={!sim.capabilities.canAdmin}
-                      onClick={() => {
-                        sim.importSimulatedPack(world.id, newResourcePackName, 'resource');
-                        setNewResourcePackName('');
-                      }}
-                      className="nether-btn nether-btn--quiet shrink-0"
+                      disabled={!sim.capabilities.canAdmin || importingPack}
+                      onClick={() => packFileInputRef.current?.click()}
+                      className="nether-btn nether-btn--primary nether-btn--tiny shrink-0"
                     >
-                      <Upload size={14} /> Import
+                      <Upload size={13} /> {importingPack ? 'Uploading…' : 'Upload Pack'}
                     </button>
                   </div>
 
@@ -478,25 +511,15 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
                     <span className="nc-meta">Gameplay rules &amp; scripts</span>
                   </div>
 
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="text"
-                      className="nether-input flex-1"
-                      placeholder="Simulate behavior .mcpack import name…"
-                      disabled={!sim.capabilities.canAdmin}
-                      value={newBehaviorPackName}
-                      onChange={(e) => setNewBehaviorPackName(e.target.value)}
-                    />
+                  <div className="flex items-center justify-between gap-2 rounded-xl bg-[#1C1728] px-3 py-2.5 ring-1 ring-white/[0.05]">
+                    <span className="text-xs text-[#B8AED0]">Upload a <code className="font-mono text-[#FFB875]">.mcpack</code> behavior archive</span>
                     <button
                       type="button"
-                      disabled={!sim.capabilities.canAdmin}
-                      onClick={() => {
-                        sim.importSimulatedPack(world.id, newBehaviorPackName, 'behavior');
-                        setNewBehaviorPackName('');
-                      }}
-                      className="nether-btn nether-btn--quiet shrink-0"
+                      disabled={!sim.capabilities.canAdmin || importingPack}
+                      onClick={() => packFileInputRef.current?.click()}
+                      className="nether-btn nether-btn--quiet nether-btn--tiny shrink-0"
                     >
-                      <Upload size={14} /> Import
+                      <Upload size={13} /> {importingPack ? 'Uploading…' : 'Upload Pack'}
                     </button>
                   </div>
 
@@ -715,13 +738,15 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <FolderArchive size={16} className="text-[#69E5EA]" />
-                <h3 className="text-sm font-bold text-[#F3EEFC]">Simulate .mcworld Import</h3>
+                <h3 className="text-sm font-bold text-[#F3EEFC]">
+                  Import .mcworld Archive
+                </h3>
               </div>
               <button type="button" aria-label="Close import drawer" onClick={() => setImportWorldOpen(false)} className="icon-button">
                 <X size={14} />
               </button>
             </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
               <input
                 type="text"
                 placeholder="World display name"
@@ -729,29 +754,61 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
                 value={importWorldName}
                 onChange={(e) => setImportWorldName(e.target.value)}
               />
-              <AnimatedFilterSelect
+              <GlideSelect
                 ariaLabel="Imported world BDS version"
-                fullWidth
+                options={versionOptions}
                 value={importWorldVersion}
+                searchable
+                searchPlaceholder="Search BDS version (e.g. 1.12, 1.20.81)…"
+                emptyText="No BDS release matches your search."
+                menuWidth={360}
                 onChange={setImportWorldVersion}
-                options={sim.versions.slice(0, 8).map((v) => ({
-                  value: v.version,
-                  label: `BDS ${v.version}`,
-                }))}
               />
+              <div className="flex items-center">
+                <input
+                  ref={worldFileInputRef}
+                  type="file"
+                  accept=".mcworld,.zip"
+                  className="sr-only"
+                  aria-label="Choose .mcworld or .zip archive"
+                  onChange={(e) => {
+                    const selected = e.target.files?.[0] ?? null;
+                    setImportWorldFile(selected);
+                    if (selected && !importWorldName.trim()) {
+                      setImportWorldName(selected.name.replace(/\.(mcworld|zip)$/i, ''));
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => worldFileInputRef.current?.click()}
+                  className="nether-btn nether-btn--quiet w-full truncate"
+                >
+                  <Upload size={14} />
+                  {importWorldFile ? importWorldFile.name : 'Choose .mcworld'}
+                </button>
+              </div>
               <button
                 type="button"
-                onClick={() => {
-                  const created = sim.importSimulatedWorld(importWorldName, importWorldVersion);
-                  if (created) {
-                    setSelectedWorldId(created.id);
-                    setImportWorldName('');
-                    setImportWorldOpen(false);
+                disabled={importingWorld || !importWorldFile}
+                onClick={async () => {
+                  if (!importWorldFile) return;
+                  setImportingWorld(true);
+                  try {
+                    const ok = await sim.importWorldArchive(importWorldFile, importWorldName, importWorldVersion);
+                    if (ok) {
+                      setImportWorldFile(null);
+                      setImportWorldName('');
+                      setImportWorldOpen(false);
+                      if (worldFileInputRef.current) worldFileInputRef.current.value = '';
+                    }
+                  } finally {
+                    setImportingWorld(false);
                   }
                 }}
                 className="nether-btn nether-btn--primary"
               >
-                Add to Library
+                {importingWorld ? 'Uploading…' : 'Upload World'}
               </button>
             </div>
           </div>
@@ -783,7 +840,7 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
               <NebulaEmptyState
                 motif="world"
                 title="No worlds match your filters"
-                description="Reset search or facet filters to see all worlds in the simulated library."
+                description="Reset search or facet filters to see all worlds in your library."
                 actionLabel="Clear Filters"
                 onAction={() => {
                   setSearch('');
@@ -838,12 +895,8 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
                         selected ? 'pr-1 lg:pr-5' : 'pr-1'
                       }`}
                     >
-                      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-                        <img
-                          src="/assets/minecraft/grass-block.webp"
-                          alt=""
-                          className="h-8 w-8 sm:h-9 sm:w-9 shrink-0 [image-rendering:pixelated]"
-                        />
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <WorldThumbnail world={world} size="sm" />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5 min-w-0">
                             <span className="truncate text-sm font-bold text-[#F3EEFC]">{world.name}</span>
@@ -854,6 +907,10 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
                             )}
                           </div>
                           <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-[#8D83A6]">
+                            <span style={{ color: getWorldBiome(world).accentHex }}>
+                              {getWorldBiome(world).label}
+                            </span>
+                            <span aria-hidden="true">·</span>
                             <span className="capitalize">{mode}</span>
                             <span aria-hidden="true">·</span>
                             <span className="capitalize">{diff}</span>

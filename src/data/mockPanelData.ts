@@ -1,5 +1,7 @@
 import type {
   ActivityEvent,
+  AllowlistEntry,
+  BanEntry,
   ConsoleLog,
   DemoAccount,
   DeployConfiguration,
@@ -14,6 +16,7 @@ import type {
   ScheduledRestartSettings,
   SnapshotSettings,
   TunnelSnapshot,
+  WelcomeMessageSettings,
   WorldSnapshot,
 } from '../types/panel.ts';
 import type { BedrockMetricSample } from '../utils/metricHistory.ts';
@@ -298,7 +301,7 @@ export function createInitialConsoleLogs(now = Date.now()): ConsoleLog[] {
   const iso = (offsetSec: number) => new Date(now - offsetSec * 1000).toISOString();
   return [
     { id: 'log-1', timestamp: iso(190), tag: 'PANEL', message: 'Simulated control deck initialized — UI preview mode active (no live BDS host process).', level: 'info' },
-    { id: 'log-2', timestamp: iso(175), tag: 'BDS', message: 'Starting Server (Simulated BDS 1.21.130.4 · Protocol 898)', level: 'info' },
+    { id: 'log-2', timestamp: iso(175), tag: 'BDS', message: 'Starting Server (Simulated BDS 1.21.130.4)', level: 'info' },
     { id: 'log-3', timestamp: iso(172), tag: 'BDS', message: 'Version: 1.21.130.4 · Level Name: AetheriaSurvival', level: 'info' },
     { id: 'log-4', timestamp: iso(168), tag: 'BDS', message: 'Game mode: 0 Survival · Difficulty: 2 NORMAL', level: 'info' },
     { id: 'log-5', timestamp: iso(162), tag: 'BDS', message: 'IPv4 supported, port: 19132 (simulated bind) · IPv6 supported, port: 19133', level: 'info' },
@@ -306,7 +309,6 @@ export function createInitialConsoleLogs(now = Date.now()): ConsoleLog[] {
     { id: 'log-7', timestamp: iso(115), tag: 'PORTWARP', message: 'Tunnel "Minecraft Bedrock" ready at play.nebula-demo.net:19132 (simulated).', level: 'success' },
     { id: 'log-8', timestamp: iso(84), tag: 'PLAYER', message: 'Player connected: LyraVex (xuid: 2535412894129841)', level: 'info' },
     { id: 'log-9', timestamp: iso(62), tag: 'PLAYER', message: 'Player connected: KaelNether (xuid: 2535461108341209)', level: 'info' },
-    { id: 'log-10', timestamp: iso(35), tag: 'CHATBOT', message: 'In-game assistant bound on protocol 898 (!aide, !joueurs, ".. " AI queries ready).', level: 'info' },
     { id: 'log-11', timestamp: iso(18), tag: 'MONITOR', message: 'Snapshot retention check: 4 archives using 1.2 GiB of 10.0 GiB budget.', level: 'warn' },
   ];
 }
@@ -366,6 +368,66 @@ export function createInitialPlayers(): ManagedPlayer[] {
   ];
 }
 
+export function createInitialAllowlist(): AllowlistEntry[] {
+  return [
+    {
+      id: 'al-1',
+      name: 'LyraVex',
+      xuid: '2535412894129841',
+      note: 'Server co-owner & builder',
+      addedAt: '2026-01-16T15:02:00.000Z',
+      addedBy: 'Owner Preview',
+    },
+    {
+      id: 'al-2',
+      name: 'KaelNether',
+      xuid: '2535461108341209',
+      note: 'Nether hub & farms lead',
+      addedAt: '2026-01-18T19:22:00.000Z',
+      addedBy: 'Owner Preview',
+    },
+    {
+      id: 'al-3',
+      name: 'SoraBlocks',
+      xuid: '2535490123884712',
+      note: 'Regular SMP member',
+      addedAt: '2026-01-24T12:15:00.000Z',
+      addedBy: 'aria.admin',
+    },
+    {
+      id: 'al-4',
+      name: 'OriCraft99',
+      xuid: '2535430019283746',
+      note: 'Invited by LyraVex',
+      addedAt: '2026-02-02T20:05:00.000Z',
+      addedBy: 'aria.admin',
+    },
+  ];
+}
+
+export function createInitialBans(now = Date.now()): BanEntry[] {
+  return [
+    {
+      id: 'ban-1',
+      name: 'GriefFox22',
+      xuid: '2535488822119904',
+      reason: 'Repeated TNT griefing near spawn hub',
+      createdAt: new Date(now - 6 * 3_600_000).toISOString(),
+      createdBy: 'aria.admin',
+      expiresAt: new Date(now + 18 * 3_600_000).toISOString(),
+    },
+    {
+      id: 'ban-2',
+      name: 'VoidBot9000',
+      xuid: '2535499900112233',
+      reason: 'Automated chat spam flood on join',
+      createdAt: new Date(now - 4 * 86_400_000).toISOString(),
+      createdBy: 'Owner Preview',
+      expiresAt: null,
+    },
+  ];
+}
+
 export function createInitialDemoAccounts(): DemoAccount[] {
   return [
     { id: 'acc-1', username: 'aria.admin', role: 'admin', createdAt: '2026-01-17T10:00:00.000Z', note: 'World packs, snapshots & XUID admins' },
@@ -383,7 +445,6 @@ export function createInitialDiagnostics(): DiagnosticCheckItem[] {
     { id: 'chk-memory', label: 'Container Memory Headroom', category: 'storage', status: 'ok', detail: '8.0 GiB allocated; 4.0 GiB recommended threshold satisfied.', metric: '1.52 / 8.0 GiB', checkedAt },
     { id: 'chk-disk', label: 'Persistent Volume Capacity', category: 'storage', status: 'ok', detail: '24.6 GiB free on DATA_DIR and BEDROCK_SERVER_DIR simulated mounts.', metric: '24.6 GiB free', checkedAt },
     { id: 'chk-udp', label: 'RakNet UDP Relay Binding', category: 'network', status: 'ok', detail: 'Portwarp tunnel bound to 127.0.0.1:19132 with simulated pong in 18 ms.', metric: '18 ms', checkedAt },
-    { id: 'chk-chatbot', label: 'Bedrock Protocol 898 Chatbot', category: 'ai', status: 'ok', detail: 'BDS 1.21.130.4 matches protocol 898; Gemini primary & NIM fallback ready.', metric: '14 / 100 req', checkedAt },
     { id: 'chk-legacy-world', label: 'Unassigned Legacy World Check', category: 'storage', status: 'warning', detail: 'World "Old Valley Archive" has no assigned BDS build yet.', metric: '1 unassigned', checkedAt },
   ];
 }
@@ -395,12 +456,12 @@ export function createInitialDiagnosticReports(): DiagnosticReportSummary[] {
       createdAt: recentIso(0, 14, 10),
       trigger: 'scheduled',
       overallStatus: 'warning',
-      passedCount: 7,
+      passedCount: 6,
       warningCount: 1,
       failedCount: 0,
       bdsVersion: '1.21.130.4',
       durationMs: 420,
-      summary: 'All runtime, RakNet UDP, and chatbot checks passed. 1 unassigned legacy world flagged.',
+      summary: 'All runtime and RakNet UDP checks passed. 1 unassigned legacy world flagged.',
       highlights: [
         'BDS 1.21.130.4 running on simulated port 19132/19133',
         'Portwarp relay responded to simulated RakNet Unconnected Ping in 18 ms',
@@ -532,7 +593,7 @@ export function createInitialNotifications(): PanelNotification[] {
       id: 'notif-3',
       tone: 'info',
       title: 'BDS 1.21.131.1 available in catalog',
-      detail: 'Note: In-game chatbot protocol 898 currently targets 1.21.130.x builds.',
+      detail: 'Select from 160 Bedrock Dedicated Server builds in Deploy or Worlds.',
       timestamp: '2026-02-20T09:00:00.000Z',
       read: true,
       targetTab: 'deploy',
@@ -583,3 +644,10 @@ export const DEFAULT_SNAPSHOT_SETTINGS: SnapshotSettings = {
   lastRunAt: '2026-02-22T16:00:00.000Z',
   nextRunAt: '2026-02-23T16:00:00.000Z',
 };
+
+export const DEFAULT_WELCOME_MESSAGE: WelcomeMessageSettings = {
+  enabled: false,
+  message: 'Welcome to {server}, {player}! ({online}/{maxPlayers} players online)',
+  delivery: 'private',
+};
+

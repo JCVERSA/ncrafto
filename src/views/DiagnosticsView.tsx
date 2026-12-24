@@ -2,10 +2,10 @@ import { memo, useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
-  Bot,
   ChevronDown,
   Copy,
   Download,
+  Globe,
   HardDrive,
   Loader2,
   Play,
@@ -13,7 +13,6 @@ import {
   ShieldAlert,
   Wifi,
   Workflow,
-  Wrench,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { PanelSimulation } from '../state/usePanelSimulation.ts';
@@ -32,7 +31,6 @@ import {
 import { BdsVersionBadge } from '../components/BdsVersionBadge.tsx';
 import { CopyableEndpoint } from '../components/CopyableEndpoint.tsx';
 import { DeployStageTrack } from '../components/DeployStageTrack.tsx';
-import FuseButton from '../components/FuseButton.jsx';
 import { LiveUptime } from '../components/LiveUptime.tsx';
 import { NebulaEmptyState } from '../components/NebulaEmptyState.tsx';
 import { PageHeader } from '../components/PageHeader.tsx';
@@ -137,7 +135,7 @@ export const DiagnosticsView = memo(function DiagnosticsView({ sim }: { sim: Pan
   const diskLow = isThresholdExceeded(sim.diskFreeGiB, sim.monitoringSettings.lowDiskGiB, 'below');
 
   const buildReportPayload = (report?: DiagnosticReportSummary) => ({
-    prototype: 'Nebula Craft UI Prototype (Simulated Diagnostics)',
+    application: 'Nebula Craft Panel Diagnostics',
     generatedAt: new Date().toISOString(),
     overallStatus,
     bdsVersion: sim.activeConfig.version,
@@ -159,12 +157,12 @@ export const DiagnosticsView = memo(function DiagnosticsView({ sim }: { sim: Pan
               <NebulaStatus label={overallInfo.label} tone={overallInfo.tone} size="md" />
               <BdsVersionBadge version={sim.activeConfig.version} showProtocol />
               <span className="font-mono text-xs text-[#8D83A6] tabular-nums">
-                {sim.diagnostics.length} simulated checks · last sweep {lastCheckedAt ? formatTimestamp(lastCheckedAt) : '—'}
+                {sim.diagnostics.length} checks · last sweep {lastCheckedAt ? formatTimestamp(lastCheckedAt) : '—'}
               </span>
             </>
           }
           title="System & Bedrock Health"
-          description="Overall readiness derives strictly from live simulated subsystem checks. Inject faults below to test degraded alert routing without restarting."
+          description="Live system readiness checks across host libraries, storage mounts, Bedrock server status, and UDP relay reachability."
           actions={
             <>
               <motion.button
@@ -184,8 +182,12 @@ export const DiagnosticsView = memo(function DiagnosticsView({ sim }: { sim: Pan
                 type="button"
                 {...getInteractiveButtonProps(reducedMotion, false, isTouch)}
                 onClick={() => {
+                  if (sim.backendConnected) {
+                    void sim.exportDiagnosticsReport();
+                    return;
+                  }
                   downloadJsonFile(`nebula-diagnostics-${Date.now()}.json`, buildReportPayload(selectedReport));
-                  sim.notify('success', 'Report JSON exported', 'Simulated diagnostic snapshot saved locally.');
+                  sim.notify('success', 'Report JSON exported', 'Diagnostic snapshot saved locally.');
                 }}
                 className="nether-btn nether-btn--quiet"
               >
@@ -211,7 +213,7 @@ export const DiagnosticsView = memo(function DiagnosticsView({ sim }: { sim: Pan
                       activeWord="sweep"
                     />
                     <span className="font-medium text-[#69E5EA]">
-                      Sweeping simulated Bedrock subsystems…
+                      Sweeping Bedrock subsystems…
                     </span>
                   </div>
                   <span className="font-mono tabular-nums text-[#F3EEFC]">
@@ -235,7 +237,7 @@ export const DiagnosticsView = memo(function DiagnosticsView({ sim }: { sim: Pan
             value={counts.passed}
             unit={`/ ${sim.diagnostics.length}`}
             accent="moss"
-            meta="Passing simulated probes"
+            meta="Passing system probes"
           />
           <TelemetryMetricCell
             label="Warnings"
@@ -258,8 +260,8 @@ export const DiagnosticsView = memo(function DiagnosticsView({ sim }: { sim: Pan
         </div>
       </div>
 
-      {/* 2. Four Tonal Subsystem Surfaces */}
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+      {/* 2. Three Tonal Subsystem Surfaces */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         {/* Card 1: Server Health */}
         <section className="rounded-2xl bg-[#15111F] p-5 flex flex-col justify-between gap-4">
           <div className="flex items-start justify-between gap-3">
@@ -268,7 +270,7 @@ export const DiagnosticsView = memo(function DiagnosticsView({ sim }: { sim: Pan
                 <HardDrive size={16} className="text-[#69E5EA]" />
                 Server Health
               </h2>
-              <p className="mt-0.5 nc-meta">Simulated Linux binary &amp; shared library target</p>
+              <p className="mt-0.5 nc-meta">Linux binary &amp; shared library target</p>
             </div>
             <NebulaStatus
               label={sim.serverStatus === 'running' ? 'Ready' : serverStatusInfo.shortLabel}
@@ -308,136 +310,11 @@ export const DiagnosticsView = memo(function DiagnosticsView({ sim }: { sim: Pan
           </dl>
 
           <p className="nc-meta pt-1">
-            Deterministic UI telemetry only; no live host Linux daemon or ldd probe runs here.
+            Live host process, storage, and shared library posture.
           </p>
         </section>
 
-        {/* Card 2: Minecraft AI */}
-        <section className="rounded-2xl bg-[#15111F] p-5 flex flex-col justify-between gap-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="nc-section-title flex items-center gap-2">
-                <Bot size={16} className="text-[#69E5EA]" />
-                Minecraft AI
-              </h2>
-              <p className="mt-0.5 nc-meta">{sim.chatbotSnapshot.message}</p>
-            </div>
-            <NebulaStatus
-              label={
-                sim.chatbotSnapshot.status === 'online'
-                  ? 'Online'
-                  : sim.chatbotSnapshot.status === 'awaiting_approval'
-                    ? 'Awaiting Code'
-                    : sim.chatbotSnapshot.status === 'unsupported_build'
-                      ? 'Unsupported'
-                      : sim.chatbotSnapshot.status === 'server_stopped'
-                        ? 'Idle'
-                        : 'Not Linked'
-              }
-              tone={
-                sim.chatbotSnapshot.status === 'online'
-                  ? 'moss'
-                  : sim.chatbotSnapshot.status === 'awaiting_approval'
-                    ? 'portal'
-                    : 'magma'
-              }
-              pulse={sim.chatbotSnapshot.status === 'online'}
-            />
-          </div>
-
-          <dl className="divide-y divide-white/[0.04] text-xs">
-            <div className="flex items-baseline justify-between gap-3 py-2">
-              <dt className="text-[#8D83A6]">Protocol Target</dt>
-              <dd className={`font-mono ${sim.chatbotSnapshot.protocolSupported ? 'text-[#9BE6B0]' : 'text-[#FFB875]'}`}>
-                v{sim.chatbotSnapshot.protocolVersion} · 1.21.130.x ({sim.chatbotSnapshot.protocolSupported ? 'Validated' : 'Mismatch'})
-              </dd>
-            </div>
-            <div className="flex items-baseline justify-between gap-3 py-2">
-              <dt className="text-[#8D83A6]">Model Providers (Sim)</dt>
-              <dd className="font-mono text-[#69E5EA]">Gemini + NIM fallback</dd>
-            </div>
-            <div className="py-2 space-y-1.5">
-              <div className="flex items-center justify-between">
-                <dt className="text-[#8D83A6]">Daily Quota &amp; Slot</dt>
-                <dd className="font-mono tabular-nums text-[#F3EEFC]">
-                  {sim.chatbotSnapshot.dailyUsed}/{sim.chatbotSnapshot.dailyLimit} req · {sim.chatbotSnapshot.occupiesPlayerSlot ? '+1 slot' : 'Free'}
-                </dd>
-              </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-[3px] bg-[#0B0912] ring-1 ring-white/[0.04]">
-                <div
-                  className="h-full w-full origin-left rounded-[2px] bg-[#8B5CF6] transition-transform duration-200 ease-out"
-                  style={{
-                    transform: `scaleX(${Math.min(1, Math.max(0, sim.chatbotSnapshot.dailyUsed / Math.max(1, sim.chatbotSnapshot.dailyLimit))).toFixed(4)})`,
-                  }}
-                />
-              </div>
-            </div>
-          </dl>
-
-          {sim.chatbotSnapshot.deviceCode && (
-            <div className="flex flex-col gap-2.5 border border-[#A78BFA]/25 bg-[#241A35]/75 px-3.5 py-3 rounded-xl sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="text-xs font-semibold text-[#A78BFA]">Simulated Device Code</p>
-                <div className="mt-1 flex items-center gap-2.5">
-                  <code className="font-mono text-sm font-bold tracking-widest text-[#69E5EA]">
-                    {sim.chatbotSnapshot.deviceCode.userCode}
-                  </code>
-                  <span className="text-xs text-[#8D83A6]">Demo flow only</span>
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={!sim.capabilities.canOperate}
-                onClick={sim.approveChatbotLink}
-                className="nether-btn nether-btn--moss nether-btn--tiny shrink-0"
-              >
-                Approve Link
-              </button>
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
-            <div className="flex flex-wrap items-center gap-2">
-              {!sim.chatbotSnapshot.accountLinked && !sim.chatbotSnapshot.deviceCode && (
-                <button
-                  type="button"
-                  disabled={!sim.capabilities.canOperate}
-                  onClick={sim.startChatbotLink}
-                  className="nether-btn nether-btn--primary nether-btn--tiny"
-                >
-                  Generate Link Code
-                </button>
-              )}
-              <button
-                type="button"
-                disabled={!sim.capabilities.canOperate || sim.chatbotSnapshot.status !== 'online'}
-                onClick={sim.testChatbotPrompt}
-                className="nether-btn nether-btn--quiet nether-btn--tiny"
-              >
-                Test Chat Query
-              </button>
-            </div>
-
-            {sim.chatbotSnapshot.accountLinked && (
-              <FuseButton
-                label="Hold to Unlink"
-                undoLabel="Confirming unlink…"
-                doneLabel="Unlinked"
-                size="sm"
-                fuse="outline"
-                commitOn="fuseEnd"
-                undoWindow={1400}
-                disabled={!sim.capabilities.canOperate}
-                color="#FFE2E2"
-                background="rgba(190, 58, 65, 0.24)"
-                fuseColor="#FF8F92"
-                onCommit={() => sim.unlinkChatbot()}
-              />
-            )}
-          </div>
-        </section>
-
-        {/* Card 3: Pipeline */}
+        {/* Card 2: Pipeline */}
         <section className="rounded-2xl bg-[#15111F] p-5 flex flex-col justify-between gap-4">
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -445,7 +322,7 @@ export const DiagnosticsView = memo(function DiagnosticsView({ sim }: { sim: Pan
                 <Workflow size={16} className="text-[#A78BFA]" />
                 Pipeline
               </h2>
-              <p className="mt-0.5 nc-meta">Simulated 9-stage BDS update &amp; launch state</p>
+              <p className="mt-0.5 nc-meta">9-stage BDS update &amp; launch state</p>
             </div>
             <NebulaStatus
               label={sim.pipelineStep.charAt(0).toUpperCase() + sim.pipelineStep.slice(1)}
@@ -462,7 +339,7 @@ export const DiagnosticsView = memo(function DiagnosticsView({ sim }: { sim: Pan
 
           <div className="flex items-center justify-between pt-1 text-xs">
             <span className="text-[#8D83A6]">
-              {sim.pipelineBusy ? 'Deployment simulation currently executing…' : 'Pipeline idle and ready for next build'}
+              {sim.pipelineBusy ? 'Deployment pipeline currently executing…' : 'Pipeline idle and ready for next build'}
             </span>
             <button
               type="button"
@@ -482,7 +359,7 @@ export const DiagnosticsView = memo(function DiagnosticsView({ sim }: { sim: Pan
                 <Wifi size={16} className="text-[#69E5EA]" />
                 Network
               </h2>
-              <p className="mt-0.5 nc-meta">Simulated UDP relay &amp; RakNet Unconnected Pong</p>
+              <p className="mt-0.5 nc-meta">UDP relay &amp; RakNet Unconnected Pong</p>
             </div>
             <NebulaStatus
               label={sim.lastProbe?.status === 'reachable' ? 'Reachable' : sim.lastProbe?.status ?? 'Unchecked'}
@@ -524,20 +401,41 @@ export const DiagnosticsView = memo(function DiagnosticsView({ sim }: { sim: Pan
             </div>
           </dl>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            {sim.networkProbeRunning ? (
-              <ThreeBallLoader label="Pinging UDP relay…" />
-            ) : (
-              <span className="nc-meta truncate">{sim.lastProbe?.message ?? sim.tunnel.note}</span>
+          <div className="flex flex-col gap-2.5 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {sim.networkProbeRunning ? (
+                <ThreeBallLoader label="Pinging UDP relay…" />
+              ) : (
+                <span className="nc-meta truncate">{sim.lastProbe?.message ?? sim.tunnel.note}</span>
+              )}
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  disabled={sim.networkProbeRunning}
+                  onClick={() => sim.runNetworkProbe('tunnel')}
+                  className="nether-btn nether-btn--quiet nether-btn--tiny"
+                >
+                  <Activity size={13} /> {sim.networkProbeRunning ? 'Probing…' : 'Run UDP Probe'}
+                </button>
+                <button
+                  type="button"
+                  disabled={sim.networkProbeRunning}
+                  onClick={() => sim.runNetworkProbe('external')}
+                  className="nether-btn nether-btn--quiet nether-btn--tiny"
+                >
+                  <Globe size={13} /> Probe External
+                </button>
+              </div>
+            </div>
+            {sim.lastProbe?.external && (
+              <div className="font-mono text-[11px] text-[#69E5EA]">
+                mc-api.io: {sim.lastProbe.external.online ? 'Online' : 'Unreachable'}
+                {sim.lastProbe.external.version ? ` · v${sim.lastProbe.external.version}` : ''}
+                {sim.lastProbe.external.onlinePlayers !== null
+                  ? ` · ${sim.lastProbe.external.onlinePlayers}/${sim.lastProbe.external.maxPlayers ?? '?'} players`
+                  : ''}
+              </div>
             )}
-            <button
-              type="button"
-              disabled={sim.networkProbeRunning}
-              onClick={sim.runNetworkProbe}
-              className="nether-btn nether-btn--quiet nether-btn--tiny shrink-0"
-            >
-              <Activity size={13} /> {sim.networkProbeRunning ? 'Probing…' : 'Run UDP Probe'}
-            </button>
           </div>
         </section>
       </div>
@@ -547,7 +445,7 @@ export const DiagnosticsView = memo(function DiagnosticsView({ sim }: { sim: Pan
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="nc-section-title">System Monitoring</h2>
-            <p className="mt-0.5 nc-meta">Live simulated utilization against Operations alert thresholds</p>
+            <p className="mt-0.5 nc-meta">Live host utilization against Operations alert thresholds</p>
           </div>
           <NebulaStatus
             surface="inline"
@@ -629,7 +527,6 @@ export const DiagnosticsView = memo(function DiagnosticsView({ sim }: { sim: Pan
                   { value: 'runtime', label: 'Runtime' },
                   { value: 'storage', label: 'Storage' },
                   { value: 'network', label: 'Network' },
-                  { value: 'ai', label: 'AI' },
                 ]}
                 value={categoryFilter}
                 onChange={setCategoryFilter}
@@ -660,7 +557,7 @@ export const DiagnosticsView = memo(function DiagnosticsView({ sim }: { sim: Pan
             compact
             motif="checks"
             title="No checks match these filters"
-            description="Reset the subsystem category or status filter to inspect all simulated Bedrock probes."
+            description="Reset the subsystem category or status filter to inspect all Bedrock probes."
             actionLabel="Reset Filters"
             onAction={() => {
               setStatusFilter('all');
@@ -729,16 +626,6 @@ export const DiagnosticsView = memo(function DiagnosticsView({ sim }: { sim: Pan
                         <Play size={12} />
                         {isSweeping ? 'Checking…' : 'Run Check'}
                       </motion.button>
-                      <motion.button
-                        type="button"
-                        disabled={sim.diagnosticsRunning}
-                        {...getInteractiveButtonProps(reducedMotion, sim.diagnosticsRunning, isTouch)}
-                        onClick={() => sim.toggleSimulatedFault(check.id)}
-                        className="nether-btn nether-btn--quiet nether-btn--tiny"
-                      >
-                        <Wrench size={12} />
-                        {check.status === 'ok' ? 'Simulate Fault' : 'Restore OK'}
-                      </motion.button>
                       <button
                         type="button"
                         aria-label={`${isExpanded ? 'Collapse' : 'Inspect'} ${check.label} probe`}
@@ -770,7 +657,7 @@ export const DiagnosticsView = memo(function DiagnosticsView({ sim }: { sim: Pan
                           <dd className="mt-0.5 font-mono text-[#F3EEFC]">{check.id}</dd>
                         </div>
                         <div>
-                          <dt className="font-mono text-[11px] text-[#8D83A6]">Last Simulated Check</dt>
+                          <dt className="font-mono text-[11px] text-[#8D83A6]">Last Check</dt>
                           <dd className="mt-0.5 font-mono tabular-nums text-[#B8AED0]">
                             {formatTimestamp(check.checkedAt)}
                           </dd>
@@ -779,8 +666,8 @@ export const DiagnosticsView = memo(function DiagnosticsView({ sim }: { sim: Pan
                           <dt className="font-mono text-[11px] text-[#8D83A6]">Remediation Posture</dt>
                           <dd className="mt-0.5 text-[#F3EEFC]">
                             {check.status === 'ok'
-                              ? 'Nominal — no simulated operator intervention needed.'
-                              : 'Degraded — run probe or use Restore OK after verifying target.'}
+                              ? 'Nominal — no operator intervention needed.'
+                              : 'Degraded — run probe or verify host configuration.'}
                           </dd>
                         </div>
                       </dl>
