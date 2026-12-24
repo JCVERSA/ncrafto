@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Internal, dependency-free port diagnostics for manage.sh (Linux /proc). */
 import { createHash } from 'node:crypto';
-import { constants, readdirSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
+import { constants, readdirSync, readFileSync, readlinkSync } from 'node:fs';
 import { access, lstat, open, readFile, stat, unlink } from 'node:fs/promises';
 import { get } from 'node:http';
 import { connect, createServer } from 'node:net';
@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { scanEnvironment } from '../server/envFile.mjs';
 import { DEFAULT_PANEL_PORT, resolvePanelPort } from '../server/panelPort.mjs';
 import { EnvDocument } from './env-doc.mjs';
+import { isManagedInvocation } from './panel-entry.mjs';
 import { VARIABLES, validateValue } from './env-schema.mjs';
 
 const appDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -132,9 +133,7 @@ function isPanelProcess(pid) {
   if (!/^node(?:js)?(?:[-.0-9]*)$/.test(path.basename(executable))) return false;
   const args = readFileSync(`/proc/${pid}/cmdline`).toString().split('\0');
   if (args.at(-1) === '') args.pop();
-  if (args.length !== 2 || !args[1] || args[1].startsWith('-')) return false;
-  const script = path.isAbsolute(args[1]) ? args[1] : path.join(cwd, args[1]);
-  return realpathSync(script) === realpathSync(path.join(appDirectory, 'build', 'server.js'));
+  return isManagedInvocation(appDirectory, args, cwd);
 }
 
 function listeningPorts(pid) {

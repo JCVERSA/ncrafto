@@ -53,6 +53,7 @@ tests/                     node:test suites, including the delivery-path guard
 - `server.ts` calls `createNebulaServer({ startServices: false })`, mounts `dist/` plus the SPA fallback, attaches the WebSocket upgrade handler, and only then starts background services (metrics sampler, monitoring, snapshots, scheduler, recovery, tunnel runner).
 - `SIGTERM`/`SIGINT` run one idempotent shutdown: begin pipeline shutdown, close the WebSocket gateway and every background service, then flush audit and state before the HTTP server closes.
 - `manage.sh` is the process supervisor used in deployment: it serializes lifecycle operations with a lock, starts `node server.ts` with `NCRAFT_PORT` and `NODE_ENV=production`, and validates `/api/health` (HTTP 200, `ok === true`, `panelTokenConfigured === true`) against the PID's own socket before reporting success.
+- Process ownership is one shared rule: `scripts/panel-entry.mjs` lists the accepted entry points (`server.ts`, plus `build/server.js` for older installs) and both `scripts/panel-port.mjs` and `scripts/uninstall-processes.mjs` read it. A `/proc` scan is only ever credited when the executable is Node, the cwd is this checkout, argv is exactly `node <accepted entry>` and the PID's own listening socket answers the health check. A PID file naming a live process that fails that rule is never signalled: when the panel port is free the record is moved aside as `panel.pid.unverified-<timestamp>`, which keeps `start`/`restart` usable after a PID reuse instead of deadlocking them.
 
 ### Dashboard port resolution and recovery
 
@@ -173,8 +174,8 @@ scripts/install.sh                        manage.sh (installed as `ncraft`)
   facto main, and `main` may lag behind it.
 - **One package manager.** `package-lock.json` is committed and every install path (`scripts/install.sh`, `ncraft setup`, `ncraft update`, CI) uses `npm ci --ignore-scripts`. There is no second lockfile, and CI fails on lockfile drift.
 - **Node.js floor is 22.18.** `server.ts` relies on Node's native type stripping, so `package.json` `engines`, `manage.sh`, `scripts/install.sh` and CI all require 22.18+.
-- **No server build artefact.** Setup verifies `server.ts` and `dist/index.html`; there is no `build/server.js`.
-- **Tests guard delivery.** `tests/installer.test.ts` asserts the lockfile/`npm ci` contract, shell syntax of both scripts, the `node server.ts` entry point, the Node floor, the absence of removed subsystems, canonical repository and branch references, CI's install command, the "documented keys are read" rule, the documentation-layout rule, and lazy tab loading.
+- **No server build artefact.** Setup verifies `server.ts` and `dist/index.html`; `build/server.js` does not exist. Ownership checks still accept that path so a container created by an older release can be stopped and updated, but `server.ts` is the entry point the manager launches and the one `tests/panelEntry.test.ts` pins.
+- **Tests guard delivery.** `tests/installer.test.ts` asserts the lockfile/`npm ci` contract, shell syntax of both scripts, the `node server.ts` entry point, the Node floor, the absence of removed subsystems, canonical repository and branch references, CI's install command, the "documented keys are read" rule, the documentation-layout rule, and lazy tab loading. `tests/panelEntry.test.ts` pins process ownership: the entry point extracted from `manage.sh` must be recognised by the shared identity helper, and no `/proc` consumer may hard-code a single script path.
 
 ---
 

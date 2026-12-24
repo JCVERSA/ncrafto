@@ -3,6 +3,7 @@
 import { lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { within } from './install-manifest.mjs';
+import { isManagedEntry } from './panel-entry.mjs';
 
 const missing = new Set(['ENOENT', 'ESRCH']);
 const denied = new Set(['EACCES', 'EPERM']);
@@ -36,9 +37,15 @@ function inspect(pid) {
 }
 function panelEntry(root) {
   try {
-    const file = path.join(root, 'build/server.js');
-    const info = lstatSync(file);
-    return info.isFile() && !info.isSymbolicLink() && realpathSync(file) === file;
+    const info = lstatSync(path.join(root, 'server.ts'));
+    if (info.isFile()) return true;
+  } catch (error) {
+    if (denied.has(error?.code)) return false;
+    if (!missing.has(error?.code)) throw error;
+  }
+  try {
+    const legacy = lstatSync(path.join(root, 'build/server.js'));
+    return legacy.isFile() && !legacy.isSymbolicLink();
   } catch (error) {
     if (missing.has(error?.code) || denied.has(error?.code)) return false;
     throw error;
@@ -47,7 +54,7 @@ function panelEntry(root) {
 function isPanel(item, root, safe) {
   if (!safe || item.cwd !== root || !item.exe || !item.args || item.args.length !== 2 || !item.args[1] || item.args[1].startsWith('-')) return false;
   return /^node(?:js)?(?:[-.0-9]*)$/.test(path.basename(stripped(item.exe))) &&
-    path.resolve(root, item.args[1]) === path.join(root, 'build/server.js');
+    isManagedEntry(root, item.args[1], root);
 }
 function managerArgument(argument, cwd, root) {
   if (!argument || argument.startsWith('-')) return false;

@@ -29,6 +29,7 @@ PANEL_CONFIG_UNSAFE=0
 DEFERRED_PROVIDER="-"
 CONFIG_FINGERPRINT=""
 PID_BLOCKED=0
+PID_FOREIGN=""
 PID_STALE=""
 LIFECYCLE_LOCK=""
 MANAGER_LOCK=""
@@ -138,14 +139,14 @@ pid_is_zombie() {
 
 get_panel_pid() {
   local pid=""
-  PANEL_PID=""; PID_BLOCKED=0; PID_STALE=""
+  PANEL_PID=""; PID_BLOCKED=0; PID_FOREIGN=""; PID_STALE=""
   if [[ -L "$PID_FILE" || ( -e "$PID_FILE" && ! -f "$PID_FILE" ) ]]; then PID_BLOCKED=1; return 1; fi
   if [[ -f "$PID_FILE" ]]; then
     pid="$(cat "$PID_FILE" 2>/dev/null || true)"
     if [[ ! "$pid" =~ ^[1-9][0-9]*$ ]]; then PID_BLOCKED=1; return 1; fi
     if panel_pid_is_running "$pid"; then PANEL_PID="$pid"; return 0; fi
     # An inaccessible or unrelated live PID must never be removed or signalled.
-    if [[ -d "/proc/$pid" ]] && ! pid_is_zombie "$pid"; then PID_BLOCKED=1; return 1; fi
+    if [[ -d "/proc/$pid" ]] && ! pid_is_zombie "$pid"; then PID_BLOCKED=1; PID_FOREIGN="$pid"; return 1; fi
     PID_STALE="$pid"
   fi
   return 1
@@ -160,6 +161,34 @@ remove_stale_pid() {
   fi
   rm -f -- "$PID_FILE" || { fail 'Impossible de retirer le fichier PID périmé.'; return 1; }
   PID_STALE=""
+}
+
+# A PID file can name a live process that is provably not this checkout's panel
+# (a PID reused after a reboot, or a record left by a failed start). That process
+# is never signalled: only the record is moved aside, and only when nothing
+# listens on the panel port. Without this the manager deadlocks — start, stop and
+# restart all refuse, leaving no supported way to recover.
+reclaim_foreign_pid() {
+  (( PID_BLOCKED )) && [[ -n "$PID_FOREIGN" ]] || {
+    fail 'Le fichier PID n’est pas un fichier régulier vérifié ; aucun processus n’a été arrêté.'
+    return 1
+  }
+  local bind_result aside
+  # `ncraft stop` resolves paths but not the port; the bind probe needs it.
+  [[ "$PANEL_PORT" =~ ^[0-9]+$ ]] || load_panel_config || return 1
+  node "$PORT_HELPER" bind "$PANEL_PORT" >/dev/null 2>&1; bind_result=$?
+  if (( bind_result != 0 )); then
+    fail "Le fichier PID désigne le processus non vérifié $PID_FOREIGN et le port $PANEL_PORT n’est pas libre ; aucune action automatique."
+    return 1
+  fi
+  aside="$PID_FILE.unverified-$(date +%Y%m%dT%H%M%S)"
+  if ! mv -- "$PID_FILE" "$aside" 2>/dev/null; then
+    fail 'Impossible d’écarter le fichier PID non vérifié ; aucune action automatique.'
+    return 1
+  fi
+  warn "Fichier PID périmé écarté (PID $PID_FOREIGN non vérifié, jamais signalé) : $aside"
+  PID_BLOCKED=0; PID_FOREIGN=""; PID_STALE=""
+  return 0
 }
 
 other_panel_exists() {
@@ -396,8 +425,7 @@ start_locked() {
     return 1
   fi
   if (( PID_BLOCKED )); then
-    fail 'Le fichier PID désigne un processus non vérifié ou est invalide ; aucun processus n’a été arrêté.'
-    return 1
+    reclaim_foreign_pid || return 1
   fi
   other_panel_exists; found_result=$?
   if (( found_result == 0 )); then fail 'Un panneau de ce clone existe sans PID géré ; démarrage concurrent refusé.'; return 1; fi
@@ -531,8 +559,7 @@ cmd_start() {
 stop_locked() {
   if ! get_panel_pid; then
     if (( PID_BLOCKED )); then
-      fail 'Le fichier PID désigne un processus non vérifié ou est invalide ; aucun processus n’a été arrêté.'
-      return 1
+      reclaim_foreign_pid || return 1
     fi
     local found_result bind_result
     other_panel_exists; found_result=$?
@@ -581,8 +608,7 @@ restart_locked() {
   if get_panel_pid; then
     stop_locked || return 1
   elif (( PID_BLOCKED )); then
-    fail 'PID non vérifié ; redémarrage refusé sans arrêter de processus.'
-    return 1
+    reclaim_foreign_pid || return 1
   fi
   start_locked
 }
