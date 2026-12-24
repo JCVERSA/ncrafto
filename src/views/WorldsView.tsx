@@ -66,6 +66,11 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
   const [importWorldName, setImportWorldName] = useState('');
   const [importWorldVersion, setImportWorldVersion] = useState(sim.activeConfig.version);
   const [importWorldFile, setImportWorldFile] = useState<File | null>(null);
+  const [propGamemode, setPropGamemode] = useState<GameMode>('survival');
+  const [propDifficulty, setPropDifficulty] = useState<Difficulty>('normal');
+  const [propMaxPlayers, setPropMaxPlayers] = useState<number>(10);
+  const [propViewDistance, setPropViewDistance] = useState<number>(12);
+  const [propAllowCheats, setPropAllowCheats] = useState<boolean>(false);
   const [importingWorld, setImportingWorld] = useState(false);
   const [importingPack, setImportingPack] = useState(false);
   const worldFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -173,6 +178,11 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
   useEffect(() => {
     if (selectedWorld) {
       setAssignVersion(selectedWorld.version ?? sim.activeConfig.version);
+      setPropGamemode(selectedWorld.configuration?.gamemode ?? 'survival');
+      setPropDifficulty(selectedWorld.configuration?.difficulty ?? 'normal');
+      setPropMaxPlayers(selectedWorld.configuration?.maxPlayers ?? 10);
+      setPropViewDistance(selectedWorld.configuration?.viewDistance ?? 12);
+      setPropAllowCheats(selectedWorld.configuration?.allowCheats ?? false);
     }
   }, [selectedWorld?.id, selectedWorld?.version, sim.activeConfig.version]);
 
@@ -434,30 +444,100 @@ export const WorldsView = memo(function WorldsView({ sim }: { sim: PanelSimulati
 
             {/* Properties Tab */}
             {inspectorTab === 'properties' && (
-              <dl className="grid divide-y divide-white/[0.04] text-xs">
-                <div className="flex justify-between gap-3 py-2.5">
-                  <dt className="text-[#A297BC]">Generation Seed</dt>
-                  <dd className="font-mono text-[#F3EEFC]">
+              <div className="grid gap-4 text-xs">
+                <div className="flex justify-between gap-3 border-b border-white/[0.04] pb-2.5">
+                  <span className="text-[#A297BC]">Generation Seed</span>
+                  <span className="font-mono text-[#F3EEFC]">
                     {sim.capabilities.isViewer ? 'Redacted · viewer' : world.seed ?? 'Unknown'}
-                  </dd>
+                  </span>
                 </div>
-                <div className="flex justify-between gap-3 py-2.5">
-                  <dt className="text-[#A297BC]">Gamemode</dt>
-                  <dd className="font-mono capitalize text-[#F3EEFC]">{world.configuration?.gamemode ?? 'survival'}</dd>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="grid gap-1.5">
+                    <span className="text-[#A297BC]">Gamemode</span>
+                    <select
+                      className="nc-input text-xs"
+                      value={propGamemode}
+                      disabled={!sim.capabilities.canOperate}
+                      onChange={(e) => setPropGamemode(e.target.value as GameMode)}
+                    >
+                      <option value="survival">Survival</option>
+                      <option value="creative">Creative</option>
+                      <option value="adventure">Adventure</option>
+                    </select>
+                  </label>
+                  <label className="grid gap-1.5">
+                    <span className="text-[#A297BC]">Difficulty</span>
+                    <select
+                      className="nc-input text-xs"
+                      value={propDifficulty}
+                      disabled={!sim.capabilities.canOperate}
+                      onChange={(e) => setPropDifficulty(e.target.value as Difficulty)}
+                    >
+                      <option value="peaceful">Peaceful</option>
+                      <option value="easy">Easy</option>
+                      <option value="normal">Normal</option>
+                      <option value="hard">Hard</option>
+                    </select>
+                  </label>
+                  <label className="grid gap-1.5">
+                    <span className="text-[#A297BC]">Max Players (1–100)</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      className="nc-input text-xs font-mono"
+                      value={propMaxPlayers}
+                      disabled={!sim.capabilities.canOperate}
+                      onChange={(e) => setPropMaxPlayers(Math.max(1, Math.min(100, Number(e.target.value) || 1)))}
+                    />
+                  </label>
+                  <label className="grid gap-1.5">
+                    <span className="text-[#A297BC]">View Distance (4–32 chunks)</span>
+                    <input
+                      type="number"
+                      min={4}
+                      max={32}
+                      className="nc-input text-xs font-mono"
+                      value={propViewDistance}
+                      disabled={!sim.capabilities.canOperate}
+                      onChange={(e) => setPropViewDistance(Math.max(4, Math.min(32, Number(e.target.value) || 4)))}
+                    />
+                  </label>
                 </div>
-                <div className="flex justify-between gap-3 py-2.5">
-                  <dt className="text-[#A297BC]">Difficulty</dt>
-                  <dd className="font-mono capitalize text-[#F3EEFC]">{world.configuration?.difficulty ?? 'normal'}</dd>
-                </div>
-                <div className="flex justify-between gap-3 py-2.5">
-                  <dt className="text-[#A297BC]">Max Players</dt>
-                  <dd className="font-mono tabular-nums text-[#F3EEFC]">{world.configuration?.maxPlayers ?? 10}</dd>
-                </div>
-                <div className="flex justify-between gap-3 py-2.5">
-                  <dt className="text-[#A297BC]">View Distance</dt>
-                  <dd className="font-mono tabular-nums text-[#F3EEFC]">{world.configuration?.viewDistance ?? 10} chunks</dd>
-                </div>
-              </dl>
+                <label className="flex items-center justify-between gap-3 rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2">
+                  <span className="text-[#A297BC]">Allow Cheats</span>
+                  <input
+                    type="checkbox"
+                    checked={propAllowCheats}
+                    disabled={!sim.capabilities.canOperate}
+                    onChange={(e) => setPropAllowCheats(e.target.checked)}
+                    className="h-4 w-4 accent-[#8C70FF]"
+                  />
+                </label>
+                {sim.capabilities.canOperate && (
+                  <button
+                    type="button"
+                    className="nc-btn nc-btn-primary text-xs"
+                    disabled={!world.version || sim.serverStatus === 'running' || sim.serverStatus === 'starting' || sim.serverStatus === 'stopping'}
+                    onClick={() => {
+                      if (!world.version) return;
+                      sim.updateWorldConfiguration(world.id, {
+                        ...(world.configuration ?? sim.activeConfig),
+                        version: world.version,
+                        levelName: world.folder,
+                        serverName: world.name,
+                        gamemode: propGamemode,
+                        difficulty: propDifficulty,
+                        maxPlayers: propMaxPlayers,
+                        viewDistance: propViewDistance,
+                        allowCheats: propAllowCheats,
+                      });
+                    }}
+                  >
+                    Save Properties
+                  </button>
+                )}
+              </div>
             )}
 
             {/* Gamerules Tab */}

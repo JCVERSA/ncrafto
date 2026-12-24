@@ -160,6 +160,7 @@ function createMockSim(role: PanelRole = 'owner'): PanelSimulation {
 
     renameWorld: noop,
     assignWorldVersion: noop,
+    updateWorldConfiguration: noop,
     migrateWorldVersion: noop,
     deleteWorld: noop,
     importSimulatedWorld: () => worlds[0],

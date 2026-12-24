@@ -1427,6 +1427,28 @@ export function usePanelSimulation() {
     });
   }, [backendConnected, capabilities.canOperate, notify, recordActivity, refreshBackendState]);
 
+  const updateWorldConfiguration = useCallback((worldId: string, configuration: DeployConfiguration) => {
+    if (!capabilities.canOperate) {
+      notify('error', 'Action restricted', 'Operator role or higher is required to update world properties.');
+      return;
+    }
+    if (backendConnected) {
+      void apiRequest<{ world?: ManagedWorld }>(`/api/server/worlds/${encodeURIComponent(worldId)}`, {
+        method: 'PATCH',
+        body: { configuration },
+      }).then((res) => {
+        if (!res.ok) notify('error', 'Save failed', res.error);
+        else {
+          notify('success', 'Properties saved', 'World configuration updated.');
+          void refreshBackendState();
+        }
+      });
+      return;
+    }
+    setWorlds((prev) => prev.map((w) => (w.id === worldId ? { ...w, configuration } : w)));
+    notify('success', 'Properties saved', 'World configuration updated.');
+  }, [backendConnected, capabilities.canOperate, notify, refreshBackendState]);
+
   const assignWorldVersion = useCallback((worldId: string, version: string) => {
     if (!capabilities.canOperate) {
       notify('error', 'Action restricted', 'Operator role or higher required.');
@@ -2985,6 +3007,7 @@ export function usePanelSimulation() {
     // Worlds
     renameWorld,
     assignWorldVersion,
+    updateWorldConfiguration,
     migrateWorldVersion,
     deleteWorld,
     importSimulatedWorld,
