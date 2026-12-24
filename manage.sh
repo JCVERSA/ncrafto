@@ -227,6 +227,31 @@ restore_runtime_versions() {
   return 1
 }
 
+# `chmod +x` on tracked files is not a content edit, yet Git reports it as a
+# modification and it blocked every later `ncraft update` (installs and manual
+# setup both produce it). Restore the recorded mode when — and only when — the
+# diff for every dirty path contains no line change at all.
+restore_mode_only_changes() {
+  local line path restored=()
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    path="${line:3}"
+    # Porcelain quotes unusual paths; those are never treated as harmless.
+    [[ "$path" != \"* ]] || return 1
+    [[ "${line:0:2}" == ' M' ]] || return 1
+    [[ "$(git -C "$APP_DIR" diff --summary HEAD -- "$path")" == " mode change "* ]] || return 1
+    [[ -z "$(git -C "$APP_DIR" diff --numstat HEAD -- "$path" | awk '$1 != 0 || $2 != 0')" ]] || return 1
+    restored+=("$path")
+  done <<< "$(git -C "$APP_DIR" status --porcelain --untracked-files=normal)"
+  (( ${#restored[@]} > 0 )) || return 1
+  if ! git -C "$APP_DIR" checkout HEAD -- "${restored[@]}"; then
+    fail 'Restauration des permissions locales impossible ; update annulé.'
+    return 1
+  fi
+  info "Permissions locales rétablies (mode seul, aucun contenu modifié) : ${restored[*]}."
+  return 0
+}
+
 other_panel_exists() {
   local found
   found="$(node "$PORT_HELPER" find)" || { fail 'Impossible de vérifier les processus du panneau.'; return 2; }
@@ -761,14 +786,20 @@ cmd_update() {
   require_repo || return 1
   load_runtime_paths || return 1
   load_panel_config || return 1
-  local dirty guard was_running=0 old_rev new_rev bind_result
+  local dirty guard was_running=0 old_rev new_rev bind_result attempt=0
   dirty="$(git -C "$APP_DIR" status --porcelain --untracked-files=normal)"
   if [[ -n "$dirty" ]]; then
-    guard="$(printf '%s\n' "$dirty" | node "$UPDATE_GUARD")"
-    if [[ "${guard%%$'\n'*}" == runtime ]]; then
-      park_runtime_versions || return 1
+    # Two harmless classes are normalised in place; anything else refuses below.
+    while [[ -n "$dirty" ]] && (( attempt < 3 )); do
+      attempt=$((attempt + 1))
+      guard="$(printf '%s\n' "$dirty" | node "$UPDATE_GUARD")"
+      if [[ "${guard%%$'\n'*}" == runtime ]]; then
+        park_runtime_versions || return 1
+      elif ! restore_mode_only_changes; then
+        break
+      fi
       dirty="$(git -C "$APP_DIR" status --porcelain --untracked-files=normal)"
-    fi
+    done
     if [[ -n "$dirty" ]]; then
       fail "Modifications locales détectées ; update annulé sans toucher aux fichiers. Chemins : $(printf '%s\n' "$dirty" | cut -c4- | paste -sd, - | sed 's/,/, /g')"
       printf '  Inspecte avec « git -C %s diff », puis « git -C %s stash push -u » avant de relancer ncraft update.\n' "$APP_DIR" "$APP_DIR" >&2

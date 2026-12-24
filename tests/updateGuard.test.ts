@@ -46,6 +46,15 @@ test('paths are reported verbatim, including nested and generated ones', () => {
   assert.deepEqual(result.blocked, ['data/panel.pid.unverified-20261224T042339', 'docs/ARCHITECTURE.md']);
 });
 
+test('manage.sh normalises mode-only permissions instead of refusing', async () => {
+  const manager = await readFile(path.join(projectDirectory, 'manage.sh'), 'utf8');
+  assert.match(manager, /restore_mode_only_changes\(\)/);
+  // Only files whose diff has no line change may be normalised.
+  assert.match(manager, /git -C "\$APP_DIR" diff --summary HEAD -- "\$path"\)" == " mode change "/);
+  assert.match(manager, /diff --numstat HEAD -- "\$path" \| awk '\$1 != 0 \|\| \$2 != 0'/);
+  assert.match(manager, /git -C "\$APP_DIR" checkout HEAD -- "\$\{restored\[@\]\}"/);
+});
+
 test('manage.sh consults the classifier and reports the paths it refuses on', async () => {
   const manager = await readFile(path.join(projectDirectory, 'manage.sh'), 'utf8');
   assert.match(manager, /UPDATE_GUARD="\$APP_DIR\/scripts\/update-guard\.mjs"/);
