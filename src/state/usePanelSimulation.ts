@@ -1197,6 +1197,42 @@ export function usePanelSimulation() {
     }
     if (backendConnected) {
       const hadGamertags = draftConfig.adminXuids.some((entry) => !isNumericXuid(entry));
+      if (worldSelection.mode === 'existing') {
+        const target = worlds.find((world) => world.id === worldSelection.id);
+        if (!target) {
+          notify('error', 'World unavailable', 'This world no longer exists. Refresh and pick another world.');
+          return;
+        }
+        if (!target.version) {
+          notify('error', 'BDS version required', `Assign a BDS version to "${target.name}" in Worlds before saving its settings.`);
+          return;
+        }
+        const updatedConfig: DeployConfiguration = {
+          ...draftConfig,
+          version: target.version,
+          levelName: target.folder,
+          serverName: draftConfig.serverName.trim() || target.name,
+        };
+        void apiRequest<{ world?: ManagedWorld }>(`/api/server/worlds/${encodeURIComponent(target.id)}`, {
+          method: 'PATCH',
+          body: { configuration: updatedConfig },
+        }).then((res) => {
+          if (!res.ok) notify('error', 'Save failed', res.error);
+          else {
+            const resolvedXuids = res.data.world?.configuration?.adminXuids;
+            if (Array.isArray(resolvedXuids) && resolvedXuids.length > 0) {
+              setDraftConfig((prev) => ({ ...prev, adminXuids: resolvedXuids }));
+            }
+            notify(
+              'success',
+              'World rules saved',
+              hadGamertags ? 'Gamertags resolved to Xbox XUIDs and saved to this world.' : `Saved to "${target.name}".`,
+            );
+            void refreshBackendState();
+          }
+        });
+        return;
+      }
       void apiRequest<{ saved?: boolean; state?: { activeConfig?: { adminXuids?: string[] } } }>('/api/server/configuration', {
         method: 'POST',
         body: { config: draftConfig },
@@ -1234,7 +1270,7 @@ export function usePanelSimulation() {
     );
     recordActivity('deploy', 'Saved server configuration', `Updated gameplay & advanced settings for ${draftConfig.levelName}.`);
     notify('success', 'World rules saved', 'Your server.properties and operator list are up to date.');
-  }, [backendConnected, capabilities.canOperate, draftConfig, notify, recordActivity, refreshBackendState]);
+  }, [backendConnected, capabilities.canOperate, draftConfig, notify, recordActivity, refreshBackendState, worldSelection, worlds]);
 
   const simulateDeploy = useCallback(() => {
     if (!capabilities.canOperate) {
