@@ -93,6 +93,29 @@ export function isValidAdminEntry(value: string): boolean {
   return isNumericXuid(trimmed) || isValidBedrockGamertag(trimmed);
 }
 
+/**
+ * What the Deploy form's "Resume Existing World" choice actually means.
+ *
+ * `POST /api/server/deploy` installs a BDS version and creates a world; an
+ * existing world is activated through Worlds → Switch World, which carries the
+ * switch journal and rollback. Deploy therefore answers a 409 for any existing
+ * selection, which used to surface as a dead end after the user had imported a
+ * world ("Use Switch World in Worlds…"). Decide the action before calling the
+ * API so the panel can start an already-installed world, point at the switch
+ * flow, or send the user to deploy the missing BDS version first.
+ */
+export type ExistingWorldDeployAction = 'start' | 'switch' | 'deploy-version-first' | 'unavailable';
+
+export function resolveExistingWorldDeployAction(
+  target: { folder: string; version: string | null } | null | undefined,
+  active: { levelName: string; version: string } | null | undefined,
+): ExistingWorldDeployAction {
+  if (!target) return 'unavailable';
+  if (!target.version || !active) return 'deploy-version-first';
+  if (target.version !== active.version) return 'deploy-version-first';
+  return target.folder === active.levelName ? 'start' : 'switch';
+}
+
 export function isValidDeployConfiguration(config: DeployConfiguration): boolean {
   const normalized = config.adminXuids.map((x) => x.trim().toLowerCase());
   return Boolean(

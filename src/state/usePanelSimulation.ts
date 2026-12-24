@@ -73,6 +73,7 @@ import {
   isValidBedrockGamertag,
   isValidDeployConfiguration,
   panelTabFromHash,
+  resolveExistingWorldDeployAction,
   roleCapabilities,
   simulateBedrockCommandResponse,
 } from './panelSimulationCore.ts';
@@ -1247,6 +1248,30 @@ export function usePanelSimulation() {
     if (pipelineBusy) return;
 
     if (backendConnected) {
+      // Deploy installs a version and creates a world; it refuses an existing
+      // selection with 409. Handle that choice here so an imported world is not
+      // a dead end after the click.
+      if (worldSelection.mode === 'existing') {
+        const target = worlds.find((world) => world.id === worldSelection.id);
+        const action = resolveExistingWorldDeployAction(target, activeConfig);
+        if (action === 'start') {
+          notify('info', 'World already installed', `"${target?.name ?? 'This world'}" is the active world on BDS ${activeConfig.version}. Deploy installs versions and creates worlds, so the server is started instead.`);
+          startServer();
+          return;
+        }
+        if (action === 'switch') {
+          notify('error', 'Switch the world instead', `"${target?.name ?? 'This world'}" already targets the installed BDS ${activeConfig.version}. Open Worlds → Switch World to activate it; Deploy only creates a new world.`);
+          return;
+        }
+        if (action === 'deploy-version-first') {
+          notify('error', 'BDS version required first', target?.version
+            ? `"${target.name}" targets BDS ${target.version}, but the installed version is ${activeConfig?.version ?? 'none'}. Deploy BDS ${target.version} with "Create New World", then switch to this world in Worlds.`
+            : `"${target?.name ?? 'This world'}" has no BDS version yet. Assign one in Worlds before deploying.`);
+          return;
+        }
+        notify('error', 'World unavailable', 'This world no longer exists. Refresh and pick another world.');
+        return;
+      }
       const hadGamertags = draftConfig.adminXuids.some((entry) => !isNumericXuid(entry));
       void apiRequest<{ accepted?: boolean; state?: { activeConfig?: { adminXuids?: string[] } } }>('/api/server/deploy', {
         method: 'POST',
@@ -1338,7 +1363,7 @@ export function usePanelSimulation() {
         }
       }, idx * 420);
     });
-  }, [capabilities.canOperate, draftConfig, notify, pipelineBusy, pushLog, recordActivity, scheduleTimeout, serverStatus, updateUptimeBase, worldSelection]);
+  }, [activeConfig, capabilities.canOperate, draftConfig, notify, pipelineBusy, pushLog, recordActivity, scheduleTimeout, serverStatus, startServer, updateUptimeBase, worldSelection, worlds]);
 
   // Worlds actions
   const renameWorld = useCallback((worldId: string, newName: string) => {

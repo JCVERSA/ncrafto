@@ -40,6 +40,7 @@ import {
   isValidDeployConfiguration,
   panelTabFromHash,
   parseServerPropertiesText,
+  resolveExistingWorldDeployAction,
   roleCapabilities,
   simulateBedrockCommandResponse,
 } from '../src/state/panelSimulationCore.ts';
@@ -335,6 +336,38 @@ test('panelSimulationCore enforces 6 tabs, validation, diagnostic aggregation, p
     players: createInitialPlayers(),
   });
   assert.match(reply.lines[0], /players online \(simulated\)/);
+});
+
+test('deploy of an existing world routes to start, switch, or version-first instead of a 409 dead end', async () => {
+  const active = { levelName: 'itachi2', version: '1.20.80.05' };
+  const world = (folder: string, version: string | null) => ({ folder, version });
+
+  // Same folder and version as the installed instance: Deploy starts it.
+  assert.equal(resolveExistingWorldDeployAction(world('itachi2', '1.20.80.05'), active), 'start');
+  // Imported world, right BDS version, different folder: Worlds → Switch World owns it.
+  assert.equal(resolveExistingWorldDeployAction(world('ncraft_939e960a', '1.20.80.05'), active), 'switch');
+  // Imported world bound to another BDS version: that version must be deployed first.
+  assert.equal(resolveExistingWorldDeployAction(world('ncraft_939e960a', '1.21.0.03'), active), 'deploy-version-first');
+  // No version yet, or no active instance: nothing can be resumed.
+  assert.equal(resolveExistingWorldDeployAction(world('ncraft_939e960a', null), active), 'deploy-version-first');
+  assert.equal(resolveExistingWorldDeployAction(world('ncraft_939e960a', '1.20.80.05'), null), 'deploy-version-first');
+  // Deleted selection.
+  assert.equal(resolveExistingWorldDeployAction(undefined, active), 'unavailable');
+  assert.equal(resolveExistingWorldDeployAction(null, null), 'unavailable');
+
+  // The API contract stays a refusal (switch journal + rollback live there), so the
+  // panel must never reach it with an existing selection.
+  const routes = await readFile(path.resolve('server/routes/server.routes.ts'), 'utf8');
+  assert.match(routes, /if \(selection\.mode === 'existing'\) \{/);
+  assert.match(routes, /Switch World/);
+
+  // The panel resolves the choice before the request, never after the refusal.
+  const hook = await readFile(path.resolve('src/state/usePanelSimulation.ts'), 'utf8');
+  assert.match(hook, /if \(worldSelection\.mode === 'existing'\) \{[\s\S]{0,900}?resolveExistingWorldDeployAction\(target, activeConfig\)/);
+  assert.ok(
+    hook.indexOf('resolveExistingWorldDeployAction(target, activeConfig)') < hook.indexOf("'/api/server/deploy'"),
+    'the existing-world decision must run before the deploy request',
+  );
 });
 
 test('DemoLoginView clearly marks Demo Mode without real credentials', () => {

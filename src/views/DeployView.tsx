@@ -7,6 +7,7 @@ import {
   isValidBedrockGamertag,
   isValidDeployConfiguration,
   parseServerPropertiesText,
+  resolveExistingWorldDeployAction,
   validateDeployFields,
 } from '../state/panelSimulationCore.ts';
 import type { DeployConfiguration } from '../types/panel.ts';
@@ -83,6 +84,16 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
     () => sim.worlds.filter((w) => w.status === 'ready' && w.version === config.version),
     [config.version, sim.worlds],
   );
+
+  // Which existing-world path Deploy will take; mirrors usePanelSimulation so the
+  // hint appears before the click instead of after a 409.
+  const existingSelection = sim.worldSelection.mode === 'existing' ? sim.worldSelection : null;
+  const selectedExistingWorld = existingSelection
+    ? sim.worlds.find((world) => world.id === existingSelection.id) ?? null
+    : null;
+  const existingWorldAction = selectedExistingWorld
+    ? resolveExistingWorldDeployAction(selectedExistingWorld, sim.activeConfig)
+    : null;
 
   const validationChecks = useMemo(() => validateDeployFields(config), [config]);
   const formValid = useMemo(() => isValidDeployConfiguration(config), [config]);
@@ -288,6 +299,26 @@ export const DeployView = memo(function DeployView({ sim }: { sim: PanelSimulati
                   </div>
                 </button>
               </div>
+
+              {sim.worldSelection.mode === 'existing' && existingWorldAction ? (
+                <p
+                  className={`mt-4 rounded-lg border px-3.5 py-2.5 text-xs ${
+                    existingWorldAction === 'start'
+                      ? 'border-[#9BE6B0]/25 bg-[#9BE6B0]/8 text-[#9BE6B0]'
+                      : 'border-[#FFB875]/25 bg-[#FFB875]/8 text-[#FFB875]'
+                  }`}
+                >
+                  {existingWorldAction === 'start'
+                    ? `Already the active world on BDS ${config.version} — Deploy starts the server instead of installing again.`
+                    : existingWorldAction === 'switch'
+                      ? `Targets the installed BDS ${config.version}. Activate it from Worlds → Switch World; Deploy only creates a new world.`
+                      : existingWorldAction === 'deploy-version-first'
+                        ? selectedExistingWorld?.version
+                          ? `Targets BDS ${selectedExistingWorld.version} — deploy that version with "Create New World", then switch to it in Worlds.`
+                          : 'No BDS version assigned to this world yet — set one in Worlds before deploying.'
+                        : 'This world is no longer available — refresh the list.'}
+                </p>
+              ) : null}
 
               {sim.worldSelection.mode === 'existing' ? (
                 <div className="mt-4">
