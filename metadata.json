@@ -1,0 +1,5 @@
+{
+  "name": "Nebula Craft — Bedrock Control Deck",
+  "description": "Control deck for managing Minecraft Bedrock Dedicated Server deployments, worlds, diagnostics, operations, and console.",
+  "requestFramePermissions": []
+}
