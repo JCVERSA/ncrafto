@@ -12,6 +12,7 @@ import { BedrockMetricsSampler } from './bedrock/processMetrics.ts';
 import { PlayerRoster } from './bedrock/playerRoster.ts';
 import { PlayerRecordsManager } from './bedrock/playerRecords.ts';
 import { LiveMapManager, installCompanionPackToWorld, type ParsedLiveMapPacket } from './bedrock/liveMap.ts';
+import { resolveWorldMapContext } from './bedrock/worldMapScanner.ts';
 import { BedrockRecoveryManager } from './bedrock/recovery.ts';
 import { BedrockRestartScheduler } from './bedrock/scheduler.ts';
 import { BedrockSnapshotManager, tryCreateBeforeStopSnapshot } from './bedrock/snapshots.ts';
@@ -163,7 +164,14 @@ export async function createNebulaServer(options: NebulaServerOptions = {}): Pro
   const liveMap = new LiveMapManager(dataDirectory);
   await liveMap.initialize();
 
+  const syncLiveMapWorldContext = async () => {
+    const ctx = await resolveWorldMapContext(pipeline.serverDirectoryPath, state.getSnapshot().activeConfig);
+    liveMap.setWorldContext(ctx);
+  };
+  await syncLiveMapWorldContext().catch(() => undefined);
+
   pipeline.setBeforeStartWorldHook(async (worldDirectory, _config, isNewWorld) => {
+    await syncLiveMapWorldContext().catch(() => undefined);
     if (!isNewWorld) return;
     const settings = liveMap.getSnapshot().settings;
     if (!settings.autoInstallOnNewWorlds) return;
@@ -322,6 +330,9 @@ export async function createNebulaServer(options: NebulaServerOptions = {}): Pro
 
   bedrockConsole.on('liveMap', (packet: ParsedLiveMapPacket) => {
     liveMap.ingestPacket(packet);
+    if (!liveMap.getSnapshot().worldSeed && state.getSnapshot().activeConfig?.levelName) {
+      void syncLiveMapWorldContext().catch(() => undefined);
+    }
   });
 
   bedrockConsole.on('exit', (event: { code: number | null; signal: NodeJS.Signals | null; wasReady: boolean; intentional?: boolean }) => {

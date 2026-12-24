@@ -131,7 +131,7 @@ const {
   findNearestBiome121,
   renderBiomeAtlasBuffer,
 } = await import('../src/data/biomeEngine121.ts');
-const { scanWorldLevelDbToTiles } = await import('../server/bedrock/worldMapScanner.ts');
+const { parseBedrockLevelDatBuffer, scanWorldLevelDbToTiles } = await import('../server/bedrock/worldMapScanner.ts');
 
 function createMockSim(role: PanelRole = 'owner'): PanelSimulation {
   const worlds = createInitialWorlds();
@@ -1687,6 +1687,86 @@ test('Live Map v2.0 renders cleanly and validates 4x4 terrain, chat pins, 1.21 b
     assert.deepEqual(finalList, [existingPack]);
   } finally {
     await rm(tempWorldDir, { recursive: true, force: true });
+  }
+
+  // Verify Bedrock level.dat NBT parser (RandomSeed, SpawnX/Y/Z, LevelName) & per-world map isolation
+  const nbtParts: Buffer[] = [];
+  const pushTagHeader = (type: number, name: string) => {
+    const nb = Buffer.from(name, 'utf8');
+    const hdr = Buffer.alloc(3 + nb.length);
+    hdr[0] = type;
+    hdr.writeUInt16LE(nb.length, 1);
+    nb.copy(hdr, 3);
+    nbtParts.push(hdr);
+  };
+  // Root compound
+  nbtParts.push(Buffer.from([0x0a, 0x00, 0x00]));
+  // RandomSeed TAG_Long (4)
+  pushTagHeader(4, 'RandomSeed');
+  const seedBuf = Buffer.alloc(8);
+  seedBuf.writeBigInt64LE(-429496729123n, 0);
+  nbtParts.push(seedBuf);
+  // SpawnX / SpawnY / SpawnZ TAG_Int (3)
+  for (const [k, v] of [['SpawnX', -128], ['SpawnY', 78], ['SpawnZ', 342]] as const) {
+    pushTagHeader(3, k);
+    const iv = Buffer.alloc(4);
+    iv.writeInt32LE(v, 0);
+    nbtParts.push(iv);
+  }
+  // LevelName TAG_String (8)
+  pushTagHeader(8, 'LevelName');
+  const worldNameBuf = Buffer.from('Survival Realms', 'utf8');
+  const strHdr = Buffer.alloc(2);
+  strHdr.writeUInt16LE(worldNameBuf.length, 0);
+  nbtParts.push(strHdr, worldNameBuf);
+  // End TAG_End (0)
+  nbtParts.push(Buffer.from([0x00]));
+  const payload = Buffer.concat(nbtParts);
+  const levelDatHeader = Buffer.alloc(8);
+  levelDatHeader.writeInt32LE(10, 0);
+  levelDatHeader.writeInt32LE(payload.length, 4);
+  const levelDatMeta = parseBedrockLevelDatBuffer(Buffer.concat([levelDatHeader, payload]));
+  assert.equal(levelDatMeta.seed, '-429496729123');
+  assert.deepEqual(levelDatMeta.spawn, { x: -128, y: 78, z: 342 });
+  assert.equal(levelDatMeta.levelName, 'Survival Realms');
+
+  const isoDir = await mkdtemp(path.join(tmpdir(), 'nc-livemap-iso-'));
+  try {
+    const isoMgr = new LiveMapManager(isoDir);
+    await isoMgr.initialize();
+    isoMgr.setWorldContext({
+      worldFolder: 'worldA',
+      worldSeed: '11111',
+      worldSpawn: { x: 10, y: 70, z: -20 },
+    });
+    await isoMgr.addStructure({ type: 'base', label: 'Base Alpha', x: 100, y: 70, z: 200, dimension: 'overworld', createdBy: 'Steve' });
+    isoMgr.ingestPacket(parseLiveMapLine('NC_MAP:{"k":"b","v":"2.2.0","d":[{"cx":5,"cz":6,"dim":"overworld","b":"desert"}]}')!);
+    assert.equal(isoMgr.getSnapshot().structures.length, 1);
+    assert.equal(isoMgr.getSnapshot().biomeCells.length, 1);
+    assert.equal(isoMgr.getSnapshot().worldSeed, '11111');
+
+    // Switching to worldB isolates structures and biome cells cleanly
+    isoMgr.setWorldContext({
+      worldFolder: 'worldB',
+      worldSeed: '22222',
+      worldSpawn: { x: -50, y: 65, z: 80 },
+    });
+    assert.equal(isoMgr.getSnapshot().structures.length, 0);
+    assert.equal(isoMgr.getSnapshot().biomeCells.length, 0);
+    assert.equal(isoMgr.getSnapshot().worldSeed, '22222');
+
+    // Switching back to worldA restores worldA's pins & cells
+    isoMgr.setWorldContext({
+      worldFolder: 'worldA',
+      worldSeed: '11111',
+      worldSpawn: { x: 10, y: 70, z: -20 },
+    });
+    assert.equal(isoMgr.getSnapshot().structures.length, 1);
+    assert.equal(isoMgr.getSnapshot().structures[0].label, 'Base Alpha');
+    assert.equal(isoMgr.getSnapshot().biomeCells.length, 1);
+    await isoMgr.shutdown();
+  } finally {
+    await rm(isoDir, { recursive: true, force: true });
   }
 });
 

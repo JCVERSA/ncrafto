@@ -92,6 +92,9 @@ export function createEmptyLiveMap(): LiveMapSnapshot {
     lastPacketAt: null,
     packetCount: 0,
     packVersion: null,
+    worldFolder: null,
+    worldSeed: null,
+    worldSpawn: null,
     players: [],
     entities: [],
     structures: [],
@@ -110,11 +113,21 @@ export function hydrateLiveMap(raw: unknown): LiveMapSnapshot {
   const obj = raw as Partial<LiveMapSnapshot>;
   const settingsRaw: Partial<LiveMapSettings> = obj.settings && typeof obj.settings === 'object' ? obj.settings : {};
   const levelDbRaw = obj.levelDbScan && typeof obj.levelDbScan === 'object' ? obj.levelDbScan : null;
+  const rawSpawn = obj.worldSpawn && typeof obj.worldSpawn === 'object' ? obj.worldSpawn : null;
+  const worldSpawn = rawSpawn
+    && typeof rawSpawn.x === 'number' && Number.isFinite(rawSpawn.x)
+    && typeof rawSpawn.y === 'number' && Number.isFinite(rawSpawn.y)
+    && typeof rawSpawn.z === 'number' && Number.isFinite(rawSpawn.z)
+    ? { x: Math.round(rawSpawn.x), y: Math.round(rawSpawn.y), z: Math.round(rawSpawn.z) }
+    : null;
   return {
     bridgeConnected: Boolean(obj.bridgeConnected),
     lastPacketAt: typeof obj.lastPacketAt === 'string' ? obj.lastPacketAt : null,
     packetCount: typeof obj.packetCount === 'number' && Number.isFinite(obj.packetCount) ? obj.packetCount : 0,
     packVersion: typeof obj.packVersion === 'string' ? obj.packVersion : null,
+    worldFolder: typeof obj.worldFolder === 'string' ? obj.worldFolder : null,
+    worldSeed: typeof obj.worldSeed === 'string' ? obj.worldSeed : null,
+    worldSpawn,
     players: Array.isArray(obj.players) ? obj.players : [],
     entities: Array.isArray(obj.entities) ? obj.entities : [],
     structures: Array.isArray(obj.structures) ? obj.structures : [],

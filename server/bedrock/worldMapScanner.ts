@@ -1,4 +1,4 @@
-import { lstat, mkdtemp, readdir, rm } from 'node:fs/promises';
+import { lstat, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ClassicLevel } from 'classic-level';
@@ -517,4 +517,122 @@ export async function scanWorldLevelDbToTiles(options: LevelDbScanOptions): Prom
       await rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
     }
   }
+}
+
+export interface BedrockLevelDatMetadata {
+  seed: string | null;
+  spawn: { x: number; y: number; z: number } | null;
+  levelName: string | null;
+}
+
+export function parseBedrockLevelDatBuffer(buf: Buffer): BedrockLevelDatMetadata {
+  const empty: BedrockLevelDatMetadata = { seed: null, spawn: null, levelName: null };
+  if (buf.length < 12) return empty;
+
+  // Bedrock level.dat starts with 8-byte header (version + payload length), then TAG_Compound (0x0a)
+  let offset = 8;
+  if (buf[offset] !== 0x0a) {
+    // Some raw NBT dumps have no 8-byte header
+    if (buf[0] === 0x0a) offset = 0;
+    else return empty;
+  }
+
+  offset += 1;
+  if (offset + 2 > buf.length) return empty;
+  const rootNameLen = buf.readUInt16LE(offset);
+  offset += 2 + rootNameLen;
+
+  let seed: string | null = null;
+  let spawnX: number | null = null;
+  let spawnY: number | null = null;
+  let spawnZ: number | null = null;
+  let levelName: string | null = null;
+
+  while (offset < buf.length) {
+    const tagType = buf[offset++]!;
+    if (tagType === 0) break;
+    if (offset + 2 > buf.length) break;
+    const nameLen = buf.readUInt16LE(offset);
+    offset += 2;
+    if (offset + nameLen > buf.length) break;
+    const name = buf.toString('utf8', offset, offset + nameLen);
+    offset += nameLen;
+
+    if (tagType === 4 && name === 'RandomSeed' && offset + 8 <= buf.length) {
+      seed = buf.readBigInt64LE(offset).toString();
+      offset += 8;
+      continue;
+    }
+    if (tagType === 3 && offset + 4 <= buf.length) {
+      const val = buf.readInt32LE(offset);
+      if (name === 'SpawnX') spawnX = val;
+      else if (name === 'SpawnY') spawnY = val;
+      else if (name === 'SpawnZ') spawnZ = val;
+      offset += 4;
+      continue;
+    }
+    if (tagType === 8 && name === 'LevelName' && offset + 2 <= buf.length) {
+      const strLen = buf.readUInt16LE(offset);
+      if (offset + 2 + strLen <= buf.length) {
+        levelName = buf.toString('utf8', offset + 2, offset + 2 + strLen).trim() || null;
+      }
+      offset += 2 + strLen;
+      continue;
+    }
+
+    offset = skipNbtPayload(buf, offset, tagType);
+  }
+
+  const spawn =
+    spawnX !== null && spawnZ !== null && Math.abs(spawnX) <= 30_000_000 && Math.abs(spawnZ) <= 30_000_000
+      ? {
+          x: spawnX,
+          y: spawnY !== null && Math.abs(spawnY) <= 1024 ? spawnY : 64,
+          z: spawnZ,
+        }
+      : null;
+
+  return { seed, spawn, levelName };
+}
+
+export async function readBedrockLevelDatMetadata(worldDir: string): Promise<BedrockLevelDatMetadata> {
+  try {
+    const filePath = path.join(worldDir, 'level.dat');
+    const info = await lstat(filePath);
+    if (!info.isFile() || info.isSymbolicLink() || info.size > 10 * 1024 * 1024) {
+      return { seed: null, spawn: null, levelName: null };
+    }
+    const buf = await readFile(filePath);
+    return parseBedrockLevelDatBuffer(buf);
+  } catch {
+    return { seed: null, spawn: null, levelName: null };
+  }
+}
+
+export async function resolveWorldMapContext(
+  serverDirectory: string,
+  activeConfig: { levelName?: string | null; seed?: string | null } | null | undefined,
+): Promise<{
+  worldFolder: string | null;
+  worldSeed: string | null;
+  worldSpawn: { x: number; y: number; z: number } | null;
+}> {
+  const levelName = typeof activeConfig?.levelName === 'string' ? activeConfig.levelName.trim() : '';
+  const configSeed = typeof activeConfig?.seed === 'string' && activeConfig.seed.trim()
+    ? activeConfig.seed.trim()
+    : null;
+  if (!levelName || levelName.includes('..') || /[/\\]/.test(levelName)) {
+    return { worldFolder: null, worldSeed: configSeed, worldSpawn: null };
+  }
+  const worldsRoot = path.resolve(serverDirectory, 'worlds');
+  const worldDir = path.resolve(worldsRoot, levelName);
+  if (!worldDir.startsWith(`${worldsRoot}${path.sep}`)) {
+    return { worldFolder: null, worldSeed: configSeed, worldSpawn: null };
+  }
+  const meta = await readBedrockLevelDatMetadata(worldDir);
+  return {
+    worldFolder: levelName,
+    worldSeed: meta.seed ?? configSeed,
+    worldSpawn: meta.spawn,
+  };
 }

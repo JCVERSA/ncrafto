@@ -46,7 +46,7 @@ import {
   removeCompanionPackFromWorld,
   type LiveMapManager,
 } from '../bedrock/liveMap.ts';
-import { scanWorldLevelDbToTiles } from '../bedrock/worldMapScanner.ts';
+import { resolveWorldMapContext, scanWorldLevelDbToTiles } from '../bedrock/worldMapScanner.ts';
 import {
   DEFAULT_WELCOME_MESSAGE_SETTINGS,
   WelcomeMessageError,
@@ -567,6 +567,10 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
         || state.server.status !== 'running' || state.server.pid !== dependencies.bedrockConsole.pid
         || state.activeConfig?.levelName !== target.folder || state.activeConfig.version !== target.version) {
         throw new Error('Le nouvel état ne peut plus être confirmé.');
+      }
+      if (dependencies.liveMap) {
+        const ctx = await resolveWorldMapContext(dependencies.pipeline.serverDirectoryPath, state.activeConfig);
+        dependencies.liveMap.setWorldContext(ctx);
       }
       response.json({ configurationApplied: true, startupConfirmed: true, worldIdentityVerified: false, world });
     } catch (error) {
@@ -2948,12 +2952,19 @@ export function createServerRouter(dependencies: ServerRouteDependencies): Route
   }));
 
   // ── Live World Map (Console-Bridge Telemetry) ────────────────────────────
-  router.get('/map', requireViewer, (request: Request, response: Response) => {
+  router.get('/map', requireViewer, async (request: Request, response: Response) => {
     const principal = currentPrincipal(request, response, 'viewer');
     if (!principal) return;
     if (!dependencies.liveMap) {
       response.status(503).json({ error: 'Live map service is unavailable.' });
       return;
+    }
+    const ctx = await resolveWorldMapContext(
+      dependencies.pipeline.serverDirectoryPath,
+      dependencies.state.getSnapshot().activeConfig,
+    ).catch(() => null);
+    if (ctx) {
+      dependencies.liveMap.setWorldContext(ctx);
     }
     response.json({
       liveMap: dependencies.liveMap.getSnapshot({ redactCoords: principal.role === 'viewer' }),

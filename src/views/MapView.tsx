@@ -91,7 +91,7 @@ interface MapLayers {
 
 const DEFAULT_LAYERS: MapLayers = {
   seedBiomes: true,
-  seedStructures: true,
+  seedStructures: false,
   slimeChunks: false,
   exploredChunks: true,
   structures: true,
@@ -157,10 +157,11 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
   const [pendingCoords, setPendingCoords] = useState<{ x: number; z: number } | null>(null);
   const [hoverInfo, setHoverInfo] = useState<{
     x: number;
-    y: number;
+    y: number | null;
     z: number;
     biome: string;
     yMeasured: boolean;
+    isEstimate: boolean;
   } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [packGuiModalOpen, setPackGuiModalOpen] = useState(false);
@@ -174,8 +175,9 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
   const [scanBusy, setScanBusy] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // Seed & Go-to & Biome Finder controls
-  const worldSeed = sim.activeWorld?.seed || sim.activeConfig.seed || sim.activeWorld?.name || 'nebula-craft';
+  // Seed & Go-to & Biome Finder controls (never fabricate a seed from world name when backend is live)
+  const realWorldSeed = (liveMap.worldSeed || sim.activeWorld?.seed || sim.activeConfig.seed || '').trim();
+  const worldSeed = realWorldSeed || (!sim.backendConnected ? 'nebula-craft' : '');
   const [previewSeedOverride, setPreviewSeedOverride] = useState<string>('');
   const [goToX, setGoToX] = useState('0');
   const [goToZ, setGoToZ] = useState('0');
@@ -250,10 +252,13 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
   const biomeWorkerRef = useRef<Worker | null>(null);
   const tileSpriteCacheRef = useRef<Map<string, { sig: string; canvas: HTMLCanvasElement }>>(new Map());
   const lastPreviewStructuresRef = useRef<PreviewStructurePoint[]>([]);
+  const userMovedCameraRef = useRef(false);
+  const autoCenteredKeyRef = useRef<string>('');
   const [atlasTick, setAtlasTick] = useState(0);
 
-  const effectiveSeedText = previewSeedOverride.trim() || worldSeed;
-  const seedNum = useMemo(() => hashSeedString(effectiveSeedText), [effectiveSeedText]);
+  const effectiveSeedText = (previewSeedOverride.trim() || worldSeed).trim();
+  const hasKnownSeed = effectiveSeedText.length > 0;
+  const seedNum = useMemo(() => hashSeedString(effectiveSeedText || 'nebula-craft'), [effectiveSeedText]);
 
   // Ensure biomeFinderId stays valid for active dimension
   const dimBiomeOptions = useMemo(
@@ -312,6 +317,14 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
     }
     return map;
   }, [dimTerrainTiles]);
+
+  const biomeCellLookup = useMemo(() => {
+    const map = new Map<string, (typeof dimCells)[number]>();
+    for (const c of dimCells) {
+      map.set(`${c.cx}:${c.cz}`, c);
+    }
+    return map;
+  }, [dimCells]);
 
   const counts = useMemo(() => {
     const hostile = dimEntities.filter((e) => e.category === 'hostile').length;
@@ -451,6 +464,7 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
   };
 
   const focusCoords = useCallback((x: number, z: number, nextDim?: PlayerDimension, nextScale?: number) => {
+    userMovedCameraRef.current = true;
     if (nextDim && nextDim !== dimension) setDimension(nextDim);
     setCamera((prev) => ({
       x: Math.round(x),
@@ -458,6 +472,34 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
       scale: nextScale ?? prev.scale,
     }));
   }, [dimension]);
+
+  // Auto-center once on live player or world spawn if user has not manually panned yet
+  useEffect(() => {
+    if (userMovedCameraRef.current) return;
+    const targetPlayer = dimPlayers[0] ?? liveMap.players[0];
+    if (sim.backendConnected && targetPlayer) {
+      const key = `player:${targetPlayer.name}:${liveMap.worldFolder ?? ''}`;
+      if (autoCenteredKeyRef.current === key) return;
+      autoCenteredKeyRef.current = key;
+      if (targetPlayer.dimension !== dimension) setDimension(targetPlayer.dimension);
+      setCamera((prev) => ({
+        x: Math.round(targetPlayer.x),
+        z: Math.round(targetPlayer.z),
+        scale: Math.max(prev.scale, 1.1),
+      }));
+      return;
+    }
+    if (sim.backendConnected && liveMap.worldSpawn) {
+      const key = `spawn:${liveMap.worldFolder ?? ''}:${liveMap.worldSpawn.x}:${liveMap.worldSpawn.z}`;
+      if (autoCenteredKeyRef.current === key) return;
+      autoCenteredKeyRef.current = key;
+      setCamera((prev) => ({
+        ...prev,
+        x: Math.round(liveMap.worldSpawn!.x),
+        z: Math.round(liveMap.worldSpawn!.z),
+      }));
+    }
+  }, [dimPlayers, dimension, liveMap.players, liveMap.worldFolder, liveMap.worldSpawn, sim.backendConnected]);
 
   const handleGoToCoords = (e: React.FormEvent) => {
     e.preventDefault();
@@ -468,6 +510,14 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
   };
 
   const handleFindBiome = () => {
+    if (!hasKnownSeed) {
+      sim.notify(
+        'warning',
+        'World seed unavailable',
+        'Start the world once to read RandomSeed from level.dat, or enter a seed in Seed Preview.',
+      );
+      return;
+    }
     const meta = BIOME_VISUALS[biomeFinderId];
     const targetDepth = meta?.underground ? 'cave' : depthMode;
     if (meta?.underground && depthMode !== 'cave') {
@@ -556,8 +606,8 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
     const minWZ = camera.z - cssH / 2 / camera.scale;
     const maxWZ = camera.z + cssH / 2 / camera.scale;
 
-    // 1. 1.21 Multi-Noise Biome Atlas with Hillshading (Web Worker backed + instant transform preview)
-    if (layers.seedBiomes && liveMap.settings.seedPreviewEnabled) {
+    // 1. 1.21 Multi-Noise Biome Atlas with Hillshading (only when a real or overridden seed exists)
+    if (layers.seedBiomes && liveMap.settings.seedPreviewEnabled && hasKnownSeed) {
       const stepPx = 3;
       const effectiveDepth = dimension === 'overworld' ? depthMode : 'surface';
       const cacheKey = `${dimension}:${effectiveSeedText}:${effectiveDepth}:${cssW}:${cssH}:${Math.round(camera.x * camera.scale)}:${Math.round(camera.z * camera.scale)}:${camera.scale.toFixed(3)}`;
@@ -641,7 +691,7 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
         && drawSrc.depthMode === effectiveDepth
       ) {
         ctx.save();
-        ctx.globalAlpha = 0.78;
+        ctx.globalAlpha = dimTerrainTiles.length > 0 || dimCells.length > 0 ? 0.45 : 0.72;
         ctx.imageSmoothingEnabled = false;
         if (drawSrc.key === cacheKey) {
           ctx.drawImage(drawSrc.canvas, 0, 0, cssW, cssH);
@@ -705,7 +755,7 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
     }
 
     // 2b. Optional Slime Chunk overlay
-    if (layers.slimeChunks && dimension === 'overworld' && camera.scale >= 0.45) {
+    if (layers.slimeChunks && hasKnownSeed && dimension === 'overworld' && camera.scale >= 0.45) {
       const chunkPx = 16 * camera.scale;
       const startCX = Math.floor(minWX / 16);
       const endCX = Math.ceil(maxWX / 16);
@@ -776,8 +826,8 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
       }
     }
 
-    // 4. Chunkbase-style Seed Preview Structures
-    if (layers.seedStructures && liveMap.settings.seedPreviewEnabled) {
+    // 4. Chunkbase-style Seed Preview Structures (approximate only; off by default)
+    if (layers.seedStructures && liveMap.settings.seedPreviewEnabled && hasKnownSeed) {
       const previews = generatePreviewStructures(seedNum, dimension, minWX, maxWX, minWZ, maxWZ, 72);
       lastPreviewStructuresRef.current = previews;
       for (const st of previews) {
@@ -1109,6 +1159,7 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
     dimension,
     effectiveSeedText,
     finderHighlight,
+    hasKnownSeed,
     layers,
     liveMap.settings.seedPreviewEnabled,
     pendingCoords,
@@ -1210,25 +1261,51 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
           z: iz,
           biome: realTile.biome,
           yMeasured: true,
+          isEstimate: false,
         });
       } else {
-        const effectiveDepth = dimension === 'overworld' ? depthMode : 'surface';
-        const sampler = createBiomeAtlasSampler(effectiveSeedText);
-        const b = sampler.sample(ix, iz, dimension, effectiveDepth);
-        setHoverInfo({
-          x: ix,
-          y: b.elevation,
-          z: iz,
-          biome: b.name,
-          yMeasured: false,
-        });
+        const realCell = biomeCellLookup.get(`${cx}:${cz}`);
+        if (realCell) {
+          setHoverInfo({
+            x: ix,
+            y: null,
+            z: iz,
+            biome: realCell.biome,
+            yMeasured: true,
+            isEstimate: false,
+          });
+        } else if (layers.seedBiomes && liveMap.settings.seedPreviewEnabled && hasKnownSeed) {
+          const effectiveDepth = dimension === 'overworld' ? depthMode : 'surface';
+          const sampler = createBiomeAtlasSampler(effectiveSeedText);
+          const b = sampler.sample(ix, iz, dimension, effectiveDepth);
+          setHoverInfo({
+            x: ix,
+            y: b.elevation,
+            z: iz,
+            biome: b.name,
+            yMeasured: false,
+            isEstimate: true,
+          });
+        } else {
+          setHoverInfo({
+            x: ix,
+            y: null,
+            z: iz,
+            biome: 'Unexplored',
+            yMeasured: false,
+            isEstimate: false,
+          });
+        }
       }
     }
     const ds = dragStateRef.current;
     if (!ds.active) return;
     const dx = e.clientX - ds.startX;
     const dy = e.clientY - ds.startY;
-    if (Math.hypot(dx, dy) > 4) ds.moved = true;
+    if (Math.hypot(dx, dy) > 4) {
+      ds.moved = true;
+      userMovedCameraRef.current = true;
+    }
     if (ds.moved) {
       setCamera((prev) => ({
         ...prev,
@@ -1260,6 +1337,7 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
 
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
     e.preventDefault();
+    userMovedCameraRef.current = true;
     const factor = e.deltaY < 0 ? 1.16 : 0.86;
     setCamera((prev) => ({
       ...prev,
@@ -1351,12 +1429,12 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
                 : !liveMap.settings.enabled
                   ? 'Paused'
                   : liveMap.bridgeConnected
-                    ? `Live Bridge v${liveMap.packVersion ?? '2.1.0'}`
+                    ? `Live Bridge v${liveMap.packVersion ?? '2.2.0'}`
                     : 'Awaiting companion pack'}
             </span>
           </div>
           <p className="mt-0.5 text-xs text-[#A297BC] tabular-nums">
-            {sim.activeWorld?.name ?? sim.activeConfig.levelName}
+            {sim.activeWorld?.name ?? liveMap.worldFolder ?? sim.activeConfig.levelName ?? 'No world active'}
             {' · '}
             {counts.players} players · {counts.hostile + counts.passive} mobs · {counts.structures} pins · {counts.terrainTiles} terrain tiles
             {counts.highResTiles > 0 ? ` (${counts.highResTiles} 1:1)` : ''}
@@ -1364,10 +1442,25 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {liveMap.players.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                const target = dimPlayers[0] ?? liveMap.players[0];
+                if (target) focusCoords(target.x, target.z, target.dimension, Math.max(camera.scale, 1.2));
+              }}
+              className="nether-btn nether-btn--quiet h-8 px-3 text-xs whitespace-nowrap shrink-0"
+              title="Center map on active player"
+            >
+              <LocateFixed size={13} aria-hidden="true" />
+              <span>Player</span>
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => focusCoords(0, 0, undefined, 0.9)}
+            onClick={() => focusCoords(liveMap.worldSpawn?.x ?? 0, liveMap.worldSpawn?.z ?? 0, 'overworld', 0.9)}
             className="nether-btn nether-btn--quiet h-8 px-3 text-xs whitespace-nowrap shrink-0"
+            title={liveMap.worldSpawn ? `Center on world spawn (${liveMap.worldSpawn.x}, ${liveMap.worldSpawn.z})` : 'Center on 0, 0'}
           >
             <Crosshair size={13} aria-hidden="true" />
             <span>Spawn</span>
@@ -1455,9 +1548,9 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
             type="text"
             value={previewSeedOverride}
             onChange={(e) => setPreviewSeedOverride(e.target.value)}
-            placeholder={worldSeed}
+            placeholder={worldSeed || 'Unknown seed (enter seed)…'}
             aria-label="Seed preview"
-            className="h-8 w-40 rounded-lg bg-[#0B0912] px-2.5 font-mono text-xs text-[#F3EEFC] ring-1 ring-white/[0.08] placeholder:text-[#A297BC]/70"
+            className="h-8 w-44 rounded-lg bg-[#0B0912] px-2.5 font-mono text-xs text-[#F3EEFC] ring-1 ring-white/[0.08] placeholder:text-[#A297BC]/70"
           />
           <button
             type="button"
@@ -1852,11 +1945,42 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
             }`}
           />
 
-          {/* Top-left Mode / Seed / Slice Label */}
-          <div className="pointer-events-none absolute left-3 top-3 flex flex-wrap items-center gap-2">
-            {layers.seedBiomes && liveMap.settings.seedPreviewEnabled && (
+          {/* Top-left Mode / Seed / Reality Status Badges */}
+          <div className="pointer-events-none absolute left-3 top-3 right-14 flex flex-wrap items-center gap-2">
+            {!sim.backendConnected && (
+              <span className="rounded-lg bg-[#2B1F10]/90 px-2.5 py-1 text-[11px] font-medium text-[#FFB875] backdrop-blur-sm ring-1 ring-[#FFB875]/35">
+                Demo Simulation (sample coordinates, not your server)
+              </span>
+            )}
+            {sim.backendConnected && !liveMap.settings.enabled && (
+              <span className="pointer-events-auto inline-flex items-center gap-2 rounded-lg bg-[#2B1F10]/92 px-2.5 py-1 text-[11px] font-medium text-[#FFB875] backdrop-blur-sm ring-1 ring-[#FFB875]/40">
+                <span>Live Map stream is paused</span>
+                {canAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => void sim.updateLiveMapSettings({ enabled: true })}
+                    className="rounded bg-[#FFB875]/20 px-1.5 py-0.5 text-[10px] font-semibold text-[#F3EEFC] hover:bg-[#FFB875]/35"
+                  >
+                    Resume
+                  </button>
+                )}
+              </span>
+            )}
+            {sim.backendConnected && liveMap.settings.enabled && !liveMap.bridgeConnected && (
+              <span className="rounded-lg bg-[#0B0912]/86 px-2.5 py-1 text-[11px] text-[#B8AED0] backdrop-blur-sm ring-1 ring-white/[0.1]">
+                {packStatus.installed && packStatus.active
+                  ? 'Waiting for Bedrock live packets (start server / join world)…'
+                  : 'Install companion pack on active world to stream live players & terrain'}
+              </span>
+            )}
+            {layers.seedBiomes && liveMap.settings.seedPreviewEnabled && hasKnownSeed && (
               <span className="rounded-lg bg-[#0B0912]/80 px-2.5 py-1 font-mono text-[10px] text-[#B8AED0] backdrop-blur-sm ring-1 ring-white/[0.08]">
-                1.21 Seed: {effectiveSeedText.slice(0, 18)}{dimension === 'overworld' && depthMode === 'cave' ? ' · Cave Y=-40' : ''}
+                Seed: {effectiveSeedText.slice(0, 18)}{dimension === 'overworld' && depthMode === 'cave' ? ' · Cave Y=-40' : ''}
+              </span>
+            )}
+            {sim.backendConnected && !hasKnownSeed && (
+              <span className="rounded-lg bg-[#0B0912]/80 px-2.5 py-1 text-[10px] text-[#A297BC] backdrop-blur-sm ring-1 ring-white/[0.08]">
+                Seed unknown — showing explored world terrain only
               </span>
             )}
             {cursorMode !== 'inspect' && (
@@ -1876,7 +2000,7 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
               {hoverInfo ? (
                 <>
                   <span>
-                    X {hoverInfo.x} · {hoverInfo.yMeasured ? `Y ${hoverInfo.y}` : `~Y ${hoverInfo.y}`} · Z {hoverInfo.z}
+                    X {hoverInfo.x} · {hoverInfo.y === null ? 'Y —' : hoverInfo.yMeasured ? `Y ${hoverInfo.y}` : `~Y ${hoverInfo.y} (est.)`} · Z {hoverInfo.z}
                   </span>
                   {linkedHover && (
                     <>
@@ -1887,7 +2011,9 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
                   <span className="text-[#A297BC]">|</span>
                   <span className="text-[#A297BC]">C {Math.floor(hoverInfo.x / 16)}, {Math.floor(hoverInfo.z / 16)}</span>
                   <span className="text-[#A297BC]">|</span>
-                  <span className="text-[#9BE6B0]">{hoverInfo.biome}</span>
+                  <span className={hoverInfo.isEstimate ? 'text-[#FFB875]' : hoverInfo.yMeasured ? 'text-[#9BE6B0]' : 'text-[#A297BC]'}>
+                    {hoverInfo.biome}{hoverInfo.isEstimate ? ' (est.)' : ''}
+                  </span>
                 </>
               ) : (
                 <span className="text-[#A297BC]">Drag to pan · Scroll to zoom · Click markers</span>
@@ -1943,7 +2069,7 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
                 { key: 'passiveMobs', label: 'Passive Mobs', color: '#9BE6B0', count: counts.passive },
                 { key: 'entities', label: 'Items & Vehicles', color: '#69E5EA', count: counts.other },
                 { key: 'structures', label: 'Pinned Structures', color: '#E8C66A', count: counts.structures },
-                { key: 'seedStructures', label: 'Seed Structures', color: '#C084FC', count: null },
+                { key: 'seedStructures', label: 'Seed Structures (Est.)', color: '#C084FC', count: null },
                 { key: 'waypoints', label: 'Waypoints', color: '#69E5EA', count: counts.waypoints },
                 { key: 'exploredChunks', label: 'Explored Relief', color: '#A78BFA', count: counts.terrainTiles },
                 { key: 'seedBiomes', label: '1.21 Biome Map', color: '#538248', count: null },
@@ -2211,7 +2337,7 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
                       <span className="text-[11px] font-semibold text-[#F3EEFC]">Bridge Pack</span>
                       <span className={`inline-flex items-center gap-1 font-mono text-[10px] ${packStatus.active ? 'text-[#9BE6B0]' : 'text-[#FFB875]'}`}>
                         {packStatus.active && <CheckCircle2 size={10} />}
-                        {packStatus.active ? `Active v${packStatus.version ?? '2.1.0'}` : packStatus.installed ? 'Inactive' : 'Not installed'}
+                        {packStatus.active ? `Active v${packStatus.version ?? '2.2.0'}` : packStatus.installed ? 'Inactive' : 'Not installed'}
                       </span>
                     </div>
                     <p className="text-[10px] leading-relaxed text-[#A297BC]">
@@ -2340,11 +2466,17 @@ export function MapView({ sim }: { sim: PanelSimulation }) {
             {(() => {
               const refPlayer = dimPlayers[0] ?? liveMap.players[0];
               const refX = Math.round(refPlayer?.x ?? camera.x);
-              const refY = Math.round(refPlayer?.y ?? 72);
+              const refY = Math.round(refPlayer?.y ?? liveMap.worldSpawn?.y ?? 72);
               const refZ = Math.round(refPlayer?.z ?? camera.z);
               const refDim = refPlayer?.dimension ?? dimension;
-              const sampler = createBiomeAtlasSampler(effectiveSeedText);
-              const refBiome = sampler.sample(refX, refZ, refDim, depthMode).name;
+              const refTile = liveMap.terrainTiles.find(
+                (t) => t.dimension === refDim && t.cx === Math.floor(refX / 16) && t.cz === Math.floor(refZ / 16),
+              );
+              const refBiome = refTile
+                ? refTile.biome
+                : hasKnownSeed
+                  ? `${createBiomeAtlasSampler(effectiveSeedText).sample(refX, refZ, refDim, depthMode).name} (est.)`
+                  : 'Unexplored';
               const refLinked = getLinkedCoords(refX, refZ, refDim);
 
               if (guiScreen === 'main') {

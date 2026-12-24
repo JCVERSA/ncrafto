@@ -763,6 +763,9 @@ export interface LiveMapSnapshot {
   lastPacketAt: string | null;
   packetCount: number;
   packVersion: string | null;
+  worldFolder?: string | null;
+  worldSeed?: string | null;
+  worldSpawn?: { x: number; y: number; z: number } | null;
   players: LiveMapPlayerMarker[];
   entities: LiveMapEntityMarker[];
   structures: LiveMapStructureMarker[];

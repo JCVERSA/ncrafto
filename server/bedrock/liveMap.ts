@@ -401,8 +401,18 @@ export function parseLiveMapLine(rawLine: string): ParsedLiveMapPacket | null {
   return null;
 }
 
+interface WorldLiveMapStore {
+  structures: LiveMapStructureMarker[];
+  biomeCells: LiveMapBiomeCell[];
+  terrainTiles: LiveMapTerrainTile[];
+  deaths: LiveMapDeathMarker[];
+  levelDbScan: LiveMapLevelDbStatus;
+}
+
 interface PersistedLiveMapData {
   version: 2;
+  activeWorldFolder?: string | null;
+  worlds?: Record<string, WorldLiveMapStore>;
   structures: LiveMapStructureMarker[];
   biomeCells: LiveMapBiomeCell[];
   terrainTiles?: LiveMapTerrainTile[];
@@ -413,6 +423,10 @@ interface PersistedLiveMapData {
 
 export class LiveMapManager extends EventEmitter {
   private readonly filePath: string;
+  private worldFolder: string | null = null;
+  private worldSeed: string | null = null;
+  private worldSpawn: { x: number; y: number; z: number } | null = null;
+  private readonly worlds = new Map<string, WorldLiveMapStore>();
   private readonly players = new Map<string, LiveMapPlayerMarker>();
   private entities: LiveMapEntityMarker[] = [];
   private structures: LiveMapStructureMarker[] = [];
@@ -443,51 +457,19 @@ export class LiveMapManager extends EventEmitter {
     try {
       const text = await readFile(this.filePath, 'utf8');
       const parsed = JSON.parse(text) as Partial<PersistedLiveMapData>;
-      if (Array.isArray(parsed.structures)) {
-        this.structures = parsed.structures.slice(0, MAX_STRUCTURES);
+      if (typeof parsed.activeWorldFolder === 'string' && parsed.activeWorldFolder.trim()) {
+        this.worldFolder = parsed.activeWorldFolder.trim();
       }
-      if (Array.isArray(parsed.biomeCells)) {
-        for (const cell of parsed.biomeCells.slice(0, MAX_BIOME_CELLS_PER_DIM * 3)) {
-          if (!cell || typeof cell.cx !== 'number' || typeof cell.cz !== 'number') continue;
-          const dim = normalizeDimension(cell.dimension);
-          this.biomeCells.set(`${dim}:${cell.cx}:${cell.cz}`, {
-            cx: Math.trunc(cell.cx),
-            cz: Math.trunc(cell.cz),
-            dimension: dim,
-            biome: sanitizeLabel(cell.biome, 'plains', 48),
-            color: isSafeColorHex(cell.color) ? cell.color : colorForSurfaceBlock(cell.biome ?? 'plains', dim),
-            updatedAt: typeof cell.updatedAt === 'string' ? cell.updatedAt : new Date().toISOString(),
-          });
+      if (parsed.worlds && typeof parsed.worlds === 'object' && !Array.isArray(parsed.worlds)) {
+        for (const [folder, rawStore] of Object.entries(parsed.worlds)) {
+          if (!folder || !rawStore || typeof rawStore !== 'object') continue;
+          this.worlds.set(folder, this.sanitizeWorldStore(rawStore));
         }
       }
-      if (Array.isArray(parsed.terrainTiles)) {
-        for (const tile of parsed.terrainTiles.slice(0, MAX_TERRAIN_TILES_PER_DIM * 3)) {
-          if (!tile || typeof tile.cx !== 'number' || typeof tile.cz !== 'number') continue;
-          if (!Array.isArray(tile.heights) || !Array.isArray(tile.colors)) continue;
-          const dim = normalizeDimension(tile.dimension);
-          this.terrainTiles.set(`${dim}:${tile.cx}:${tile.cz}`, {
-            cx: Math.trunc(tile.cx),
-            cz: Math.trunc(tile.cz),
-            dimension: dim,
-            biome: sanitizeLabel(tile.biome, 'Plains', 48),
-            res: tile.res === 16 ? 16 : 4,
-            heights: tile.heights,
-            colors: tile.colors,
-            source: tile.source === 'leveldb' ? 'leveldb' : 'bridge',
-            updatedAt: typeof tile.updatedAt === 'string' ? tile.updatedAt : new Date().toISOString(),
-          });
-        }
-      }
-      if (Array.isArray(parsed.deaths)) {
-        this.deaths = parsed.deaths.slice(0, MAX_DEATH_MARKERS);
-      }
-      if (parsed.levelDbScan && typeof parsed.levelDbScan === 'object') {
-        this.levelDbScan = {
-          scannedAt: typeof parsed.levelDbScan.scannedAt === 'string' ? parsed.levelDbScan.scannedAt : null,
-          sourceLabel: typeof parsed.levelDbScan.sourceLabel === 'string' ? parsed.levelDbScan.sourceLabel : null,
-          chunkCount: typeof parsed.levelDbScan.chunkCount === 'number' ? parsed.levelDbScan.chunkCount : 0,
-          dimensions: Array.isArray(parsed.levelDbScan.dimensions) ? parsed.levelDbScan.dimensions : [],
-        };
+      if (this.worldFolder && this.worlds.has(this.worldFolder)) {
+        this.loadWorldStore(this.worlds.get(this.worldFolder) ?? null);
+      } else {
+        this.loadWorldStore(parsed);
       }
       if (parsed.settings && typeof parsed.settings === 'object') {
         this.settings = this.normalizeSettings(parsed.settings);
@@ -495,6 +477,132 @@ export class LiveMapManager extends EventEmitter {
     } catch {
       // Fresh state if file missing or unreadable
     }
+  }
+
+  private sanitizeWorldStore(raw: Partial<WorldLiveMapStore>): WorldLiveMapStore {
+    const structures = Array.isArray(raw.structures) ? raw.structures.slice(0, MAX_STRUCTURES) : [];
+    const biomeCells: LiveMapBiomeCell[] = [];
+    if (Array.isArray(raw.biomeCells)) {
+      for (const cell of raw.biomeCells.slice(0, MAX_BIOME_CELLS_PER_DIM * 3)) {
+        if (!cell || typeof cell.cx !== 'number' || typeof cell.cz !== 'number') continue;
+        const dim = normalizeDimension(cell.dimension);
+        biomeCells.push({
+          cx: Math.trunc(cell.cx),
+          cz: Math.trunc(cell.cz),
+          dimension: dim,
+          biome: sanitizeLabel(cell.biome, 'plains', 48),
+          color: isSafeColorHex(cell.color) ? cell.color : colorForSurfaceBlock(cell.biome ?? 'plains', dim),
+          updatedAt: typeof cell.updatedAt === 'string' ? cell.updatedAt : new Date().toISOString(),
+        });
+      }
+    }
+    const terrainTiles: LiveMapTerrainTile[] = [];
+    if (Array.isArray(raw.terrainTiles)) {
+      for (const tile of raw.terrainTiles.slice(0, MAX_TERRAIN_TILES_PER_DIM * 3)) {
+        if (!tile || typeof tile.cx !== 'number' || typeof tile.cz !== 'number') continue;
+        if (!Array.isArray(tile.heights) || !Array.isArray(tile.colors)) continue;
+        const dim = normalizeDimension(tile.dimension);
+        terrainTiles.push({
+          cx: Math.trunc(tile.cx),
+          cz: Math.trunc(tile.cz),
+          dimension: dim,
+          biome: sanitizeLabel(tile.biome, 'Plains', 48),
+          res: tile.res === 16 ? 16 : 4,
+          heights: tile.heights,
+          colors: tile.colors,
+          source: tile.source === 'leveldb' ? 'leveldb' : 'bridge',
+          updatedAt: typeof tile.updatedAt === 'string' ? tile.updatedAt : new Date().toISOString(),
+        });
+      }
+    }
+    const deaths = Array.isArray(raw.deaths) ? raw.deaths.slice(0, MAX_DEATH_MARKERS) : [];
+    const levelDbScan: LiveMapLevelDbStatus = raw.levelDbScan && typeof raw.levelDbScan === 'object'
+      ? {
+          scannedAt: typeof raw.levelDbScan.scannedAt === 'string' ? raw.levelDbScan.scannedAt : null,
+          sourceLabel: typeof raw.levelDbScan.sourceLabel === 'string' ? raw.levelDbScan.sourceLabel : null,
+          chunkCount: typeof raw.levelDbScan.chunkCount === 'number' ? raw.levelDbScan.chunkCount : 0,
+          dimensions: Array.isArray(raw.levelDbScan.dimensions) ? raw.levelDbScan.dimensions : [],
+        }
+      : { scannedAt: null, sourceLabel: null, chunkCount: 0, dimensions: [] };
+    return { structures, biomeCells, terrainTiles, deaths, levelDbScan };
+  }
+
+  private exportCurrentWorldStore(): WorldLiveMapStore {
+    return {
+      structures: [...this.structures],
+      biomeCells: [...this.biomeCells.values()],
+      terrainTiles: [...this.terrainTiles.values()],
+      deaths: [...this.deaths],
+      levelDbScan: { ...this.levelDbScan },
+    };
+  }
+
+  private loadWorldStore(raw: Partial<WorldLiveMapStore> | null): void {
+    const clean = this.sanitizeWorldStore(raw ?? {});
+    this.structures = clean.structures;
+    this.biomeCells.clear();
+    for (const cell of clean.biomeCells) {
+      this.biomeCells.set(`${cell.dimension}:${cell.cx}:${cell.cz}`, cell);
+    }
+    this.terrainTiles.clear();
+    for (const tile of clean.terrainTiles) {
+      this.terrainTiles.set(`${tile.dimension}:${tile.cx}:${tile.cz}`, tile);
+    }
+    this.deaths = clean.deaths;
+    this.levelDbScan = clean.levelDbScan;
+  }
+
+  setWorldContext(ctx: {
+    worldFolder?: string | null;
+    worldSeed?: string | null;
+    worldSpawn?: { x: number; y: number; z: number } | null;
+  }): void {
+    const nextFolder = typeof ctx.worldFolder === 'string' && ctx.worldFolder.trim()
+      ? ctx.worldFolder.trim()
+      : null;
+    const nextSeed = typeof ctx.worldSeed === 'string' && ctx.worldSeed.trim()
+      ? ctx.worldSeed.trim()
+      : null;
+    const nextSpawn = ctx.worldSpawn
+      && Number.isFinite(ctx.worldSpawn.x)
+      && Number.isFinite(ctx.worldSpawn.y)
+      && Number.isFinite(ctx.worldSpawn.z)
+      ? {
+          x: Math.round(ctx.worldSpawn.x),
+          y: Math.round(ctx.worldSpawn.y),
+          z: Math.round(ctx.worldSpawn.z),
+        }
+      : null;
+
+    const folderChanged = nextFolder !== this.worldFolder;
+    const metaChanged =
+      nextSeed !== this.worldSeed
+      || (nextSpawn?.x ?? null) !== (this.worldSpawn?.x ?? null)
+      || (nextSpawn?.y ?? null) !== (this.worldSpawn?.y ?? null)
+      || (nextSpawn?.z ?? null) !== (this.worldSpawn?.z ?? null);
+
+    if (!folderChanged && !metaChanged) return;
+
+    if (folderChanged) {
+      if (this.worldFolder) {
+        this.worlds.set(this.worldFolder, this.exportCurrentWorldStore());
+      }
+      this.worldFolder = nextFolder;
+      if (nextFolder) {
+        this.loadWorldStore(this.worlds.get(nextFolder) ?? null);
+      } else {
+        this.loadWorldStore(null);
+      }
+      this.players.clear();
+      this.entities = [];
+      this.playerTrails.clear();
+      this.dirty = true;
+      this.scheduleSave();
+    }
+
+    this.worldSeed = nextSeed;
+    this.worldSpawn = nextSpawn;
+    this.scheduleEmit();
   }
 
   private normalizeSettings(input: Partial<LiveMapSettings>): LiveMapSettings {
@@ -755,6 +863,9 @@ export class LiveMapManager extends EventEmitter {
       lastPacketAt: this.lastPacketAt,
       packetCount: this.packetCount,
       packVersion: this.packVersion,
+      worldFolder: this.worldFolder,
+      worldSeed: redact ? null : this.worldSeed,
+      worldSpawn: redact ? null : (this.worldSpawn ? { ...this.worldSpawn } : null),
       players: redact ? [] : [...this.players.values()],
       entities: redact ? [] : [...this.entities],
       structures: [...this.structures],
@@ -875,8 +986,17 @@ export class LiveMapManager extends EventEmitter {
     if (!this.dirty) return;
     this.dirty = false;
     await mkdir(path.dirname(this.filePath), { recursive: true });
+    if (this.worldFolder) {
+      this.worlds.set(this.worldFolder, this.exportCurrentWorldStore());
+    }
+    const worldsObj: Record<string, WorldLiveMapStore> = {};
+    for (const [folder, store] of this.worlds) {
+      worldsObj[folder] = store;
+    }
     const data: PersistedLiveMapData = {
       version: 2,
+      activeWorldFolder: this.worldFolder,
+      worlds: worldsObj,
       structures: this.structures,
       biomeCells: [...this.biomeCells.values()],
       terrainTiles: [...this.terrainTiles.values()],
@@ -1135,6 +1255,31 @@ function inferBiomeFromSurface(blockId, dim) {
   return "plains";
 }
 
+function inferBiomeFromChunkSamples(samples, dim) {
+  if (dim === "the_end") return "the_end";
+  const scores = new Map();
+  let waterCount = 0;
+  for (const raw of samples) {
+    const inferred = inferBiomeFromSurface(raw, dim);
+    if (inferred === "ocean") {
+      waterCount += 1;
+      continue;
+    }
+    const weight = inferred === "plains" || inferred === "nether_wastes" ? 1 : 3;
+    scores.set(inferred, (scores.get(inferred) || 0) + weight);
+  }
+  if (waterCount >= 10) return "ocean";
+  let best = dim === "nether" ? "nether_wastes" : "plains";
+  let bestScore = -1;
+  for (const [biome, score] of scores.entries()) {
+    if (score > bestScore) {
+      best = biome;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
 function findTopSurfaceBlock(dimension, dim, wx, wz, hintY) {
   try {
     if (typeof dimension.getTopmostBlock === "function") {
@@ -1265,7 +1410,7 @@ function* scanChunkGridJob() {
 
       if (validSamples === 0) continue;
 
-      let biomeName = inferBiomeFromSurface(centerBlock, target.dim);
+      let biomeName = inferBiomeFromChunkSamples(colors, target.dim);
       try {
         if (typeof target.dimension.getBiome === "function") {
           const biomeObj = target.dimension.getBiome({
