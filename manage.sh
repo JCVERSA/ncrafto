@@ -129,6 +129,15 @@ read_memory_limit_mb() {
   fi
 }
 
+# cgroup v2 counts OOM kills in memory.events; there is no counter in v1.
+# A SIGKILLed panel writes nothing to its own log, so this is the only local
+# evidence that the kernel — not an operator — ended the process.
+cgroup_oom_kills() {
+  local events="${NCRAFT_CGROUP_MEMORY_EVENTS:-/sys/fs/cgroup/memory.events}"
+  [[ -r "$events" ]] || return 1
+  awk '$1 == "oom_kill" { print $2; found = 1 } END { exit found ? 0 : 1 }' "$events"
+}
+
 # A PID is considered ours only when its executable, cwd and exact server
 # entry point match this checkout. Never signal a process on port evidence alone.
 panel_pid_is_running() {
@@ -684,7 +693,7 @@ cmd_status() {
   require_repo || return 1
   load_runtime_paths || return 1
   load_panel_config || return 1
-  local memory_mb bind_result
+  local memory_mb bind_result oom_kills
   printf 'Port résolu : %s (source : %s ; NCRAFT_PORT explicite, sinon 3000 ; PORT ignoré)\n' "$PANEL_PORT" "$PANEL_PORT_SOURCE"
   if get_panel_pid; then
     if panel_healthy "$PANEL_PID"; then
@@ -699,6 +708,15 @@ cmd_status() {
     if (( bind_result == 1 )); then warn "Port $PANEL_PORT occupé sans PID ncraft vérifié.";
     elif (( bind_result != 0 )); then warn 'Disponibilité du port indéterminée.';
     else warn 'Panel arrêté.'; fi
+  fi
+  # A panel that died without a shutdown line in its own log was SIGKILLed:
+  # report when the journal stopped and whether the kernel hit the memory limit.
+  if [[ -z "$PANEL_PID" && -f "$LOG_FILE" ]]; then
+    printf 'Journal : %s (dernière écriture %s)\n' "$LOG_FILE" "$(date -r "$LOG_FILE" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo inconnue)"
+  fi
+  oom_kills="$(cgroup_oom_kills || true)"
+  if [[ -z "$PANEL_PID" && "$oom_kills" =~ ^[0-9]+$ ]] && (( oom_kills > 0 )); then
+    warn "Le noyau a tué $oom_kills processus depuis le démarrage du conteneur (limite mémoire) : arrête le panneau avant ncraft update, ou augmente la limite."
   fi
   memory_mb="$(read_memory_limit_mb || true)"
   if [[ -n "$memory_mb" ]]; then

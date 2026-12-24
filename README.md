@@ -119,7 +119,7 @@ The installer creates an `ncraft` link to `manage.sh`: `/usr/local/bin` for root
 | `ncraft start` | Starts the panel in the background inside the container. |
 | `ncraft stop` | Gracefully stops the panel and its child processes. |
 | `ncraft restart` | Restarts the panel. |
-| `ncraft status` | Shows panel state, HTTP health, memory, and masked variables. |
+| `ncraft status` | Shows panel state, HTTP health, memory, and masked variables; when the panel is stopped it also reports the journal's last write time and any kernel OOM kills recorded by the container. |
 | `ncraft logs` | Follows panel logs. |
 | `ncraft update` | Fast-forward-updates `arena/c912af56-ncrafto`, runs `npm ci --ignore-scripts`, and builds without deploying Bedrock. Local edits block the update and are listed by path. Two harmless classes never block it: the panel's own rewrite of `data/versions.json` (the runtime copy is parked, the tracked seed restored for the fast-forward, then the runtime copy is put back) and `chmod +x` permission-only changes, which are restored when their diff contains no line change at all. |
 | `ncraft doctor` | Checks Node, OpenPGP, system tools, selected tunnel, build, `.env`, `libcurl`, and memory. |
